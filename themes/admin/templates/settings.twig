@@ -30,6 +30,44 @@
                 <small>{{ trans('core.admin.settings.mail_from_hint') }}</small>
             </div>
             <div class="field">
+                <label for="mail_transport">{{ trans('core.admin.settings.mail_transport') }}</label>
+                <select id="mail_transport" name="mail_transport">
+                    <option value="mail" {{ settings.mail_transport != 'smtp' ? 'selected' }}>{{ trans('core.admin.settings.mail_transport_mail') }}</option>
+                    <option value="smtp" {{ settings.mail_transport == 'smtp' ? 'selected' }}>{{ trans('core.admin.settings.mail_transport_smtp') }}</option>
+                </select>
+                <small>{{ trans('core.admin.settings.mail_transport_hint') }}</small>
+            </div>
+            <div class="field">
+                <label for="smtp_host">{{ trans('core.admin.settings.smtp_host') }}</label>
+                <input id="smtp_host" name="smtp_host" value="{{ settings.smtp_host }}" placeholder="smtp.strato.de">
+            </div>
+            <div class="field">
+                <label for="smtp_port">{{ trans('core.admin.settings.smtp_port') }}</label>
+                <input id="smtp_port" name="smtp_port" type="number" min="1" max="65535" step="1" value="{{ settings.smtp_port }}">
+            </div>
+            <div class="field">
+                <label for="smtp_encryption">{{ trans('core.admin.settings.smtp_encryption') }}</label>
+                <select id="smtp_encryption" name="smtp_encryption">
+                    <option value="tls" {{ settings.smtp_encryption == 'tls' ? 'selected' }}>{{ trans('core.admin.settings.smtp_encryption_tls') }}</option>
+                    <option value="ssl" {{ settings.smtp_encryption == 'ssl' ? 'selected' }}>{{ trans('core.admin.settings.smtp_encryption_ssl') }}</option>
+                    <option value="none" {{ settings.smtp_encryption == 'none' ? 'selected' }}>{{ trans('core.admin.settings.smtp_encryption_none') }}</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="smtp_username">{{ trans('core.admin.settings.smtp_username') }}</label>
+                <input id="smtp_username" name="smtp_username" value="{{ settings.smtp_username }}" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="smtp_password">{{ trans('core.admin.settings.smtp_password') }}</label>
+                <input id="smtp_password" name="smtp_password" type="password" autocomplete="off"
+                    placeholder="{{ settings.smtp_password_hint ? trans('core.admin.settings.smtp_password_set', {hint: settings.smtp_password_hint}) : '' }}">
+                <small>{{ trans('core.admin.settings.smtp_password_hint') }}</small>
+            </div>
+            <div class="field">
+                <button type="submit" form="test-mail-form">{{ trans('core.admin.settings.test_mail') }}</button>
+                <small>{{ trans('core.admin.settings.test_mail_hint') }}</small>
+            </div>
+            <div class="field">
                 <label for="registration">{{ trans('core.admin.settings.registration') }}</label>
                 <select id="registration" name="registration">
                     <option value="open" {{ settings.registration == 'open' ? 'selected' }}>{{ trans('core.admin.settings.registration_open') }}</option>
@@ -174,5 +212,11 @@
     <div class="button-row">
         <button type="submit">{{ trans('core.account.save') }}</button>
     </div>
+</form>
+
+{# A second, separate form: triggering it must not submit the settings form above, and a test mail should go to whatever is already saved, not to unsaved edits still in the fields. #}
+<form id="test-mail-form" method="post" action="{{ url('/admin/settings/test-mail') }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="tab" value="{{ tab }}">
 </form>
 {% endblock %}

@@ -1198,6 +1198,35 @@ $post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@ex
 $pdo->exec('DELETE FROM page');
 $pdo->exec("DELETE FROM account WHERE email = 'terms@example.test'");
 
+// --- Settings: mail transport (SMTP) ----------------------------------------
+$getSetting = fn (string $name) => (string) ($pdo->query("SELECT value FROM setting WHERE name = '{$name}'")->fetchColumn() ?: '');
+$post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'default_locale' => 'de', 'locales' => ['de', 'en'],
+    'mail_transport' => 'smtp', 'smtp_host' => '', 'smtp_username' => ''], 3);
+check('settings: smtp stays off while no host is entered, even if selected', $getSetting('core.mail_transport') === 'mail');
+$post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'default_locale' => 'de', 'locales' => ['de', 'en'],
+    'mail_transport' => 'smtp', 'smtp_host' => 'smtp.example.test', 'smtp_port' => '465', 'smtp_encryption' => 'ssl',
+    'smtp_username' => 'noreply@example.test', 'smtp_password' => 'first-secret'], 3);
+check('settings: smtp turns on once a host is entered', $getSetting('core.mail_transport') === 'smtp'
+    && $getSetting('core.smtp_host') === 'smtp.example.test' && $getSetting('core.smtp_port') === '465' && $getSetting('core.smtp_encryption') === 'ssl');
+check('settings: the smtp password is encrypted, not stored as typed', $getSetting('core.smtp_password') !== 'first-secret' && str_starts_with($getSetting('core.smtp_password'), 'v1:'));
+$r = $get('/admin/settings', 3);
+check('settings: the password field only hints at what is stored', str_contains($r['body'], 'endet auf') && !str_contains($r['body'], 'first-secret'));
+$post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'default_locale' => 'de', 'locales' => ['de', 'en'],
+    'mail_transport' => 'smtp', 'smtp_host' => 'smtp.example.test', 'smtp_username' => 'noreply@example.test'], 3);
+check('settings: leaving the password empty keeps the one already stored', (new Modulento\Core\Support\Secrets($config['app']['root'] . '/var/secret.key'))->decrypt($getSetting('core.smtp_password')) === 'first-secret');
+$post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'default_locale' => 'de', 'locales' => ['de', 'en'],
+    'mail_transport' => 'smtp', 'smtp_host' => 'smtp.example.test', 'smtp_username' => ''], 3);
+check('settings: clearing the username also clears the password', $getSetting('core.smtp_password') === '');
+$post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'default_locale' => 'de', 'locales' => ['de', 'en'],
+    'mail_transport' => 'mail', 'smtp_host' => '', 'smtp_username' => ''], 3);
+check('settings: back to the default transport', $getSetting('core.mail_transport') === 'mail');
+
+$r = $post('/admin/settings/test-mail', [], 1);
+check('settings: sending a test mail needs the settings permission too', $r['status'] === 403);
+$post('/admin/settings/test-mail', [], 3);
+check('settings: a test mail reaches the current transport (here: the log)', ($_SESSION['_flash']['success'] ?? '') !== ''
+    && lastMail($mailLog, 'admin@example.test') !== null && str_contains(lastMail($mailLog, 'admin@example.test')['subject'], 'Testmail'));
+
 // --- Providers ---------------------------------------------------------------
 $provider = fn (int $accountId) => $pdo->query('SELECT * FROM provider WHERE account_id = ' . $accountId)->fetch();
 $business = ['type' => 'business', 'name' => 'Müller Design', 'legal_name' => 'Müller Design GmbH', 'street' => 'Hauptstraße 1', 'postal_code' => '1010',

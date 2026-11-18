@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modulento\Core\Support;
 
 use Modulento\Core\App;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -15,7 +16,10 @@ use Throwable;
  *
  * Transport "mail" hands the message to PHP's mail(); "log" appends it to
  * a file instead (the default while APP_ENV is "dev", so local work never
- * sends anything). The transport is the one place to extend for SMTP.
+ * sends anything). An administrator may switch to "smtp" in the settings
+ * (core.mail_transport) - many hosts, in particular small vServers without
+ * a configured local mail transfer agent, silently drop everything mail()
+ * hands them, while an authenticated SMTP account elsewhere still works.
  */
 final class Mailer
 {
@@ -48,6 +52,32 @@ final class Mailer
             return false;
         }
 
+        return $this->dispatch($to, $subject, $body, $replyTo)['ok'];
+    }
+
+    /**
+     * Sends a short, fixed message with no template involved, for an
+     * administrator to check their mail setup from the settings page.
+     * Returns the SMTP server's own words on failure, since that is
+     * exactly what is needed to diagnose a wrong host/port/password -
+     * mail() gives no such detail, so that case only says so.
+     *
+     * @return array{ok: bool, detail: string}
+     */
+    public function test(string $to): array
+    {
+        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => false, 'detail' => ''];
+        }
+
+        $subject = 'Modulento: Testmail';
+        $body = "Diese Mail bestaetigt, dass der Mailversand von " . $this->app->siteName() . " funktioniert.\n";
+
+        return $this->dispatch($to, $subject, $body);
+    }
+
+    private function dispatch(string $to, string $subject, string $body, ?string $replyTo = null): array
+    {
         // A line break in a header would let its content add headers.
         $subject = (string) preg_replace('/[\r\n]+/', ' ', $subject);
         $config = $this->app->config['mail'];
@@ -55,9 +85,44 @@ final class Mailer
         if ($config['transport'] === 'log') {
             $entry = "To: {$to}\n" . ($replyTo !== null ? "Reply-To: {$replyTo}\n" : '') . "Subject: {$subject}\n\n{$body}\n--\n";
 
-            return file_put_contents($config['log_path'], $entry, FILE_APPEND | LOCK_EX) !== false;
+            return ['ok' => file_put_contents($config['log_path'], $entry, FILE_APPEND | LOCK_EX) !== false, 'detail' => ''];
         }
 
+        $headers = $this->headers($replyTo);
+        $encodedSubject = self::encodeHeader($subject);
+        $crlfBody = str_replace("\n", "\r\n", $body);
+
+        if ($this->transport() === 'smtp') {
+            $smtp = $this->smtpSettings();
+            if ($smtp === null) {
+                $detail = 'core.smtp_host ist nicht gesetzt';
+                error_log('Mail transport is "smtp" but ' . $detail);
+
+                return ['ok' => false, 'detail' => $detail];
+            }
+            try {
+                $this->sendSmtp($smtp, $to, $encodedSubject, $crlfBody, $headers);
+
+                return ['ok' => true, 'detail' => ''];
+            } catch (RuntimeException $e) {
+                error_log('SMTP: ' . $e->getMessage());
+
+                return ['ok' => false, 'detail' => $e->getMessage()];
+            }
+        }
+
+        $sent = mail($to, $encodedSubject, $crlfBody, $headers);
+        if (!$sent) {
+            error_log('mail() refused a message');
+        }
+
+        return ['ok' => $sent, 'detail' => ''];
+    }
+
+    /** @return array<string, string> */
+    private function headers(?string $replyTo): array
+    {
+        $config = $this->app->config['mail'];
         $headers = [
             'From' => self::encodeHeader($this->app->siteName()) . ' <' . $this->app->settings->get('core.mail_from', $config['from']) . '>',
             'MIME-Version' => '1.0',
@@ -70,12 +135,133 @@ final class Mailer
             $headers['Reply-To'] = $replyTo;
         }
 
-        $sent = mail($to, self::encodeHeader($subject), str_replace("\n", "\r\n", $body), $headers);
-        if (!$sent) {
-            error_log('mail() refused the message "' . $template . '"');
+        return $headers;
+    }
+
+    /** "mail" unless an administrator switched to "smtp" - "dev" always logs instead, whatever is set. */
+    private function transport(): string
+    {
+        if ($this->app->config['mail']['transport'] === 'log') {
+            return 'log';
         }
 
-        return $sent;
+        return $this->app->settings->get('core.mail_transport') === 'smtp' ? 'smtp' : 'mail';
+    }
+
+    /** @return array{host: string, port: int, encryption: string, username: string, password: string}|null null if not (fully) configured */
+    private function smtpSettings(): ?array
+    {
+        $settings = $this->app->settings;
+        $host = trim($settings->get('core.smtp_host'));
+        if ($host === '') {
+            return null;
+        }
+        $encrypted = $settings->get('core.smtp_password');
+        $password = $encrypted !== '' ? ($this->app->secrets->decrypt($encrypted) ?? '') : '';
+
+        return [
+            'host' => $host,
+            'port' => (int) $settings->get('core.smtp_port', '587'),
+            'encryption' => $settings->get('core.smtp_encryption', 'tls'),
+            'username' => $settings->get('core.smtp_username'),
+            'password' => $password,
+        ];
+    }
+
+    /**
+     * A minimal SMTP client: connect, greet, optionally STARTTLS, optionally
+     * authenticate, hand over envelope and message, quit. No queueing, no
+     * retry - one administrator-triggered mail at a time, same as mail().
+     *
+     * @param array{host: string, port: int, encryption: string, username: string, password: string} $smtp
+     * @param array<string, string> $headers
+     * @throws RuntimeException with the server's own reply on anything unexpected
+     */
+    private function sendSmtp(array $smtp, string $to, string $encodedSubject, string $crlfBody, array $headers): void
+    {
+        $scheme = $smtp['encryption'] === 'ssl' ? 'ssl' : 'tcp';
+        $socket = @stream_socket_client(
+            "{$scheme}://{$smtp['host']}:{$smtp['port']}",
+            $errno,
+            $errstr,
+            15,
+            STREAM_CLIENT_CONNECT
+        );
+        if ($socket === false) {
+            throw new RuntimeException("Connection to {$smtp['host']}:{$smtp['port']} failed: {$errstr}");
+        }
+        stream_set_timeout($socket, 15);
+
+        try {
+            $this->smtpExpect($socket, 220);
+            $localName = parse_url($this->app->config['app']['url'] ?? '', PHP_URL_HOST) ?: 'localhost';
+            $this->smtpCommand($socket, "EHLO {$localName}", 250);
+
+            if ($smtp['encryption'] === 'tls') {
+                $this->smtpCommand($socket, 'STARTTLS', 220);
+                if (!@stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                    throw new RuntimeException('STARTTLS failed - the server did not switch to an encrypted connection');
+                }
+                $this->smtpCommand($socket, "EHLO {$localName}", 250);
+            }
+
+            if ($smtp['username'] !== '') {
+                $this->smtpCommand($socket, 'AUTH LOGIN', 334);
+                $this->smtpCommand($socket, base64_encode($smtp['username']), 334);
+                $this->smtpCommand($socket, base64_encode($smtp['password']), 235);
+            }
+
+            $from = $this->app->settings->get('core.mail_from', $this->app->config['mail']['from']);
+            $this->smtpCommand($socket, "MAIL FROM:<{$from}>", 250);
+            $this->smtpCommand($socket, "RCPT TO:<{$to}>", 250);
+            $this->smtpCommand($socket, 'DATA', 354);
+
+            $lines = ["To: {$to}"];
+            foreach (['From', 'Reply-To', 'MIME-Version', 'Content-Type', 'Content-Transfer-Encoding'] as $name) {
+                if (isset($headers[$name])) {
+                    $lines[] = "{$name}: {$headers[$name]}";
+                }
+            }
+            $lines[] = "Subject: {$encodedSubject}";
+            $lines[] = 'Date: ' . date(DATE_RFC2822);
+            $lines[] = 'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $localName . '>';
+            $message = implode("\r\n", $lines) . "\r\n\r\n" . $crlfBody;
+            // A line that is only a dot ends the data section, so a message
+            // containing one must double it - the one true exception in SMTP.
+            $message = preg_replace('/^\./m', '..', $message) . "\r\n.";
+
+            fwrite($socket, $message . "\r\n");
+            $this->smtpExpect($socket, 250);
+            $this->smtpCommand($socket, 'QUIT', 221);
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    /** @param resource $socket */
+    private function smtpCommand($socket, string $line, int $expectedCode): void
+    {
+        fwrite($socket, $line . "\r\n");
+        $this->smtpExpect($socket, $expectedCode);
+    }
+
+    /** @param resource $socket */
+    private function smtpExpect($socket, int $expectedCode): void
+    {
+        $text = '';
+        do {
+            $line = fgets($socket, 1024);
+            if ($line === false) {
+                throw new RuntimeException('The server closed the connection unexpectedly');
+            }
+            $text .= $line;
+            // A continued reply has a dash after the code ("250-..."); the
+            // last line has a space ("250 ...").
+        } while (isset($line[3]) && $line[3] === '-');
+
+        if ((int) substr($text, 0, 3) !== $expectedCode) {
+            throw new RuntimeException(trim($text));
+        }
     }
 
     private static function encodeHeader(string $value): string
