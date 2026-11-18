@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\App;
 use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Support\Session;
 
@@ -18,6 +19,8 @@ final class SettingsController extends Controller
         $app = $this->app;
         $encryptedSecret = $app->settings->get('core.social_login.google_client_secret');
         $secret = $encryptedSecret !== '' ? $app->secrets->decrypt($encryptedSecret) : null;
+        $encryptedSmtpPassword = $app->settings->get('core.smtp_password');
+        $smtpPassword = $encryptedSmtpPassword !== '' ? $app->secrets->decrypt($encryptedSmtpPassword) : null;
 
         $this->render('@admin/settings.twig', [
             'tab' => $this->tab(self::TABS),
@@ -25,6 +28,13 @@ final class SettingsController extends Controller
             'settings' => [
                 'site_name' => $app->siteName(),
                 'mail_from' => $app->settings->get('core.mail_from', $app->config['mail']['from']),
+                'mail_transport' => $app->settings->get('core.mail_transport', 'mail'),
+                'smtp_host' => $app->settings->get('core.smtp_host'),
+                'smtp_port' => $app->settings->get('core.smtp_port', '587'),
+                'smtp_encryption' => $app->settings->get('core.smtp_encryption', 'tls'),
+                'smtp_username' => $app->settings->get('core.smtp_username'),
+                // The last characters only, to show a password is set - never the value itself.
+                'smtp_password_hint' => $smtpPassword !== null ? substr($smtpPassword, -4) : null,
                 'registration' => $app->settings->get('core.registration', 'open'),
                 'provider_approval' => $app->providers->approvalRequired() ? 'required' : 'off',
                 'offer_approval' => $app->offers->approvalRequired() ? 'required' : 'off',
@@ -67,6 +77,7 @@ final class SettingsController extends Controller
 
         $app->settings->set('core.site_name', $siteName);
         $app->settings->set('core.mail_from', $mailFrom);
+        $this->saveMailTransport($app);
         $app->settings->set('core.registration', ($_POST['registration'] ?? '') === 'closed' ? 'closed' : 'open');
         // Shown on pages that have no description of their own (an offer's
         // summary, a blog post's), and used for og:description.
@@ -138,5 +149,49 @@ final class SettingsController extends Controller
 
         Session::flash('success', $this->trans('core.admin.settings.saved'));
         $this->redirect('/admin/settings?tab=' . $this->tab(self::TABS));
+    }
+
+    /** Sends a short test mail to the administrator's own address, with the current settings already saved above. */
+    public function testMail(array $params): void
+    {
+        $app = $this->app;
+        $to = (string) ($app->auth->account()['email'] ?? '');
+        $result = $app->mailer->test($to);
+
+        if ($result['ok']) {
+            Session::flash('success', $this->trans('core.admin.settings.test_mail_sent', ['email' => $to]));
+        } else {
+            Session::flash('error', $result['detail'] !== ''
+                ? $this->trans('core.admin.settings.test_mail_failed_detail', ['detail' => $result['detail']])
+                : $this->trans('core.admin.settings.test_mail_failed'));
+        }
+        $this->redirect('/admin/settings?tab=' . $this->tab(self::TABS));
+    }
+
+    /**
+     * core.mail_transport is "smtp" only once a host is actually entered,
+     * so an administrator who only glances at the (then empty) SMTP fields
+     * while meaning to leave transport on "mail" cannot switch it by accident.
+     */
+    private function saveMailTransport(App $app): void
+    {
+        $host = trim((string) ($_POST['smtp_host'] ?? ''));
+        $wantsSmtp = ($_POST['mail_transport'] ?? '') === 'smtp' && $host !== '';
+
+        $app->settings->set('core.mail_transport', $wantsSmtp ? 'smtp' : 'mail');
+        $app->settings->set('core.smtp_host', $host);
+        $app->settings->set('core.smtp_port', (string) max(1, min(65535, (int) ($_POST['smtp_port'] ?? 587))));
+        $encryption = (string) ($_POST['smtp_encryption'] ?? 'tls');
+        $app->settings->set('core.smtp_encryption', in_array($encryption, ['none', 'tls', 'ssl'], true) ? $encryption : 'tls');
+        $app->settings->set('core.smtp_username', trim((string) ($_POST['smtp_username'] ?? '')));
+
+        // Same "empty means unchanged, unless the username was cleared" rule as the Google secret above.
+        $username = trim((string) ($_POST['smtp_username'] ?? ''));
+        $password = trim((string) ($_POST['smtp_password'] ?? ''));
+        if ($username === '') {
+            $app->settings->set('core.smtp_password', '');
+        } elseif ($password !== '') {
+            $app->settings->set('core.smtp_password', $app->secrets->encrypt($password));
+        }
     }
 }

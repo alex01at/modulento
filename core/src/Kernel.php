@@ -404,6 +404,7 @@ final class Kernel
 
         $router->get('/admin/settings', [SettingsController::class, 'index'], 'core.settings.manage');
         $router->post('/admin/settings', [SettingsController::class, 'save'], 'core.settings.manage');
+        $router->post('/admin/settings/test-mail', [SettingsController::class, 'testMail'], 'core.settings.manage');
         $router->get('/admin/translations', [TranslationController::class, 'index'], 'core.settings.manage');
         $router->post('/admin/translations', [TranslationController::class, 'save'], 'core.settings.manage');
         $router->post('/admin/translations/reset', [TranslationController::class, 'reset'], 'core.settings.manage');
