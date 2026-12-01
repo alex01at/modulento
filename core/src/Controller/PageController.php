@@ -204,6 +204,103 @@ final class PageController extends Controller
         $this->redirect($this->safeReturn('/admin/pages/' . $id . '?edit=1'));
     }
 
+    /** A block added or inserted from the page itself, with JavaScript - mirrors AdminHomeController::add(). */
+    public function blockAdd(array $params): void
+    {
+        $id = (int) $params['id'];
+        $app = $this->app;
+        $pages = $app->pages;
+        $extra = $app->pageBlockTypes();
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $after = is_array($data) && is_string($data['after'] ?? null) ? $data['after'] : '';
+        $choice = is_array($data) && is_string($data['add_type'] ?? null) ? $data['add_type'] : '';
+        if (!preg_match('/^(start|end|[a-z0-9-]{1,32})$/', $after)) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        $blocks = $pages->blocksFor($id, $extra);
+        $before = array_column($blocks, 'id');
+
+        if (str_starts_with($choice, 'widget:')) {
+            $widget = $app->widgets->block(substr($choice, 7));
+            if ($widget === null) {
+                $this->json(['ok' => false], 422);
+                return;
+            }
+            $newId = $widget['id'];
+            $blocks = HomeLayout::placeAfter($blocks, $after, $widget);
+        } elseif (in_array($choice, $this->blockTypes(), true)) {
+            $blocks = HomeLayout::insertAfter($blocks, $after, $choice);
+            $newId = array_values(array_diff(array_column($blocks, 'id'), $before))[0] ?? null;
+        } else {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        $pages->saveBlocks($id, $blocks, $extra);
+        $html = $this->renderBlock($id, $newId, $extra);
+        if ($html === null) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+        $this->json(['ok' => true, 'id' => $newId, 'html' => $html]);
+    }
+
+    /** A block removed from the page itself, with JavaScript - mirrors AdminHomeController::delete(). */
+    public function blockDelete(array $params): void
+    {
+        $id = (int) $params['id'];
+        $app = $this->app;
+        $pages = $app->pages;
+        $extra = $app->pageBlockTypes();
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $blockId = is_array($data) && is_string($data['block'] ?? null) ? $data['block'] : '';
+
+        $blocks = $pages->blocksFor($id, $extra);
+        $index = null;
+        foreach ($blocks as $i => $block) {
+            if ($block['id'] === $blockId) {
+                $index = $i;
+            }
+        }
+        if ($index === null) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        array_splice($blocks, $index, 1);
+        $pages->saveBlocks($id, $blocks, $extra);
+        $this->json(['ok' => true]);
+    }
+
+    /** The rendered inline fragment of one block of a page, or null if it is not there (e.g. MAX_BLOCKS). */
+    private function renderBlock(int $pageId, ?string $blockId, array $extra): ?string
+    {
+        if ($blockId === null) {
+            return null;
+        }
+        $app = $this->app;
+        $view = $app->pages->view($pageId, $app->translator->locale(), $app->locales->default(), true, $extra);
+        foreach ($view as $block) {
+            if ($block['id'] === $blockId) {
+                return $app->view()->render('@admin/inline/_block.twig', [
+                    'block' => $block,
+                    'page_path' => '/admin/pages/' . $pageId . '/blocks',
+                    'partial' => $block['template'],
+                    'fields' => HomeLayout::textFields($extra)[$block['type']] ?? [],
+                    'label_key' => $block['label_key'],
+                    'deletable' => true,
+                    'add_types' => HomeLayout::typeLabels($extra),
+                    'permission' => 'core.pages.manage',
+                    'return_path' => '/admin/pages/' . $pageId . '?edit=1',
+                ]);
+            }
+        }
+
+        return null;
+    }
+
     /** The order of a page's blocks as dragged, with JavaScript - mirrors AdminHomeController::order(). */
     public function blockOrder(array $params): void
     {

@@ -267,6 +267,99 @@ final class AdminHomeController extends Controller
         $this->json(['ok' => true]);
     }
 
+    /** A block added or inserted from the page itself, with JavaScript: its rendered fragment comes back. */
+    public function add(array $params): void
+    {
+        $app = $this->app;
+        $extra = $app->pageBlockTypes();
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $after = is_array($data) && is_string($data['after'] ?? null) ? $data['after'] : '';
+        $choice = is_array($data) && is_string($data['add_type'] ?? null) ? $data['add_type'] : '';
+        if (!preg_match('/^(start|end|[a-z0-9-]{1,32})$/', $after)) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        $blocks = $app->homeLayout->blocks($extra);
+        $before = array_column($blocks, 'id');
+
+        if (str_starts_with($choice, 'widget:')) {
+            $widget = $app->widgets->block(substr($choice, 7));
+            if ($widget === null) {
+                $this->json(['ok' => false], 422);
+                return;
+            }
+            $newId = $widget['id'];
+            $blocks = HomeLayout::placeAfter($blocks, $after, $widget);
+        } elseif (in_array($choice, HomeLayout::types($extra), true)) {
+            $blocks = HomeLayout::insertAfter($blocks, $after, $choice);
+            $newId = array_values(array_diff(array_column($blocks, 'id'), $before))[0] ?? null;
+        } else {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        $app->homeLayout->save($blocks, $extra);
+        $html = $this->renderBlock($newId, $extra);
+        if ($html === null) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+        $this->json(['ok' => true, 'id' => $newId, 'html' => $html]);
+    }
+
+    /** A block removed from the page itself, with JavaScript. */
+    public function delete(array $params): void
+    {
+        $app = $this->app;
+        $extra = $app->pageBlockTypes();
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $id = is_array($data) && is_string($data['block'] ?? null) ? $data['block'] : '';
+
+        $blocks = $app->homeLayout->blocks($extra);
+        $index = null;
+        foreach ($blocks as $i => $block) {
+            if ($block['id'] === $id) {
+                $index = $i;
+            }
+        }
+        if ($index === null) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        array_splice($blocks, $index, 1);
+        $app->homeLayout->save($blocks, $extra);
+        $this->json(['ok' => true]);
+    }
+
+    /** The rendered inline fragment of one block of the home page, or null if it is not there (e.g. MAX_BLOCKS). */
+    private function renderBlock(?string $id, array $extra): ?string
+    {
+        if ($id === null) {
+            return null;
+        }
+        $app = $this->app;
+        $translator = $app->translator;
+        $view = $app->homeLayout->view($translator->locale(), $app->locales->default(), fn (string $key, array $params = []) => $translator->trans($key, $params), $app->siteName(), true, $extra);
+        foreach ($view as $block) {
+            if ($block['id'] === $id) {
+                return $app->view()->render('@admin/inline/_block.twig', [
+                    'block' => $block,
+                    'page_path' => '/admin/home',
+                    'partial' => $block['template'],
+                    'fields' => HomeLayout::textFields($extra)[$block['type']] ?? [],
+                    'label_key' => $block['label_key'],
+                    'deletable' => true,
+                    'add_types' => HomeLayout::typeLabels($extra),
+                    'return_path' => '/admin/home?edit=1',
+                ]);
+            }
+        }
+
+        return null;
+    }
+
     /** A text field saved from the page itself, with JavaScript: the cleaned value comes back. */
     public function field(array $params): void
     {

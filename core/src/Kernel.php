@@ -418,8 +418,12 @@ final class Kernel
         $router->post('/admin/offer-page', [AdminOfferPageController::class, 'save'], 'core.settings.manage');
         $router->post('/admin/home/field', [AdminHomeController::class, 'field'], 'core.settings.manage');
         $router->post('/admin/home/order', [AdminHomeController::class, 'order'], 'core.settings.manage');
+        $router->post('/admin/home/add', [AdminHomeController::class, 'add'], 'core.settings.manage');
+        $router->post('/admin/home/delete', [AdminHomeController::class, 'delete'], 'core.settings.manage');
         $router->post('/admin/offer-page/order', [AdminOfferPageController::class, 'order'], 'core.settings.manage');
         $router->post('/admin/offer-page/field', [AdminOfferPageController::class, 'field'], 'core.settings.manage');
+        $router->post('/admin/offer-page/add', [AdminOfferPageController::class, 'add'], 'core.settings.manage');
+        $router->post('/admin/offer-page/delete', [AdminOfferPageController::class, 'delete'], 'core.settings.manage');
         $router->get('/admin/home', [AdminHomeController::class, 'index'], 'core.settings.manage');
         $router->post('/admin/home', [AdminHomeController::class, 'save'], 'core.settings.manage');
         $router->get('/admin/widgets', [AdminWidgetController::class, 'index'], 'core.settings.manage');
@@ -441,6 +445,8 @@ final class Kernel
         $router->post('/admin/pages/{id}/blocks', [PageController::class, 'blocks'], 'core.pages.manage');
         $router->post('/admin/pages/{id}/blocks/field', [PageController::class, 'blockField'], 'core.pages.manage');
         $router->post('/admin/pages/{id}/blocks/order', [PageController::class, 'blockOrder'], 'core.pages.manage');
+        $router->post('/admin/pages/{id}/blocks/add', [PageController::class, 'blockAdd'], 'core.pages.manage');
+        $router->post('/admin/pages/{id}/blocks/delete', [PageController::class, 'blockDelete'], 'core.pages.manage');
         $router->post('/admin/pages/new', [PageController::class, 'save'], 'core.pages.manage');
         $router->get('/admin/pages/{id}', [PageController::class, 'edit'], 'core.pages.manage');
         $router->post('/admin/pages/{id}', [PageController::class, 'save'], 'core.pages.manage');

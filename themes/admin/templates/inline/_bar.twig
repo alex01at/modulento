@@ -5,7 +5,7 @@
    shown next to "done" - the home page has none, so it omits this). #}
 {% set permission = permission|default('core.settings.manage') %}
 {% if can(permission) %}
-<div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-editor-labels="{{ editor() }}">
+<div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     {% if edit_mode(permission) %}
         <p><strong>{{ trans('core.inline.editing') }}</strong> <a href="{{ url(current_path()) }}">{{ trans('core.inline.done') }}</a>{% if settings_url is defined and settings_url %} · <a href="{{ settings_url }}">{{ trans('core.inline.page_settings') }}</a>{% endif %}</p>
         <form method="post" action="{{ url(page_path) }}" class="inline-add">

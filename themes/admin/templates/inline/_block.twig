@@ -6,7 +6,8 @@
 {% set id = block.id %}
 {% set permission = permission|default('core.settings.manage') %}
 <div class="inline-block{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
-     data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order" data-csrf="{{ csrf_token() }}">
+     data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order"
+     data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <div class="inline-tools">
         <div class="inline-head">
             <p class="inline-name">
@@ -17,7 +18,7 @@
 
             <form method="post" action="{{ url(page_path) }}" class="inline-steps">
                 {{ csrf_field() }}
-                <input type="hidden" name="return" value="{{ current_path() }}?edit=1">
+                <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                 <button type="submit" name="action" value="up:{{ id }}" class="btn-outline btn-sm" aria-label="{{ trans('core.home.up') }}">↑</button>
                 <button type="submit" name="action" value="down:{{ id }}" class="btn-outline btn-sm" aria-label="{{ trans('core.home.down') }}">↓</button>
                 <button type="submit" name="action" value="toggle:{{ id }}" class="btn-outline btn-sm">{{ block.enabled ? trans('core.inline.hide') : trans('core.inline.show') }}</button>
@@ -32,7 +33,7 @@
             <summary>{{ trans('core.widget.save') }}</summary>
             <form method="post" action="{{ url(page_path) }}" class="inline-widget-form">
                 {{ csrf_field() }}
-                <input type="hidden" name="return" value="{{ current_path() }}?edit=1">
+                <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                 <label for="widget-name-{{ id }}">{{ trans('core.widget.name') }}</label>
                 <input id="widget-name-{{ id }}" name="widget_name" maxlength="60" required>
                 <button type="submit" name="action" value="savewidget:{{ id }}">{{ trans('core.widget.save') }}</button>
@@ -44,7 +45,7 @@
                 <summary>{{ trans('core.inline.edit') }}</summary>
                 <form method="post" action="{{ url(page_path) }}" class="inline-edit-form">
                     {{ csrf_field() }}
-                    <input type="hidden" name="return" value="{{ current_path() }}?edit=1">
+                    <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                     {% if block.enabled %}<input type="hidden" name="blocks[{{ id }}][enabled]" value="1">{% endif %}
                     {% if block.type == 'offers' or block.type == 'providers' or block.type == 'pages' %}
                         <div class="field">
