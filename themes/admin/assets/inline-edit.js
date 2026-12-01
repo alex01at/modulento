@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    if (!document.querySelector('.inline-block[data-block-id]') || !window.fetch) {
+    if ((!document.querySelector('.inline-block[data-block-id]') && !document.querySelector('.inline-bar')) || !window.fetch) {
         return;
     }
     var bar = document.querySelector('.inline-bar');
@@ -284,7 +284,33 @@
         });
     }
 
-    Array.prototype.forEach.call(document.querySelectorAll('.inline-block [data-field]'), function (el) {
+    // Every element a selector matches inside root, root itself included if it matches too -
+    // so wiring a freshly inserted block (the root IS the ".inline-block") works the same as
+    // the original one-time pass over the whole document at load.
+    function selectAll(root, selector) {
+        var list = Array.prototype.slice.call(root.querySelectorAll(selector));
+        if (root.nodeType === 1 && root.matches(selector)) {
+            list.unshift(root);
+        }
+        return list;
+    }
+
+    // Blocks are moved by dragging their handle (⠿). The order is saved when the drop ends;
+    // on a phone the arrows of each block do the same. A failed save reloads the page. Shared
+    // across every wire() call, not just the one a drag started in.
+    function orderOf(container) {
+        return Array.prototype.map.call(container.querySelectorAll(':scope > .inline-block[data-block-id]'), function (block) {
+            return block.dataset.blockId;
+        });
+    }
+
+    var dragged = null;
+    var startOrder = '';
+
+    // Wires one freshly rendered part of the page (the whole document at load, or just a block
+    // just inserted by the "+" below): clickable text fields, the drag handle, the edit dialog.
+    function wire(root) {
+    selectAll(root, '[data-field]').forEach(function (el) {
         el.classList.add('inline-editable');
         el.setAttribute('tabindex', '0');
         el.addEventListener('click', function () {
@@ -317,18 +343,7 @@
         });
     });
 
-    // Blocks are moved by dragging their handle (⠿). The order is saved when the drop ends;
-    // on a phone the arrows of each block do the same. A failed save reloads the page.
-    function orderOf(container) {
-        return Array.prototype.map.call(container.querySelectorAll(':scope > .inline-block[data-block-id]'), function (block) {
-            return block.dataset.blockId;
-        });
-    }
-
-    var dragged = null;
-    var startOrder = '';
-
-    Array.prototype.forEach.call(document.querySelectorAll('.inline-block[data-block-id]'), function (block) {
+    selectAll(root, '.inline-block[data-block-id]').forEach(function (block) {
         var grip = block.querySelector('.inline-grip');
         if (!grip) {
             return;
@@ -387,35 +402,6 @@
         });
     });
 
-    // In edit mode a link or a button of a block is not followed.
-    document.addEventListener('click', function (event) {
-        var link = event.target.closest ? event.target.closest('.inline-block a') : null;
-        if (!link) {
-            return;
-        }
-        event.preventDefault();
-        var field = link.closest('[data-field]');
-        if (field && isHtml(field)) {
-            start(field);
-            return;
-        }
-        var details = link.closest('.inline-block').querySelector('details.inline-edit');
-        if (!details) {
-            return;
-        }
-        var input;
-        if (details.editDialog) {
-            details.editDialog.showModal();
-            input = details.editDialog.querySelector('input[name$="[button_url]"]') || details.editDialog.querySelector('input, textarea');
-        } else {
-            details.open = true;
-            input = details.querySelector('input[name$="[button_url]"]') || details.querySelector('input, textarea');
-        }
-        if (input) {
-            input.focus();
-        }
-    }, true);
-
     // "Text und Einstellungen bearbeiten" opens as a dialog (a floating box
     // over the page) instead of unfolding inline at the full width of the
     // page - the form can be long (every text field, the background
@@ -423,7 +409,7 @@
     // open. Without a browser that has <dialog>, the details element below
     // still works exactly as it always did, unfolding in place.
     if (typeof window.HTMLDialogElement === 'function') {
-        Array.prototype.forEach.call(document.querySelectorAll('details.inline-edit'), function (details) {
+        selectAll(root, 'details.inline-edit').forEach(function (details) {
             var summary = details.querySelector('summary');
             var form = details.querySelector('form');
             if (!summary || !form) {
@@ -464,6 +450,141 @@
             dialog.addEventListener('close', function () {
                 details.open = false;
             });
+        });
+    }
+    }
+
+    wire(document);
+
+    // In edit mode a link or a button of a block is not followed.
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest ? event.target.closest('.inline-block a') : null;
+        if (!link) {
+            return;
+        }
+        event.preventDefault();
+        var field = link.closest('[data-field]');
+        if (field && isHtml(field)) {
+            start(field);
+            return;
+        }
+        var details = link.closest('.inline-block').querySelector('details.inline-edit');
+        if (!details) {
+            return;
+        }
+        var input;
+        if (details.editDialog) {
+            details.editDialog.showModal();
+            input = details.editDialog.querySelector('input[name$="[button_url]"]') || details.editDialog.querySelector('input, textarea');
+        } else {
+            details.open = true;
+            input = details.querySelector('input[name$="[button_url]"]') || details.querySelector('input, textarea');
+        }
+        if (input) {
+            input.focus();
+        }
+    }, true);
+
+    // Adding, inserting (both forms in _bar.twig/_plus.twig) and deleting (the "Entfernen"
+    // button of a block's own form in _block.twig) a block: fetched instead of the classic
+    // submit, so neither reloads the page - everything else (up/down/toggle/duplicate/widgets)
+    // stays a classic submit for now.
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (form.classList.contains('inline-add') || form.classList.contains('inline-plus-form')) {
+            addBlock(event, form);
+        } else if (form.classList.contains('inline-steps') && event.submitter && /^delete:/.test(event.submitter.value)) {
+            deleteBlock(event, form);
+        }
+    });
+
+    function addBlock(event, form) {
+        var actionInput = form.querySelector('input[name="action"]');
+        var action = actionInput ? actionInput.value : (event.submitter && event.submitter.name === 'action' ? event.submitter.value : 'add');
+        var after = action === 'add' ? 'end' : action.replace(/^insert:/, '');
+        var addType = (event.submitter && event.submitter.name === 'add_type')
+            ? event.submitter.value
+            : (form.elements.add_type ? form.elements.add_type.value : '');
+        if (!addType) {
+            return;
+        }
+        event.preventDefault();
+        var holder = form.closest('[data-page-path]');
+        if (!holder) {
+            return;
+        }
+        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
+        fetch(holder.dataset.pagePath + '/add?edit=1', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': holder.dataset.csrf},
+            body: JSON.stringify({after: after, add_type: addType})
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                return {ok: response.ok && data.ok, data: data};
+            });
+        }).then(function (result) {
+            if (!result.ok) {
+                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                return;
+            }
+            var firstBlock = document.querySelector('[id^="inline-"]');
+            var anchor = after === 'start' && firstBlock ? firstBlock
+                : (after === 'start' || after === 'end' ? (lastBlock() || bar) : document.getElementById('inline-' + after));
+            var position = after === 'start' && firstBlock ? 'beforebegin' : 'afterend';
+            if (!anchor) {
+                return;
+            }
+            anchor.insertAdjacentHTML(position, result.data.html);
+            var inserted = document.getElementById('inline-' + result.data.id);
+            if (inserted) {
+                wire(inserted);
+                inserted.dispatchEvent(new CustomEvent('inline:block-inserted', {bubbles: true}));
+            }
+            var details = form.closest('details');
+            if (details) {
+                details.open = false;
+            }
+            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+        }).catch(function () {
+            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+        });
+    }
+
+    function lastBlock() {
+        var blocks = document.querySelectorAll('[id^="inline-"]');
+        return blocks.length ? blocks[blocks.length - 1] : null;
+    }
+
+    function deleteBlock(event, form) {
+        event.preventDefault();
+        var block = form.closest('.inline-block[data-block-id]');
+        if (!block) {
+            return;
+        }
+        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
+        fetch(block.dataset.pagePath + '/delete?edit=1', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
+            body: JSON.stringify({block: block.dataset.blockId})
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                return {ok: response.ok && data.ok};
+            });
+        }).then(function (result) {
+            if (!result.ok) {
+                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                return;
+            }
+            var details = block.querySelector('details.inline-edit');
+            if (details && details.editDialog) {
+                details.editDialog.parentNode.removeChild(details.editDialog);
+            }
+            block.parentNode.removeChild(block);
+            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+        }).catch(function () {
+            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
         });
     }
 }());

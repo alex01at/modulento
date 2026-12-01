@@ -3,11 +3,11 @@
    and optionally permission (default core.settings.manage, see _bar.twig). #}
 {% set permission = permission|default('core.settings.manage') %}
 {% if edit_mode(permission) and can(permission) %}
-<details class="inline-plus">
+<details class="inline-plus" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <summary aria-label="{{ trans('core.inline.add_here') }}"><span aria-hidden="true">+</span></summary>
     <form method="post" action="{{ url(page_path) }}" class="inline-plus-form">
         {{ csrf_field() }}
-        <input type="hidden" name="return" value="{{ current_path() }}?edit=1">
+        <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
         <input type="hidden" name="action" value="insert:{{ after }}">
         {% for type, label_key in add_types %}
             <button type="submit" name="add_type" value="{{ type }}">{{ trans(label_key) }}</button>

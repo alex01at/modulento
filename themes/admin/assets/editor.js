@@ -366,6 +366,12 @@
 
     document.querySelectorAll('textarea[data-editor]').forEach(setUp);
 
+    // A block freshly inserted by the in-place editor (inline-edit.js) without a page
+    // reload - its own rich-text field(s), if any, still need the toolbar set up.
+    document.addEventListener('inline:block-inserted', function (event) {
+        event.target.querySelectorAll('textarea[data-editor]').forEach(setUp);
+    });
+
     document.addEventListener('click', function (event) {
         var button = event.target.closest ? event.target.closest('[data-media-insert]') : null;
         var insert = button && editors[button.getAttribute('data-media-insert')];
