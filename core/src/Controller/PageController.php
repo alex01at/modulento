@@ -274,6 +274,35 @@ final class PageController extends Controller
         $this->json(['ok' => true]);
     }
 
+    /** A block's settings saved from the left-side panel, with JavaScript - mirrors AdminHomeController::settings(). */
+    public function blockSettings(array $params): void
+    {
+        $id = (int) $params['id'];
+        $app = $this->app;
+        $pages = $app->pages;
+        $extra = $app->pageBlockTypes();
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $blockId = is_array($data) && is_string($data['block'] ?? null) ? $data['block'] : '';
+        $input = is_array($data) && is_array($data['settings'] ?? null) ? $data['settings'] : [];
+
+        $blocks = $pages->blocksFor($id, $extra);
+        $index = null;
+        foreach ($blocks as $i => $block) {
+            if ($block['id'] === $blockId) {
+                $index = $i;
+            }
+        }
+        if ($index === null) {
+            $this->json(['ok' => false], 422);
+            return;
+        }
+
+        $settings = $this->cleanSettings($blocks[$index]['type'], $input);
+        $blocks[$index]['settings'] = $settings;
+        $pages->saveBlocks($id, $blocks, $extra);
+        $this->json(['ok' => true, 'settings' => $settings]);
+    }
+
     /** The rendered inline fragment of one block of a page, or null if it is not there (e.g. MAX_BLOCKS). */
     private function renderBlock(int $pageId, ?string $blockId, array $extra): ?string
     {
@@ -364,75 +393,91 @@ final class PageController extends Controller
                 $texts[$locale][$field] = HomeLayout::clean($type, $field, $value);
             }
 
-            $settings = [];
-            if ($type === 'offers' || $type === 'providers' || $type === 'pages') {
-                $settings['count'] = max(1, min(12, (int) ($input['settings']['count'] ?? 6)));
-            }
-            if ($type === 'image') {
-                $settings['media'] = HomeLayout::cleanMedia((string) ($input['settings']['media'] ?? ''));
-            }
-
-            $backgroundType = (string) ($input['settings']['background_type'] ?? '');
-            if (in_array($backgroundType, ['color', 'gradient', 'image'], true)) {
-                $settings['background_type'] = $backgroundType;
-                if ($backgroundType !== 'image') {
-                    $colour = strtolower(trim((string) ($input['settings']['background_color'] ?? '')));
-                    if (HomeLayout::validColour($colour)) {
-                        $settings['background_color'] = $colour;
-                    }
-                }
-                if ($backgroundType === 'gradient') {
-                    $colour2 = strtolower(trim((string) ($input['settings']['background_color2'] ?? '')));
-                    if (HomeLayout::validColour($colour2)) {
-                        $settings['background_color2'] = $colour2;
-                    }
-                }
-                if ($backgroundType === 'image') {
-                    $settings['background_media'] = HomeLayout::cleanMedia((string) ($input['settings']['background_media'] ?? ''));
-                    if (is_numeric($input['settings']['background_opacity'] ?? null)) {
-                        $settings['background_opacity'] = max(0, min(100, (int) $input['settings']['background_opacity']));
-                    }
-                }
-            }
-
-            // Its own checkbox, not a "type" select: see AdminHomeController::fromForm()'s own comment.
-            if (!empty($input['settings']['text_color_enabled'])) {
-                $colour = strtolower(trim((string) ($input['settings']['text_color'] ?? '')));
-                if (HomeLayout::validColour($colour)) {
-                    $settings['text_color'] = $colour;
-                }
-            }
-            if (!empty($input['settings']['shadow'])) {
-                $settings['shadow'] = true;
-            }
-
-            // See AdminHomeController::fromForm()'s own comment: "top"/"bottom" gate the colour, no separate checkbox needed for it.
-            $shapeTop = !empty($input['settings']['shape_top']);
-            $shapeBottom = !empty($input['settings']['shape_bottom']);
-            if ($shapeTop || $shapeBottom) {
-                $settings['shape_top'] = $shapeTop;
-                $settings['shape_bottom'] = $shapeBottom;
-                $shapeColour = strtolower(trim((string) ($input['settings']['shape_color'] ?? '')));
-                if (HomeLayout::validColour($shapeColour)) {
-                    $settings['shape_color'] = $shapeColour;
-                }
-                $shapeStyle = (string) ($input['settings']['shape_style'] ?? '');
-                if (isset(HomeLayout::SHAPES[$shapeStyle])) {
-                    $settings['shape_style'] = $shapeStyle;
-                }
-                $shapeSize = (string) ($input['settings']['shape_size'] ?? '');
-                if (in_array($shapeSize, ['sm', 'md', 'lg'], true)) {
-                    $settings['shape_size'] = $shapeSize;
-                }
-                if (is_numeric($input['settings']['shape_opacity'] ?? null)) {
-                    $settings['shape_opacity'] = max(0, min(100, (int) $input['settings']['shape_opacity']));
-                }
-            }
-
-            $blocks[] = ['id' => $id, 'type' => $type, 'enabled' => isset($input['enabled']), 'texts' => $texts, 'settings' => $settings];
+            $blocks[] = [
+                'id' => $id,
+                'type' => $type,
+                'enabled' => isset($input['enabled']),
+                'texts' => $texts,
+                'settings' => $this->cleanSettings($type, (array) ($input['settings'] ?? [])),
+            ];
         }
 
         return $blocks;
+    }
+
+    /**
+     * The settings of one block, cleaned and validated - identical to
+     * AdminHomeController::cleanSettings(), see there for the field-by-field comment.
+     *
+     * @param array<string, mixed> $input the "settings" part of one block's posted data
+     * @return array<string, mixed>
+     */
+    private function cleanSettings(string $type, array $input): array
+    {
+        $settings = [];
+        if ($type === 'offers' || $type === 'providers' || $type === 'pages') {
+            $settings['count'] = max(1, min(12, (int) ($input['count'] ?? 6)));
+        }
+        if ($type === 'image') {
+            $settings['media'] = HomeLayout::cleanMedia((string) ($input['media'] ?? ''));
+        }
+
+        $backgroundType = (string) ($input['background_type'] ?? '');
+        if (in_array($backgroundType, ['color', 'gradient', 'image'], true)) {
+            $settings['background_type'] = $backgroundType;
+            if ($backgroundType !== 'image') {
+                $colour = strtolower(trim((string) ($input['background_color'] ?? '')));
+                if (HomeLayout::validColour($colour)) {
+                    $settings['background_color'] = $colour;
+                }
+            }
+            if ($backgroundType === 'gradient') {
+                $colour2 = strtolower(trim((string) ($input['background_color2'] ?? '')));
+                if (HomeLayout::validColour($colour2)) {
+                    $settings['background_color2'] = $colour2;
+                }
+            }
+            if ($backgroundType === 'image') {
+                $settings['background_media'] = HomeLayout::cleanMedia((string) ($input['background_media'] ?? ''));
+                if (is_numeric($input['background_opacity'] ?? null)) {
+                    $settings['background_opacity'] = max(0, min(100, (int) $input['background_opacity']));
+                }
+            }
+        }
+
+        if (!empty($input['text_color_enabled'])) {
+            $colour = strtolower(trim((string) ($input['text_color'] ?? '')));
+            if (HomeLayout::validColour($colour)) {
+                $settings['text_color'] = $colour;
+            }
+        }
+        if (!empty($input['shadow'])) {
+            $settings['shadow'] = true;
+        }
+
+        $shapeTop = !empty($input['shape_top']);
+        $shapeBottom = !empty($input['shape_bottom']);
+        if ($shapeTop || $shapeBottom) {
+            $settings['shape_top'] = $shapeTop;
+            $settings['shape_bottom'] = $shapeBottom;
+            $shapeColour = strtolower(trim((string) ($input['shape_color'] ?? '')));
+            if (HomeLayout::validColour($shapeColour)) {
+                $settings['shape_color'] = $shapeColour;
+            }
+            $shapeStyle = (string) ($input['shape_style'] ?? '');
+            if (isset(HomeLayout::SHAPES[$shapeStyle])) {
+                $settings['shape_style'] = $shapeStyle;
+            }
+            $shapeSize = (string) ($input['shape_size'] ?? '');
+            if (in_array($shapeSize, ['sm', 'md', 'lg'], true)) {
+                $settings['shape_size'] = $shapeSize;
+            }
+            if (is_numeric($input['shape_opacity'] ?? null)) {
+                $settings['shape_opacity'] = max(0, min(100, (int) $input['shape_opacity']));
+            }
+        }
+
+        return $settings;
     }
 
     /**

@@ -307,6 +307,48 @@
     var dragged = null;
     var startOrder = '';
 
+    // The one shared left-side panel for a block's settings (_settings_panel.twig). At most
+    // one block's own "inline-settings" form lives inside it at a time; closing (or opening
+    // another block's) moves the form back to its own <details> first.
+    var settingsPanel = document.getElementById('inline-settings-panel');
+    var settingsPanelBody = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-body');
+    var settingsPanelTitle = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-title');
+    var openSettings = null;
+
+    function closeSettingsPanel() {
+        if (openSettings) {
+            openSettings.appendChild(openSettings.settingsForm);
+            openSettings.open = false;
+            var block = openSettings.closest('.inline-block');
+            if (block) {
+                block.classList.remove('is-settings-active');
+            }
+            openSettings = null;
+        }
+        settingsPanel.hidden = true;
+    }
+
+    function openSettingsFor(details) {
+        if (openSettings === details) {
+            closeSettingsPanel();
+            return;
+        }
+        closeSettingsPanel();
+        var form = details.querySelector('form');
+        if (!form) {
+            return;
+        }
+        details.settingsForm = form;
+        settingsPanelTitle.textContent = details.querySelector('summary').textContent;
+        settingsPanelBody.appendChild(form);
+        var block = details.closest('.inline-block');
+        if (block) {
+            block.classList.add('is-settings-active');
+        }
+        settingsPanel.hidden = false;
+        openSettings = details;
+    }
+
     // Wires one freshly rendered part of the page (the whole document at load, or just a block
     // just inserted by the "+" below): clickable text fields, the drag handle, the edit dialog.
     function wire(root) {
@@ -402,6 +444,24 @@
         });
     });
 
+    // "Einstellungen" moves its form into the one shared left-side panel instead of
+    // unfolding inline - the panel's body is already in the page (_settings_panel.twig),
+    // so this only ever relocates the block's own form node, never fetches anything.
+    // Without the panel (or without fetch - the settings-save below needs it anyway),
+    // the details element just unfolds in place as it always did.
+    if (settingsPanel) {
+        selectAll(root, 'details.inline-settings').forEach(function (details) {
+            var summary = details.querySelector('summary');
+            if (!summary) {
+                return;
+            }
+            summary.addEventListener('click', function (event) {
+                event.preventDefault();
+                openSettingsFor(details);
+            });
+        });
+    }
+
     // "Text und Einstellungen bearbeiten" opens as a dialog (a floating box
     // over the page) instead of unfolding inline at the full width of the
     // page - the form can be long (every text field, the background
@@ -456,6 +516,10 @@
 
     wire(document);
 
+    if (settingsPanel) {
+        settingsPanel.querySelector('.inline-settings-panel-close').addEventListener('click', closeSettingsPanel);
+    }
+
     // In edit mode a link or a button of a block is not followed.
     document.addEventListener('click', function (event) {
         var link = event.target.closest ? event.target.closest('.inline-block a') : null;
@@ -485,18 +549,73 @@
         }
     }, true);
 
-    // Adding, inserting (both forms in _bar.twig/_plus.twig) and deleting (the "Entfernen"
-    // button of a block's own form in _block.twig) a block: fetched instead of the classic
-    // submit, so neither reloads the page - everything else (up/down/toggle/duplicate/widgets)
-    // stays a classic submit for now.
+    // Adding, inserting (both forms in _bar.twig/_plus.twig), deleting (the "Entfernen"
+    // button of a block's own form in _block.twig) and saving a block's settings (the panel's
+    // form): fetched instead of the classic submit, so none of them reloads the page -
+    // up/down/toggle/duplicate/widgets and the text form stay a classic submit for now.
     document.addEventListener('submit', function (event) {
         var form = event.target;
         if (form.classList.contains('inline-add') || form.classList.contains('inline-plus-form')) {
             addBlock(event, form);
         } else if (form.classList.contains('inline-steps') && event.submitter && /^delete:/.test(event.submitter.value)) {
             deleteBlock(event, form);
+        } else if (form.classList.contains('inline-settings-form')) {
+            saveSettings(event, form);
         }
     });
+
+    function saveSettings(event, form) {
+        event.preventDefault();
+        var block = form.closest('.inline-block[data-block-id]');
+        if (!block) {
+            return;
+        }
+        var settings = {};
+        Array.prototype.forEach.call(form.elements, function (field) {
+            var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
+            if (!match) {
+                return;
+            }
+            if (field.type === 'checkbox') {
+                settings[match[1]] = field.checked;
+            } else {
+                settings[match[1]] = field.value;
+            }
+        });
+        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
+        fetch(block.dataset.pagePath + '/settings', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
+            body: JSON.stringify({block: block.dataset.blockId, settings: settings})
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                return {ok: response.ok && data.ok, data: data};
+            });
+        }).then(function (result) {
+            if (!result.ok) {
+                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                return;
+            }
+            // Resync fields the server rejected or clamped (e.g. an invalid colour, an
+            // out-of-range opacity) so the panel never shows a value that was not actually kept.
+            var clean = result.data.settings || {};
+            Array.prototype.forEach.call(form.elements, function (field) {
+                var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
+                if (!match || !(match[1] in clean)) {
+                    return;
+                }
+                if (field.type === 'checkbox') {
+                    field.checked = !!clean[match[1]];
+                } else {
+                    field.value = clean[match[1]];
+                }
+            });
+            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+        }).catch(function () {
+            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+        });
+    }
 
     function addBlock(event, form) {
         var actionInput = form.querySelector('input[name="action"]');
@@ -580,6 +699,9 @@
             var details = block.querySelector('details.inline-edit');
             if (details && details.editDialog) {
                 details.editDialog.parentNode.removeChild(details.editDialog);
+            }
+            if (openSettings && block.contains(openSettings)) {
+                closeSettingsPanel();
             }
             block.parentNode.removeChild(block);
             say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);

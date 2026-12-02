@@ -2,7 +2,8 @@
    The block's own partial is drawn inside, so the page's loop stays the same for every theme.
    Texts marked with data-field are edited on the spot (JavaScript); the form below them works
    without scripts too. Receives block, page_path, partial, fields, label_key, deletable, add_types,
-   and optionally permission (default core.settings.manage, see _bar.twig). #}
+   and optionally permission (default core.settings.manage, see _bar.twig) and settings_enabled
+   (default true - the offer page passes false, its blocks have no settings at all). #}
 {% set id = block.id %}
 {% set permission = permission|default('core.settings.manage') %}
 <div class="inline-block{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
@@ -40,13 +41,12 @@
             </form>
         </details>
 
-        {% if fields %}
-            <details class="inline-edit">
-                <summary>{{ trans('core.inline.edit') }}</summary>
-                <form method="post" action="{{ url(page_path) }}" class="inline-edit-form">
+        {% if settings_enabled|default(true) %}
+            <details class="inline-settings">
+                <summary>{{ trans('core.inline.settings') }}</summary>
+                <form method="post" action="{{ url(page_path) }}/settings" class="inline-settings-form">
                     {{ csrf_field() }}
                     <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
-                    {% if block.enabled %}<input type="hidden" name="blocks[{{ id }}][enabled]" value="1">{% endif %}
                     {% if block.type == 'offers' or block.type == 'providers' or block.type == 'pages' %}
                         <div class="field">
                             <label for="count-{{ id }}">{{ trans('core.home.count') }}</label>
@@ -154,6 +154,18 @@
                             <input id="shape-opacity-{{ id }}" type="number" min="0" max="100" name="blocks[{{ id }}][settings][shape_opacity]" value="{{ block.shape_opacity ?? 100 }}">
                         </div>
                     </fieldset>
+                    <button type="submit">{{ trans('core.inline.settings_save') }}</button>
+                </form>
+            </details>
+        {% endif %}
+
+        {% if fields %}
+            <details class="inline-edit">
+                <summary>{{ trans('core.inline.edit') }}</summary>
+                <form method="post" action="{{ url(page_path) }}" class="inline-edit-form">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
+                    {% if block.enabled %}<input type="hidden" name="blocks[{{ id }}][enabled]" value="1">{% endif %}
                     {% for field in fields %}
                         {% set value = block.texts[locale()][field] ?? '' %}
                         {% set name = 'blocks[' ~ id ~ '][texts][' ~ locale() ~ '][' ~ field ~ ']' %}

@@ -17,10 +17,18 @@
         });
     }
 
-    Array.prototype.forEach.call(document.querySelectorAll('[data-background-toggle]'), function (select) {
+    function wire(select) {
         apply(select);
         select.addEventListener('change', function () {
             apply(select);
         });
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-background-toggle]'), wire);
+
+    // A block added by the in-place editor (inline-edit.js) without a page reload has its
+    // own background-toggle select too, which still needs this same wiring.
+    document.addEventListener('inline:block-inserted', function (event) {
+        Array.prototype.forEach.call(event.target.querySelectorAll('[data-background-toggle]'), wire);
     });
 }());

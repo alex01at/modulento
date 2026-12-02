@@ -20,6 +20,7 @@
             <button type="submit" name="action" value="add">{{ trans('core.home.add') }}</button>
         </form>
         {% include '@admin/inline/_plus.twig' with {after: 'start', page_path: page_path, add_types: add_types, permission: permission} %}
+        {% include '@admin/inline/_settings_panel.twig' %}
     {% else %}
         <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a></p>
     {% endif %}

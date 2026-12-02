@@ -420,6 +420,7 @@ final class Kernel
         $router->post('/admin/home/order', [AdminHomeController::class, 'order'], 'core.settings.manage');
         $router->post('/admin/home/add', [AdminHomeController::class, 'add'], 'core.settings.manage');
         $router->post('/admin/home/delete', [AdminHomeController::class, 'delete'], 'core.settings.manage');
+        $router->post('/admin/home/settings', [AdminHomeController::class, 'settings'], 'core.settings.manage');
         $router->post('/admin/offer-page/order', [AdminOfferPageController::class, 'order'], 'core.settings.manage');
         $router->post('/admin/offer-page/field', [AdminOfferPageController::class, 'field'], 'core.settings.manage');
         $router->post('/admin/offer-page/add', [AdminOfferPageController::class, 'add'], 'core.settings.manage');
@@ -447,6 +448,7 @@ final class Kernel
         $router->post('/admin/pages/{id}/blocks/order', [PageController::class, 'blockOrder'], 'core.pages.manage');
         $router->post('/admin/pages/{id}/blocks/add', [PageController::class, 'blockAdd'], 'core.pages.manage');
         $router->post('/admin/pages/{id}/blocks/delete', [PageController::class, 'blockDelete'], 'core.pages.manage');
+        $router->post('/admin/pages/{id}/blocks/settings', [PageController::class, 'blockSettings'], 'core.pages.manage');
         $router->post('/admin/pages/new', [PageController::class, 'save'], 'core.pages.manage');
         $router->get('/admin/pages/{id}', [PageController::class, 'edit'], 'core.pages.manage');
         $router->post('/admin/pages/{id}', [PageController::class, 'save'], 'core.pages.manage');
