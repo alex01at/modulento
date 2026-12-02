@@ -148,6 +148,7 @@ final class AdminOfferPageController extends Controller
                     'label_key' => 'core.offer_page.type.' . $block['type'],
                     'deletable' => $block['type'] === 'text',
                     'add_types' => ['text' => 'core.offer_page.type.text'],
+                    'settings_enabled' => false,
                     'return_path' => '/admin/offer-page?edit=1',
                 ]);
             }

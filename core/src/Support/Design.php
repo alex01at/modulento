@@ -50,13 +50,14 @@ CSS;
 .inline-name .badge { margin-left: .4rem; }
 .inline-steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .5rem; }
 .inline-steps button { min-width: 2.4rem; }
-.inline-edit summary { cursor: pointer; color: var(--accent); font-weight: 600; }
-.inline-edit-form { display: grid; gap: .6rem; margin-top: .6rem; }
-.inline-edit-form .field { display: grid; gap: .25rem; }
-.inline-edit-form input, .inline-edit-form textarea, .inline-edit-form select { width: 100%; }
+.inline-edit summary, .inline-settings summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.inline-edit-form, .inline-settings-form { display: grid; gap: .6rem; margin-top: .6rem; }
+.inline-edit-form .field, .inline-settings-form .field { display: grid; gap: .25rem; }
+.inline-edit-form input, .inline-edit-form textarea, .inline-edit-form select,
+.inline-settings-form input, .inline-settings-form textarea, .inline-settings-form select { width: 100%; }
 
-/* "Text und Einstellungen bearbeiten" as a dialog, built by inline-edit.js - without it, the
-   details element above still unfolds in place, so the page works without scripts either way. */
+/* "Text bearbeiten" as a dialog, built by inline-edit.js - without it, the details element
+   above still unfolds in place, so the page works without scripts either way. */
 .inline-edit-dialog { width: min(34rem, 100% - 2rem); max-height: min(80vh, 100% - 2rem); padding: 1.25rem; border: 0; border-radius: var(--radius); background: var(--ground); color: var(--text); box-shadow: var(--shadow); }
 .inline-edit-dialog::backdrop { background: rgb(0 0 0 / .5); }
 .inline-edit-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
@@ -64,6 +65,15 @@ CSS;
 .inline-edit-dialog-close { width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--text); font-size: 1.3rem; line-height: 1; cursor: pointer; }
 .inline-edit-dialog-close:hover, .inline-edit-dialog-close:focus-visible { color: var(--accent); }
 .inline-edit-dialog .inline-edit-form { max-height: calc(80vh - 5rem); overflow-y: auto; }
+
+/* "Einstellungen": its form moves into the one shared left-side panel (_settings_panel.twig),
+   built by inline-edit.js - without it, the details element above still unfolds in place. */
+.inline-settings-panel { position: fixed; left: 0; top: 0; bottom: 0; width: min(22rem, 90vw); overflow-y: auto; background: var(--ground); color: var(--text); border-right: 1px solid var(--line); box-shadow: var(--shadow); z-index: 40; padding: 1rem; }
+.inline-settings-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
+.inline-settings-panel-head p { margin: 0; font-weight: 600; }
+.inline-settings-panel-close { width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--text); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.inline-settings-panel-close:hover, .inline-settings-panel-close:focus-visible { color: var(--accent); }
+.inline-block.is-settings-active { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: var(--radius); }
 
 /* The text editor of the in-place editing (editor.js). */
 .editor { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }

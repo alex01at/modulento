@@ -1,0 +1,11 @@
+{# The one shared left-side panel that holds a block's settings form while it is open
+   (inline-edit.js moves that block's own "inline-settings" form into this element and back).
+   Included once, next to the editing bar - not per block. Stays hidden and unused entirely
+   without JavaScript; a block's own details.inline-settings still unfolds in place then. #}
+<aside class="inline-settings-panel" id="inline-settings-panel" hidden>
+    <div class="inline-settings-panel-head">
+        <p class="inline-settings-panel-title"></p>
+        <button type="button" class="inline-settings-panel-close" aria-label="{{ trans('core.inline.close') }}">&times;</button>
+    </div>
+    <div class="inline-settings-panel-body"></div>
+</aside>
