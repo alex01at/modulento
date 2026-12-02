@@ -326,6 +326,7 @@
             openSettings = null;
         }
         settingsPanel.hidden = true;
+        document.body.classList.remove('inline-settings-open');
     }
 
     function openSettingsFor(details) {
@@ -340,12 +341,16 @@
         }
         details.settingsForm = form;
         settingsPanelTitle.textContent = details.querySelector('summary').textContent;
-        settingsPanelBody.appendChild(form);
         var block = details.closest('.inline-block');
+        // Once in the panel, the form is no longer a descendant of its block (the panel lives
+        // next to the editing bar, not inside any block) - saveSettings() needs this reference.
+        form.ownerBlock = block;
+        settingsPanelBody.appendChild(form);
         if (block) {
             block.classList.add('is-settings-active');
         }
         settingsPanel.hidden = false;
+        document.body.classList.add('inline-settings-open');
         openSettings = details;
     }
 
@@ -566,7 +571,9 @@
 
     function saveSettings(event, form) {
         event.preventDefault();
-        var block = form.closest('.inline-block[data-block-id]');
+        // The form lives inside the shared panel while open, not inside its block anymore
+        // (see openSettingsFor) - fall back to closest() for the (JS-less) classic-submit case.
+        var block = form.ownerBlock || form.closest('.inline-block[data-block-id]');
         if (!block) {
             return;
         }
@@ -612,6 +619,7 @@
                 }
             });
             say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+            closeSettingsPanel();
         }).catch(function () {
             say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
         });

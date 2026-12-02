@@ -67,13 +67,18 @@ CSS;
 .inline-edit-dialog .inline-edit-form { max-height: calc(80vh - 5rem); overflow-y: auto; }
 
 /* "Einstellungen": its form moves into the one shared left-side panel (_settings_panel.twig),
-   built by inline-edit.js - without it, the details element above still unfolds in place. */
-.inline-settings-panel { position: fixed; left: 0; top: 0; bottom: 0; width: min(22rem, 90vw); overflow-y: auto; background: var(--ground); color: var(--text); border-right: 1px solid var(--line); box-shadow: var(--shadow); z-index: 40; padding: 1rem; }
+   built by inline-edit.js - without it, the details element above still unfolds in place.
+   z-index well above anything a theme's own header/nav uses (seen up to 100) - the panel is
+   meant to stay on top of the whole page while editing, not get hidden behind a sticky header. */
+.inline-settings-panel { position: fixed; left: 0; top: 0; bottom: 0; width: var(--inline-settings-width); overflow-y: auto; background: var(--ground); color: var(--text); border-right: 1px solid var(--line); box-shadow: var(--shadow); z-index: 200; padding: 1rem; }
 .inline-settings-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
 .inline-settings-panel-head p { margin: 0; font-weight: 600; }
 .inline-settings-panel-close { width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--text); font-size: 1.3rem; line-height: 1; cursor: pointer; }
 .inline-settings-panel-close:hover, .inline-settings-panel-close:focus-visible { color: var(--accent); }
 .inline-block.is-settings-active { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: var(--radius); }
+/* The page content is pushed aside, not covered, while the panel is open. */
+:root { --inline-settings-width: min(22rem, 90vw); }
+body.inline-settings-open { margin-left: var(--inline-settings-width); transition: margin-left .15s ease; }
 
 /* The text editor of the in-place editing (editor.js). */
 .editor { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
