@@ -367,10 +367,21 @@ final class App
         ];
     }
 
-    /** @return array<int, array{label_key: string, path: string, permission: string, group: string}> */
+    /**
+     * The "marketplace" section is catalogue-specific (offers, categories,
+     * providers, orders, payments) - left out entirely for an app that
+     * registers no offer type at all (e.g. a club or a blog), the same
+     * condition as the `has_catalogue()` Twig function.
+     *
+     * @return array<int, array{label_key: string, path: string, permission: string, group: string}>
+     */
     public function adminMenu(): array
     {
-        return $this->adminMenu;
+        if ($this->offers->types() !== []) {
+            return $this->adminMenu;
+        }
+
+        return array_values(array_filter($this->adminMenu, fn (array $item) => $item['group'] !== 'marketplace'));
     }
 
     /**
