@@ -3476,7 +3476,12 @@ $r = $declare(['email' => 'late@example.test'] + $declaration, null, true);
 check('withdrawal: no more than five an hour from one address of the network', count($withdrawals()) === $before + 1 && str_contains($r['body'], 'NICHT übermittelt') && $mailText('late@example.test') === '');
 
 check('withdrawal: the list in the administration needs its permission', $get('/admin/withdrawals', 2)['status'] === 403 && $get('/admin/withdrawals', null)['body'] === '');
+// "Marktplatz" (where the menu marks the active entry) only exists with a
+// catalogue app active - briefly on for this one request, as elsewhere in
+// this file; freelancer stays off again right after.
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
 $r = $get('/admin/withdrawals', 3);
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 check('withdrawal: the administration lists every declaration with its order', $r['status'] === 200 && str_contains($r['body'], 'Erika Muster') && str_contains($r['body'], 'href="/admin/orders/9001"'));
 check('withdrawal: the list shows what could not be assigned', str_contains($r['body'], 'nicht zugeordnet') && str_contains($r['body'], 'stranger@example.test'));
 // The time of a row that is in the list now - not of one deleted further up.
@@ -3765,7 +3770,10 @@ $http->reset();
 $enabledSetting = fn (string $id) => $pdo->query("SELECT value FROM setting WHERE name = 'core.payment.enabled.{$id}'")->fetchColumn();
 $allMethods = ['core.offline', 'core.transfer', 'core.paypal', 'core.stripe'];
 check('payment settings: need their permission', $pGet('/admin/payments', 1)['status'] === 403 && $pPost('/admin/payments', ['methods' => $allMethods], 1)['status'] === 403 && $enabledSetting('core.transfer') === false);
+// "Marktplatz" only exists with a catalogue app active, like "/admin/payments" belongs to.
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
 $r = $pGet('/admin/payments', 3);
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 check('payment settings: every method is listed; only "settle it yourselves" is on at first', $r['status'] === 200 && preg_match('/value="core\.offline" checked/', $r['body']) === 1
     && preg_match('/value="core\.(transfer|paypal|stripe)" checked/', $r['body']) === 0 && substr_count($r['body'], 'name="methods[]"') === 4
     && str_contains($r['body'], 'https://example.test/webhooks/stripe') && str_contains($r['body'], 'href="/admin/payments"'));
@@ -4353,11 +4361,19 @@ check('documentation: in the administration, in the administrator\'s language, w
 $r = $get('/admin/credits', 3);
 check('credits: lists the libraries this installation actually runs on, read from Composer\'s own records', $r['status'] === 200 && str_contains($r['body'], 'twig/twig') && str_contains($r['body'], 'BSD-3-Clause')
     && $get('/admin/credits', 1)['status'] === 403);
+// "Marktplatz" only exists with a catalogue app active - on just for this check.
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
 $r = $get('/admin', 3);
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 preg_match_all('#<summary id="menu-group-([a-z]+)">#', $r['body'], $sections);
 check('administration: the menu comes in sections, in a fixed order', array_values(array_intersect(Modulento\Core\App::ADMIN_GROUPS, $sections[1])) === $sections[1]
     && array_intersect(['content', 'marketplace', 'moderation', 'people', 'system'], $sections[1]) === ['content', 'marketplace', 'moderation', 'people', 'system']
     && preg_match('#id="menu-group-people">.*?href="/admin/accounts".*?href="/admin/roles".*?id="menu-group-system"#s', $r['body']) === 1);
+// freelancer is off again at this point (restored right above) - no app
+// registers an offer type, so there is no catalogue, and "Marktplatz" (with
+// every entry it would otherwise hold) is left out entirely.
+$r = $get('/admin', 3);
+check('administration: "Marktplatz" is left out entirely without a catalogue app active', !str_contains($r['body'], 'menu-group-marketplace') && !str_contains($r['body'], 'href="/admin/offers"'));
 $extensionApp = new Modulento\Core\App($config, $pdo);
 $extensionApp->addAdminMenu('x.menu', '/admin/x', 'x.manage', 'nonsense');
 check('administration: an entry without a known section goes to "more"', $extensionApp->adminMenu()[0]['group'] === 'more');
