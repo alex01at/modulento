@@ -93,7 +93,10 @@ Konto-/Dashboard-Einträge für sich ab, die ihr Konzept nicht passt (z. B.
 Jobbörse: generisches "Anfragen", "Bestellungen", "Anbieter werden" - dort
 übernehmen `AccountRole`/eigene `accountLink()`/`dashboardLink()`-Einträge
 die Rolle). Bekannte Namen: `inbox`, `notifications`, `orders`, `requests`,
-`browse`, `become_provider`. Braucht keine zusätzliche Bedingung am
+`browse`, `become_provider`, `provider` (blendet die komplette
+Anbieter-Ansicht - Kontomenü-Links, Dashboard-Karte/-Kacheln/-Bestenliste
+- aus, selbst wenn das Konto noch einen echten `provider`-Datensatz hat,
+z. B. von einer früher aktiven, anderen App). Braucht keine zusätzliche Bedingung am
 Aufrufort: `register()` einer App läuft ohnehin nur, während sie die aktive
 App ist (eine zweite App zu aktivieren schaltet die erste ab).
 

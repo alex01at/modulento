@@ -221,6 +221,7 @@
         <p><a href="{{ url('/account/orders') }}">{{ trans('core.order.list.buyer') }}</a></p>
     </section>
 
+    {% if not account_default_hidden('provider') %}
     <section>
         <h2>{{ trans('core.provider.title') }}</h2>
         <p>
@@ -232,6 +233,7 @@
             <p><a href="{{ url('/account/sales') }}">{{ trans('core.order.list.provider') }}</a></p>
         {% endif %}
     </section>
+    {% endif %}
 </div>
 {% endif %}
 
