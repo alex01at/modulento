@@ -1,0 +1,64 @@
+{% extends '@admin/layout.twig' %}
+
+{% block title %}{{ trans('core.admin.dashboard_layout.title') }} – {{ site_name }}{% endblock %}
+
+{% block admin %}
+{% include '@admin/_page_header.twig' with {heading: trans('core.admin.dashboard_layout.title')} only %}
+
+<section class="card-box">
+    <div class="card-head">
+        <h2>{{ trans('core.admin.dashboard_layout.visibility_title') }}</h2>
+        <p>{{ trans('core.admin.dashboard_layout.visibility_intro') }}</p>
+    </div>
+    <form method="post" action="{{ url('/admin/dashboard-layout') }}" class="stack-form">
+        {{ csrf_field() }}
+        {% for zone, tiles in zones %}
+            {% if tiles is not empty %}
+                <h3>{{ trans('core.admin.dashboard_layout.zone.' ~ zone) }}</h3>
+                {% for tile in tiles %}
+                    <label class="checkbox">
+                        <input type="checkbox" name="visible[]" value="{{ tile.id }}" {{ tile.hidden ? '' : 'checked' }}>
+                        <span>{{ trans(tile.label_key) }}</span>
+                    </label>
+                {% endfor %}
+            {% endif %}
+        {% endfor %}
+        <button type="submit">{{ trans('core.admin.dashboard_layout.save') }}</button>
+    </form>
+</section>
+
+<section class="card-box">
+    <div class="card-head">
+        <h2>{{ trans('core.admin.dashboard_layout.order_title') }}</h2>
+        <p>{{ trans('core.admin.dashboard_layout.order_intro') }}</p>
+    </div>
+    {% for zone, tiles in zones %}
+        {% if tiles is not empty %}
+            <h3>{{ trans('core.admin.dashboard_layout.zone.' ~ zone) }}</h3>
+            {% for tile in tiles %}
+                <div class="dashboard-row">
+                    <p class="dashboard-row-title">{{ trans(tile.label_key) }}{% if tile.hidden %} <small>({{ trans('core.admin.dashboard_layout.hidden') }})</small>{% endif %}</p>
+                    <div class="dashboard-row-text">
+                        {% if not loop.first %}
+                            <form method="post" action="{{ url('/admin/dashboard-layout/move') }}" class="inline-form">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="id" value="{{ tile.id }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button type="submit" class="btn-sm" aria-label="{{ trans('core.admin.dashboard_layout.move_up') }}">↑</button>
+                            </form>
+                        {% endif %}
+                        {% if not loop.last %}
+                            <form method="post" action="{{ url('/admin/dashboard-layout/move') }}" class="inline-form">
+                                {{ csrf_field() }}
+                                <input type="hidden" name="id" value="{{ tile.id }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button type="submit" class="btn-sm" aria-label="{{ trans('core.admin.dashboard_layout.move_down') }}">↓</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endfor %}
+</section>
+{% endblock %}

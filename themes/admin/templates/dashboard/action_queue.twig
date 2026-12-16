@@ -1,0 +1,13 @@
+{% import '@admin/_icons.twig' as icons %}
+<section class="card-box" id="action-queue">
+    <h2><span class="dashboard-dot" aria-hidden="true"></span>{{ trans('core.admin.dashboard.queue') }}</h2>
+    {% for stat in stats %}
+        <div class="dashboard-row">
+            <div class="dashboard-row-text">
+                <span class="dashboard-icon" aria-hidden="true">{{ icons.menu(stat.path) }}</span>
+                <p class="dashboard-row-title">{{ trans(stat.label_key) }}</p>
+            </div>
+            <a href="{{ url(stat.path) }}?status=pending" class="badge badge-pending">{{ trans('core.admin.dashboard.pending', {count: stat.pending}) }}</a>
+        </div>
+    {% endfor %}
+</section>

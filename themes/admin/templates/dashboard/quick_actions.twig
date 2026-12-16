@@ -1,0 +1,9 @@
+{% import '@admin/_icons.twig' as icons %}
+<section class="card-box">
+    <h2>{{ trans('core.admin.dashboard.quick_actions') }}</h2>
+    <ul class="area-list">
+        {% for action in actions %}
+            <li><a href="{{ url(action.path) }}"><span class="dashboard-icon" aria-hidden="true">{{ icons.menu(action.path) }}</span><span>{{ trans(action.label_key) }}</span></a></li>
+        {% endfor %}
+    </ul>
+</section>

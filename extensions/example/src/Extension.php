@@ -74,7 +74,7 @@ final class Extension implements ExtensionContract
         // exercised once each.
         $registrar->accountLink('example.account_link', '/example');
         $registrar->dashboardLink('example.dashboard_link', '/example', fn (App $app): bool => !self::$hideDashboardLink);
-        $registrar->adminDashboardSection('@example/admin_dashboard.twig', fn (App $app): array => self::$hideAdminDashboardSection
+        $registrar->adminDashboardSection('example.admin_dashboard', 'example.admin_dashboard.title', '@example/admin_dashboard.twig', fn (App $app): array => self::$hideAdminDashboardSection
             ? []
             : ['count' => 1]);
         $registrar->providerSection('@example/provider.twig', fn (array $provider, App $app): array => [

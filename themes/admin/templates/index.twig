@@ -36,44 +36,11 @@
 
 <div class="dashboard-columns">
     <div>
-        {% if action_queue is not empty %}
-            <section class="card-box" id="action-queue">
-                <h2><span class="dashboard-dot" aria-hidden="true"></span>{{ trans('core.admin.dashboard.queue') }}</h2>
-                {% for stat in action_queue %}
-                    <div class="dashboard-row">
-                        <div class="dashboard-row-text">
-                            <span class="dashboard-icon" aria-hidden="true">{{ icons.menu(stat.path) }}</span>
-                            <p class="dashboard-row-title">{{ trans(stat.label_key) }}</p>
-                        </div>
-                        <a href="{{ url(stat.path) }}?status=pending" class="badge badge-pending">{{ trans('core.admin.dashboard.pending', {count: stat.pending}) }}</a>
-                    </div>
-                {% endfor %}
-            </section>
-        {% endif %}
-
-        {% if recent_orders is not empty %}
-            <section class="card-box">
-                <div class="dashboard-section-head">
-                    <h2>{{ trans('core.admin.dashboard.recent_orders') }}</h2>
-                    <a href="{{ url('/admin/orders') }}">{{ trans('core.admin.dashboard.all_orders') }}</a>
-                </div>
-                {% for order in recent_orders %}
-                    <div class="dashboard-row">
-                        <div>
-                            <a href="{{ url(order.path) }}" class="dashboard-row-title">#{{ order.id }} – {{ money(order.total, order.currency) }}</a>
-                            <p class="dashboard-row-meta">{{ order.buyer_name }} · {{ order.offer_title }}</p>
-                        </div>
-                        <span class="badge badge-{{ order.payment_state }}">{{ trans('core.order.payment_state.' ~ order.payment_state) }}</span>
-                    </div>
-                {% endfor %}
-            </section>
-        {% endif %}
-
-        {% for section in admin_dashboard_sections %}
-            {% include section.template with section.data %}
+        {% for widget in main_widgets %}
+            {% include widget.template with widget.data %}
         {% endfor %}
 
-        {% if action_queue is empty and recent_orders is empty and admin_dashboard_sections is empty %}
+        {% if main_widgets is empty and side_widgets is empty %}
             <section class="card-box">
                 {% if admin_menu is empty %}
                     <p>{{ trans('core.admin.intro') }}</p>
@@ -85,57 +52,9 @@
     </div>
 
     <div>
-        {% if quick_actions is not empty %}
-            <section class="card-box">
-                <h2>{{ trans('core.admin.dashboard.quick_actions') }}</h2>
-                <ul class="area-list">
-                    {% for action in quick_actions %}
-                        <li><a href="{{ url(action.path) }}"><span class="dashboard-icon" aria-hidden="true">{{ icons.menu(action.path) }}</span><span>{{ trans(action.label_key) }}</span></a></li>
-                    {% endfor %}
-                </ul>
-            </section>
-        {% endif %}
-
-        <section class="card-box">
-            <h2>{{ trans('core.admin.dashboard.health') }}</h2>
-            <dl class="dashboard-health">
-                <dt>{{ trans('core.admin.dashboard.health_version') }}</dt>
-                <dd>{{ system_health.version }}</dd>
-                <dt>{{ trans('core.admin.dashboard.health_accounts') }}</dt>
-                <dd>{{ system_health.account_count }}</dd>
-                <dt>{{ trans('core.admin.dashboard.health_extensions') }}</dt>
-                <dd>
-                    {{ system_health.apps is empty ? trans('core.admin.dashboard.health_no_app') : system_health.apps|join(', ') }}
-                    {% if system_health.addons is not empty %}· {{ system_health.addons|join(', ') }}{% endif %}
-                </dd>
-                <dt>{{ trans('core.admin.dashboard.health_cron') }}</dt>
-                <dd>{{ system_health.cron_last ?? trans('core.admin.tasks.never') }}</dd>
-            </dl>
-
-            {% if update %}
-                <div class="dashboard-row">
-                    <p>{{ trans('core.admin.dashboard.updates') }}</p>
-                    {% if update.count > 0 %}
-                        <a class="badge badge-pending" href="{{ url('/admin/updates') }}">{{ update.names|join(', ') }}</a>
-                    {% elseif not update.enabled %}
-                        <span class="badge">{{ trans('core.admin.dashboard.update_off') }}</span>
-                    {% else %}
-                        <span class="badge badge-ok">{{ trans('core.admin.dashboard.update_current_short') }}</span>
-                    {% endif %}
-                </div>
-                <p><small>{{ update.checked_at ? trans('core.update.checked_at', {date: update.checked_at}) : trans('core.update.never_checked') }}</small></p>
-                {# This card's own numbers come from the last check (cached up to 24h,
-                   see UpdateChecks::isStale()) - re-checking here and coming straight
-                   back, rather than only linking out to /admin/updates, is what lets
-                   the card itself show a release published minutes ago. #}
-                <form method="post" action="{{ url('/admin/updates/check') }}" class="inline-form">
-                    {{ csrf_field() }}
-                    <input type="hidden" name="return" value="/admin">
-                    <button type="submit" class="btn-outline btn-sm btn-block">{{ trans('core.update.check') }}</button>
-                </form>
-            {% endif %}
-            <a href="{{ url('/admin/updates') }}" class="btn-outline btn-sm btn-block">{{ trans('core.admin.dashboard.updates_check') }}</a>
-        </section>
+        {% for widget in side_widgets %}
+            {% include widget.template with widget.data %}
+        {% endfor %}
     </div>
 </div>
 {% endblock %}

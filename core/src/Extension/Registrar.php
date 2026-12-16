@@ -306,19 +306,25 @@ final class Registrar
     }
 
     /**
-     * A section on the admin dashboard (/admin), e.g. an app with no
-     * catalogue of its own showing its own figures instead of the
-     * marketplace ones. The template is one of this extension's
+     * A tile on the admin dashboard (/admin), e.g. an app with no catalogue
+     * of its own showing its own figures instead of the marketplace ones.
+     * `$id` must start with this extension's id (same convention as
+     * offerType()/pageBlockType()) and is how the operator's own
+     * show/hide and reorder settings (/admin/dashboard-layout) refer to it,
+     * so it must stay stable across releases. `$labelKey` names the tile in
+     * that settings list. The template is one of this extension's
      * ("@id/dashboard.twig"); a theme may override it like any other.
-     * $data gets the App and runs only when the dashboard is shown; return
-     * an empty array to show nothing - e.g. a section gated behind a
-     * permission the current admin account lacks.
+     * `$zone` is 'main' or 'side' (the dashboard's two columns) - a tile's
+     * own reordering only ever happens within its own zone. `$data` gets
+     * the App and runs only when the dashboard is shown; return an empty
+     * array to show nothing - e.g. a tile gated behind a permission the
+     * current admin account lacks.
      *
      * @param Closure(App): array<string, mixed> $data
      */
-    public function adminDashboardSection(string $template, Closure $data): void
+    public function adminDashboardSection(string $id, string $labelKey, string $template, Closure $data, string $zone = 'main'): void
     {
-        $this->app->addAdminDashboardSection($template, $data);
+        $this->app->adminDashboard->register($this->prefixed($id, 'Admin dashboard section'), $labelKey, $template, $data, $zone);
     }
 
     /**

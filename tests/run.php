@@ -4266,6 +4266,46 @@ $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 $pdo->exec("DELETE FROM setting WHERE name = 'core.modules_disabled'");
 $pdo->exec('DELETE FROM rate_limit_attempt');
 
+// --- Admin dashboard: show/hide + reorder (AdminDashboard, /admin/dashboard-layout) ---
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
+$allDashboardIds = ['core.action_queue', 'core.recent_orders', 'core.quick_actions', 'core.system_health', 'example.admin_dashboard'];
+
+check('dashboard-layout: the page needs the settings permission', $get('/admin/dashboard-layout', 1)['status'] === 403);
+$layout = $get('/admin/dashboard-layout', 3);
+check('dashboard-layout: lists every known tile, core and extension, each with a checkbox', $layout['status'] === 200
+    && str_contains($layout['body'], 'name="visible[]" value="core.action_queue"')
+    && str_contains($layout['body'], 'name="visible[]" value="example.admin_dashboard"'));
+
+$post('/admin/dashboard-layout', ['visible' => array_values(array_diff($allDashboardIds, ['example.admin_dashboard']))], 3);
+check('dashboard-layout: hiding a tile removes it from the dashboard', !str_contains($get('/admin', 3)['body'], 'adminDashboardSection() (1)'));
+$layoutAfterHide = $get('/admin/dashboard-layout', 3);
+check('dashboard-layout: a hidden tile still appears in the settings list, just unchecked', str_contains($layoutAfterHide['body'], 'value="example.admin_dashboard"') && !str_contains($layoutAfterHide['body'], 'value="example.admin_dashboard" checked'));
+
+$post('/admin/dashboard-layout', ['visible' => $allDashboardIds], 3);
+check('dashboard-layout: showing it again brings it back', str_contains($get('/admin', 3)['body'], 'adminDashboardSection() (1)'));
+
+$before = $get('/admin', 3)['body'];
+check('dashboard-layout: core.quick_actions comes before core.system_health by default (registration order)', strpos($before, 'Häufige Aktionen') < strpos($before, 'System &amp; Status'));
+$post('/admin/dashboard-layout/move', ['id' => 'core.quick_actions', 'direction' => 'down'], 3);
+$after = $get('/admin', 3)['body'];
+check('dashboard-layout: move("down") swaps it with its same-zone neighbour', strpos($after, 'System &amp; Status') < strpos($after, 'Häufige Aktionen'));
+$post('/admin/dashboard-layout/move', ['id' => 'core.quick_actions', 'direction' => 'up'], 3);
+check('dashboard-layout: move("up") swaps it back', strpos($get('/admin', 3)['body'], 'Häufige Aktionen') < strpos($get('/admin', 3)['body'], 'System &amp; Status'));
+
+// A same-zone move skips over tiles of the other zone in between, rather
+// than swapping with whatever happens to sit at the very next position -
+// checked against the stored order itself (recent_orders/action_queue
+// are empty for this account and never render, so HTML position alone
+// could not tell a real skip from a no-op).
+$orderBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
+check('dashboard-layout: default order is registration order (core first, then the extension)', $orderBefore === 'core.action_queue,core.recent_orders,core.quick_actions,core.system_health,example.admin_dashboard');
+$post('/admin/dashboard-layout/move', ['id' => 'core.recent_orders', 'direction' => 'down'], 3);
+$orderAfter = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
+check('dashboard-layout: moving "down" skips the two side-zone tiles in between and swaps with the next main-zone one', $orderAfter === 'core.action_queue,example.admin_dashboard,core.quick_actions,core.system_health,core.recent_orders');
+
+$pdo->exec("DELETE FROM setting WHERE name IN ('core.admin_dashboard_order', 'core.admin_dashboard_hidden')");
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'example'");
+
 // --- Language keys -----------------------------------------------------------
 // Every key written out in a template or in PHP must exist, or a visitor
 // would read the raw key.
