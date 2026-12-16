@@ -92,7 +92,7 @@
             <a href="{{ url('/admin') }}">{{ trans('core.nav.admin') }}</a>
         {% endif %}
         {% if account %}
-            {% if provider_status() %}
+            {% if provider_status() and not account_default_hidden('provider') %}
                 <a href="{{ url('/account/offers') }}">{{ trans('core.offer.mine.title') }}</a>
             {% endif %}
             <a href="{{ url('/account') }}">{{ trans('core.nav.dashboard') }}</a>

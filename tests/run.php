@@ -402,7 +402,7 @@ function lastMail(string $mailLog, string $to): ?array
 }
 
 /** @return array{called: bool, status: int, body: string, redirect: ?string} */
-function request(PDO $pdo, array $config, string $method, string $path, int|false|null $accountId, array $post = []): array
+function request(PDO $pdo, array $config, string $method, string $path, int|false|null $accountId, array $post = [], ?Closure $prepareApp = null): array
 {
     // $accountId false keeps the session of the previous request, as a
     // browser would; null starts as a visitor; an id starts logged in.
@@ -429,6 +429,9 @@ function request(PDO $pdo, array $config, string $method, string $path, int|fals
 
     $app = new Modulento\Core\App($config, $pdo);
     $app->translator->load($config['app']['root'] . '/core/lang', 'core');
+    if ($prepareApp !== null) {
+        $prepareApp($app);
+    }
 
     Modulento\Core\Kernel::registerCore($app);
 
@@ -1523,6 +1526,21 @@ check('overview: greeting, numbers and the way to become a provider', $r['status
     && !str_contains($r['body'], 'Offene Aufträge'));
 $r = $get('/account', 1);
 check('overview of a provider: sales, offers and a button per kind of offer', str_contains($r['body'], 'Offene Aufträge') && str_contains($r['body'], 'Öffentliche Angebote') && str_contains($r['body'], '/account/offers/new?type=freelancer.service'));
+
+// suppressAccountDefault('provider') hides the whole provider view (nav
+// links, dashboard card, tiles, recent-sales section) even though this
+// account has a real, approved provider - e.g. an app with no provider
+// concept at all (a club) whose account happens to carry provider data
+// from a previously active, different app.
+$suppressProvider = fn (Modulento\Core\App $app) => $app->suppressAccountDefault('provider');
+$suppressedDashboard = request($pdo, $config, 'GET', '/account', 1, [], $suppressProvider);
+check('suppressAccountDefault(provider): the dashboard card, tiles and recent-sales section are all gone', $suppressedDashboard['status'] === 200
+    && !str_contains($suppressedDashboard['body'], 'Öffentliche Angebote') && !str_contains($suppressedDashboard['body'], 'Offene Aufträge')
+    && !str_contains($suppressedDashboard['body'], 'href="/account/offers"') && !str_contains($suppressedDashboard['body'], 'href="/account/sales"')
+    && !str_contains($suppressedDashboard['body'], 'href="/account/provider"') && !str_contains($suppressedDashboard['body'], 'href="/account/payments"'));
+check('suppressAccountDefault(provider): the rest of the dashboard still renders normally', str_contains($suppressedDashboard['body'], 'href="/account/settings"'));
+$suppressedNav = request($pdo, $config, 'GET', '/account/settings', 1, [], $suppressProvider);
+check('suppressAccountDefault(provider): the account-area nav no longer shows the provider links either', $suppressedNav['status'] === 200 && !str_contains($suppressedNav['body'], 'href="/account/offers"'));
 $offerRow = fn (string $where = '1 = 1') => $pdo->query("SELECT * FROM offer WHERE {$where} ORDER BY id DESC")->fetch();
 
 check('offers: without a provider profile the form leads to the profile', $get('/account/offers', 3)['body'] === '' && ($_SESSION['_flash']['error'] ?? '') !== '');
