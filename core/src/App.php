@@ -53,6 +53,7 @@ use Modulento\Core\Provider\Providers;
 use Modulento\Core\Review\AccountRatings;
 use Modulento\Core\Review\Reviews;
 use Modulento\Core\Subscription\Subscriptions;
+use Modulento\Core\Support\AdminDashboard;
 use Modulento\Core\Support\Modules;
 use Modulento\Core\Support\Auth;
 use Modulento\Core\Support\CurlHttpClient;
@@ -112,6 +113,7 @@ final class App
     public readonly Withdrawals $withdrawals;
     public readonly Reports $reports;
     public readonly Modules $modules;
+    public readonly AdminDashboard $adminDashboard;
     public readonly Avatars $avatars;
     public readonly Branding $branding;
     public readonly Library $media;
@@ -195,8 +197,6 @@ final class App
     /** @var array<int, array{template: string, data: \Closure}> */
     private array $dashboardSections = [];
     /** @var array<int, array{template: string, data: \Closure}> */
-    private array $adminDashboardSections = [];
-    /** @var array<int, array{template: string, data: \Closure}> */
     private array $checkoutSections = [];
     /** @var array<int, \Closure> */
     private array $orderDiscounts = [];
@@ -262,6 +262,7 @@ final class App
         $this->withdrawals = new Withdrawals($db);
         $this->reports = new Reports($db);
         $this->modules = new Modules($this->settings);
+        $this->adminDashboard = new AdminDashboard($this->settings);
         $this->notifications = new Notifications($db, $this->modules);
         $this->subscriptions = new Subscriptions();
         $this->consent = new Consent();
@@ -693,26 +694,6 @@ final class App
     public function dashboardSections(): array
     {
         return $this->dashboardSections;
-    }
-
-    /**
-     * A template an extension wants shown on the admin dashboard (/admin) -
-     * e.g. an app with no catalogue showing its own figures instead of the
-     * marketplace ones. $data gets this App and runs only when the
-     * dashboard is shown; return an empty array to show nothing (e.g. a
-     * section gated behind a permission the current admin account lacks).
-     *
-     * @param \Closure(App): array<string, mixed> $data
-     */
-    public function addAdminDashboardSection(string $template, \Closure $data): void
-    {
-        $this->adminDashboardSections[] = ['template' => $template, 'data' => $data];
-    }
-
-    /** @return array<int, array{template: string, data: \Closure}> unresolved - the caller supplies the app */
-    public function adminDashboardSections(): array
-    {
-        return $this->adminDashboardSections;
     }
 
     /**

@@ -58,6 +58,7 @@ use Modulento\Core\Controller\WithdrawalController;
 use Modulento\Core\Controller\ExportController;
 use Modulento\Core\Event\AccountLoggedIn;
 use Modulento\Core\Support\ClientIp;
+use Modulento\Core\Support\CoreDashboard;
 use Modulento\Core\Support\Database;
 use Modulento\Core\Support\RateLimiter;
 use Modulento\Core\Support\SupportNotices;
@@ -310,6 +311,18 @@ final class Kernel
         $modules = $app->modules;
         $router->get('/admin/modules', [AdminController::class, 'modules'], 'core.settings.manage');
         $router->post('/admin/modules', [AdminController::class, 'saveModules'], 'core.settings.manage');
+
+        // Show/hide + reorder settings for the admin dashboard's own tiles
+        // (both the core's own, registered right below, and every
+        // extension's via Registrar::adminDashboardSection()).
+        $router->get('/admin/dashboard-layout', [AdminController::class, 'dashboardLayout'], 'core.settings.manage');
+        $router->post('/admin/dashboard-layout', [AdminController::class, 'saveDashboardVisibility'], 'core.settings.manage');
+        $router->post('/admin/dashboard-layout/move', [AdminController::class, 'moveDashboardWidget'], 'core.settings.manage');
+
+        $app->adminDashboard->register('core.action_queue', 'core.admin.dashboard.queue', '@admin/dashboard/action_queue.twig', fn (App $app) => CoreDashboard::actionQueueTile($app), 'main');
+        $app->adminDashboard->register('core.recent_orders', 'core.admin.dashboard.recent_orders', '@admin/dashboard/recent_orders.twig', fn (App $app) => CoreDashboard::recentOrders($app), 'main');
+        $app->adminDashboard->register('core.quick_actions', 'core.admin.dashboard.quick_actions', '@admin/dashboard/quick_actions.twig', fn (App $app) => CoreDashboard::quickActions($app), 'side');
+        $app->adminDashboard->register('core.system_health', 'core.admin.dashboard.health', '@admin/dashboard/system_health.twig', fn (App $app) => CoreDashboard::systemHealth($app), 'side');
         if ($modules->enabled('avatars')) {
             $router->get('/media/avatars/{file}', [MediaController::class, 'avatar'], Router::PUBLIC);
         $router->get('/media/branding/{file}', [MediaController::class, 'branding'], Router::PUBLIC);
@@ -623,6 +636,7 @@ final class Kernel
         $app->addAdminMenu('core.admin.menu.roles', '/admin/roles', 'core.roles.manage', 'people');
         $app->addAdminMenu('core.admin.menu.extensions', '/admin/extensions', 'core.packages.manage', 'system');
         $app->addAdminMenu('core.admin.menu.modules', '/admin/modules', 'core.settings.manage', 'system');
+        $app->addAdminMenu('core.admin.menu.dashboard_layout', '/admin/dashboard-layout', 'core.settings.manage', 'system');
         $app->addAdminMenu('core.admin.menu.themes', '/admin/themes', 'core.themes.manage', 'system');
         $app->addAdminMenu('core.admin.menu.handbook', '/handbook', 'core.admin.access', 'help');
         $app->addAdminMenu('core.admin.menu.shop', '/admin/shop', 'core.packages.manage', 'system');

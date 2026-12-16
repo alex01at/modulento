@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modulento\Core\Controller;
 
 use Modulento\Core\Support\Branding;
+use Modulento\Core\Support\CoreDashboard;
 use Modulento\Core\Support\Session;
-use Modulento\Core\Support\UpdateChecks;
 use PDO;
 
 final class AdminController extends Controller
@@ -14,30 +14,55 @@ final class AdminController extends Controller
     public function index(array $params): void
     {
         $app = $this->app;
-        $stats = $this->stats();
+
+        $resolved = array_values(array_filter(array_map(
+            fn (array $widget) => ['template' => $widget['template'], 'zone' => $widget['zone'], 'data' => ($widget['data'])($app)],
+            $app->adminDashboard->visible()
+        ), fn (array $widget) => $widget['data'] !== []));
 
         $this->render('@admin/index.twig', [
-            'update' => $this->updateStatus(),
-            'action_queue' => array_values(array_filter($stats, fn (array $stat) => $stat['pending'] !== null && $stat['pending'] > 0)),
-            'recent_orders' => $app->auth->can('core.orders.manage')
-                ? array_map(
-                    fn (array $order) => $order + ['path' => '/admin/orders/' . $order['id']],
-                    $app->orders->list('admin', null, null, 1, 5)['rows']
-                )
-                : [],
-            'quick_actions' => array_values(array_filter([
-                ['label_key' => 'core.admin.dashboard.quick.page', 'path' => '/admin/pages/new', 'permission' => 'core.pages.manage'],
-                ['label_key' => 'core.admin.dashboard.quick.account', 'path' => '/admin/accounts/new', 'permission' => 'core.accounts.manage'],
-                ['label_key' => 'core.admin.dashboard.quick.media', 'path' => '/admin/media', 'permission' => 'core.media.manage'],
-                ['label_key' => 'core.admin.dashboard.quick.settings', 'path' => '/admin/settings', 'permission' => 'core.settings.manage'],
-            ], fn (array $action) => $app->auth->can($action['permission']))),
+            // Independent of the "Zu erledigen" tile's own show/hide setting
+            // below - this banner is a safety alert, not a dashboard
+            // preference, and stays even if that tile is hidden.
+            'action_queue' => CoreDashboard::actionQueue($app),
+            'main_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'main')),
+            'side_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'side')),
             'setup_steps' => $this->setupSteps(),
-            'system_health' => $this->systemHealth(),
-            'admin_dashboard_sections' => array_values(array_filter(array_map(
-                fn (array $section) => ['template' => $section['template'], 'data' => ($section['data'])($app)],
-                $app->adminDashboardSections()
-            ), fn (array $section) => $section['data'] !== [])),
         ]);
+    }
+
+    /** The show/hide + reorder settings for the dashboard's own tiles (/admin/dashboard-layout). */
+    public function dashboardLayout(array $params): void
+    {
+        $app = $this->app;
+        $hidden = $app->adminDashboard->hiddenIds();
+        $zones = ['main' => [], 'side' => []];
+        foreach ($app->adminDashboard->effectiveOrder() as $id) {
+            $widget = $app->adminDashboard->all()[$id] ?? null;
+            if ($widget !== null) {
+                $zones[$widget['zone']][] = ['id' => $id, 'label_key' => $widget['label_key'], 'hidden' => in_array($id, $hidden, true)];
+            }
+        }
+
+        $this->render('@admin/dashboard_layout.twig', ['zones' => $zones]);
+    }
+
+    public function saveDashboardVisibility(array $params): void
+    {
+        $visible = is_array($_POST['visible'] ?? null) ? array_filter($_POST['visible'], 'is_string') : [];
+        $hidden = array_values(array_diff(array_keys($this->app->adminDashboard->all()), $visible));
+        $this->app->adminDashboard->setHidden($hidden);
+        Session::flash('success', $this->trans('core.admin.dashboard_layout.saved'));
+        $this->redirect('/admin/dashboard-layout');
+    }
+
+    public function moveDashboardWidget(array $params): void
+    {
+        $direction = (string) ($_POST['direction'] ?? '');
+        if (in_array($direction, ['up', 'down'], true)) {
+            $this->app->adminDashboard->move((string) ($_POST['id'] ?? ''), $direction);
+        }
+        $this->redirect('/admin/dashboard-layout');
     }
 
     /**
@@ -58,30 +83,6 @@ final class AdminController extends Controller
         ], fn (array $step) => $app->auth->can($step['permission'])));
 
         return array_filter($steps, fn (array $step) => !$step['done']) !== [] ? $steps : [];
-    }
-
-    /** @return array{version: string, account_count: int, apps: list<string>, addons: list<string>, cron_last: ?string} */
-    private function systemHealth(): array
-    {
-        $app = $this->app;
-        $discovered = $app->extensions->discover();
-        $apps = [];
-        $addons = [];
-        foreach ($app->extensions->enabledIds() as $id) {
-            if (($discovered[$id]->type ?? 'app') === 'addon') {
-                $addons[] = $id;
-            } else {
-                $apps[] = $id;
-            }
-        }
-
-        return [
-            'version' => $app->coreVersion(),
-            'account_count' => $app->accounts->list('', 1, 1)['total'],
-            'apps' => $apps,
-            'addons' => $addons,
-            'cron_last' => $app->db->query('SELECT MAX(last_finished_at) FROM task_run')->fetchColumn() ?: null,
-        ];
     }
 
     public function modules(array $params): void
@@ -126,38 +127,6 @@ final class AdminController extends Controller
         ]);
     }
 
-    /**
-     * How many components have a newer release than the one installed, from
-     * the last check (see UpdateChecks). Null without the permission.
-     *
-     * @return array{count: int, names: list<string>, checked_at: ?string, enabled: bool}|null
-     */
-    private function updateStatus(): ?array
-    {
-        if (!$this->app->auth->can('core.update.manage')) {
-            return null;
-        }
-
-        $enabled = ($this->app->config['update']['repo'] ?? '') !== '';
-        $checks = new UpdateChecks($this->app);
-        if ($enabled && $checks->isStale()) {
-            // Best-effort and silent: the dashboard must never hang on a
-            // slow or unreachable release server, and a transient failure
-            // here is not worth a flash message on a page nobody asked to
-            // check anything on. The manual check on /admin/updates still
-            // reports its own problems the normal way.
-            $checks->refresh();
-        }
-        $available = $checks->available();
-
-        return [
-            'count' => count($available),
-            'names' => array_map(fn (array $component) => ($component['kind'] === 'core' ? 'Modulento' : $component['id']) . ' ' . $component['latest'], $available),
-            'checked_at' => $checks->checkedAt(),
-            'enabled' => $enabled,
-        ];
-    }
-
     /** How themes and extensions are built, for whoever administers the site. */
     public function docs(array $params): void
     {
@@ -191,61 +160,6 @@ final class AdminController extends Controller
         }
 
         $this->render('@admin/credits.twig', ['packages' => $packages, 'font_credit' => $fontCredit]);
-    }
-
-    /**
-     * Figures for the dashboard, one entry per area the account may manage.
-     * "pending" is null where nothing waits for a decision.
-     *
-     * @return array<int, array{id: string, label_key: string, path: string, total: int, pending: ?int}>
-     */
-    private function stats(): array
-    {
-        $app = $this->app;
-        $stats = [];
-
-        if ($app->auth->can('core.providers.manage')) {
-            $counts = $app->providers->counts();
-            $stats[] = ['id' => 'providers', 'label_key' => 'core.admin.menu.providers', 'path' => '/admin/providers',
-                'total' => array_sum($counts), 'pending' => $counts['pending'] ?? 0];
-        }
-        if ($app->auth->can('core.offers.manage')) {
-            $counts = $app->offers->counts();
-            $stats[] = ['id' => 'offers', 'label_key' => 'core.admin.menu.offers', 'path' => '/admin/offers',
-                'total' => array_sum($counts), 'pending' => $counts['pending'] ?? 0];
-        }
-        if ($app->modules->enabled('requests') && $app->auth->can('core.requests.manage')) {
-            $counts = $app->requests->counts();
-            $stats[] = ['id' => 'requests', 'label_key' => 'core.admin.menu.requests', 'path' => '/admin/requests',
-                'total' => array_sum($counts), 'pending' => $counts['pending'] ?? 0];
-        }
-        if ($app->auth->can('core.orders.manage')) {
-            $stats[] = ['id' => 'orders', 'label_key' => 'core.admin.menu.orders', 'path' => '/admin/orders',
-                'total' => array_sum($app->orders->counts()), 'pending' => null];
-        }
-        if ($app->auth->can('core.messages.manage')) {
-            $stats[] = ['id' => 'messages', 'label_key' => 'core.admin.menu.messages', 'path' => '/admin/messages',
-                'total' => $app->orders->messageCount() + $app->offerMessages->messageCount(),
-                'pending' => $app->orders->flaggedMessageCount() + $app->offerMessages->flaggedCount()];
-        }
-        if ($app->auth->can('core.media.manage')) {
-            $stats[] = ['id' => 'media', 'label_key' => 'core.admin.menu.media', 'path' => '/admin/media',
-                'total' => $app->media->list(1, 1)['total'], 'pending' => null];
-        }
-        if ($app->auth->can('core.accounts.manage')) {
-            $stats[] = ['id' => 'accounts', 'label_key' => 'core.admin.menu.accounts', 'path' => '/admin/accounts',
-                'total' => $app->accounts->list('', 1, 1)['total'], 'pending' => null];
-        }
-        if ($app->modules->enabled('reviews') && $app->auth->can('core.reviews.manage')) {
-            $stats[] = ['id' => 'reviews', 'label_key' => 'core.admin.menu.reviews', 'path' => '/admin/reviews',
-                'total' => $app->reviews->listAll(null, 1, 1)['total'], 'pending' => null];
-        }
-        if ($app->modules->enabled('reports') && $app->auth->can('core.reports.manage')) {
-            $stats[] = ['id' => 'reports', 'label_key' => 'core.admin.menu.reports', 'path' => '/admin/reports',
-                'total' => $app->reports->list(1, 1)['total'], 'pending' => $app->reports->openCount()];
-        }
-
-        return $stats;
     }
 
     public function tasks(array $params): void
