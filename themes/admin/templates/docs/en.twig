@@ -119,6 +119,7 @@ final class Extension implements ExtensionContract
                 <tr><th scope="row"><code>offerSection()</code></th><td>A section on an offer's own public page.</td></tr>
                 <tr><th scope="row"><code>checkoutSection()</code></th><td>A section on the order form, between the offer type's own fields and the choice of payment method.</td></tr>
                 <tr><th scope="row"><code>dashboardSection()</code></th><td>A section on the logged-in account's own dashboard (<code>/account</code>).</td></tr>
+                <tr><th scope="row"><code>adminDashboardSection()</code></th><td>A section on the admin dashboard (<code>/admin</code>) - e.g. an app with no catalogue showing its own figures. Return an empty array to show nothing.</td></tr>
                 <tr><th scope="row"><code>accountLink()</code>, <code>dashboardLink()</code></th><td>An entry in the account menu, or in the dashboard's own short quick-link list - optionally with a condition for when it is shown at all.</td></tr>
                 <tr><th scope="row"><code>suppressAccountDefault()</code></th><td>An app only: switches off one of the account/dashboard area's own built-in entries that does not fit it (e.g. "requests", "orders", "become a provider").</td></tr>
                 <tr><th scope="row"><code>bodyScript()</code></th><td>A script of its own on every page, right before <code>&lt;/body&gt;</code>.</td></tr>

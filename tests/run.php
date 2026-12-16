@@ -1463,6 +1463,10 @@ check('dashboardLink(): the extension\'s link is in the dashboard\'s own quick-l
 Modulento\Example\Extension::$hideDashboardLink = true;
 check('dashboardLink(): its own $visible can hide it again, same as accountLink()\'s', !str_contains($get('/account', 1)['body'], 'Beispiel-Dashboard-Link'));
 Modulento\Example\Extension::$hideDashboardLink = false;
+check('adminDashboardSection(): the extension\'s section is rendered on the admin dashboard', str_contains($get('/admin', 3)['body'], 'adminDashboardSection() (1)'));
+Modulento\Example\Extension::$hideAdminDashboardSection = true;
+check('adminDashboardSection(): returning an empty array shows nothing', !str_contains($get('/admin', 3)['body'], 'Beispiel-Erweiterung'));
+Modulento\Example\Extension::$hideAdminDashboardSection = false;
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'example'");
 check('disabled again: neither shows up', !str_contains($get('/providers/mueller-design', null)['body'], 'Vom Beispiel-Profilblock') && !str_contains($get('/account/settings', 1)['body'], 'Beispiel-Konto-Link'));
 

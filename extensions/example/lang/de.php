@@ -16,6 +16,8 @@ return [
     'example.home.title' => 'Aus der Beispiel-Erweiterung',
     'example.account_link' => 'Beispiel-Konto-Link',
     'example.dashboard_link' => 'Beispiel-Dashboard-Link',
+    'example.admin_dashboard.title' => 'Beispiel-Erweiterung',
+    'example.admin_dashboard.text' => 'Diese Kachel kommt von adminDashboardSection() ({count}).',
     'example.provider.title' => 'Vom Beispiel-Profilblock',
     'example.offer.title' => 'Vom Beispiel-Angebotsblock',
     'example.checkout.title' => 'Vom Beispiel-Checkout-Block',

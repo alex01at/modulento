@@ -306,6 +306,22 @@ final class Registrar
     }
 
     /**
+     * A section on the admin dashboard (/admin), e.g. an app with no
+     * catalogue of its own showing its own figures instead of the
+     * marketplace ones. The template is one of this extension's
+     * ("@id/dashboard.twig"); a theme may override it like any other.
+     * $data gets the App and runs only when the dashboard is shown; return
+     * an empty array to show nothing - e.g. a section gated behind a
+     * permission the current admin account lacks.
+     *
+     * @param Closure(App): array<string, mixed> $data
+     */
+    public function adminDashboardSection(string $template, Closure $data): void
+    {
+        $this->app->addAdminDashboardSection($template, $data);
+    }
+
+    /**
      * An entry in the logged-in account's own navigation, e.g. a profile
      * page the extension adds. $visible, if given, is checked on every
      * request - e.g. jobs' own "Firmenprofil" link only for an employer

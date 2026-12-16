@@ -69,7 +69,11 @@
             </section>
         {% endif %}
 
-        {% if action_queue is empty and recent_orders is empty %}
+        {% for section in admin_dashboard_sections %}
+            {% include section.template with section.data %}
+        {% endfor %}
+
+        {% if action_queue is empty and recent_orders is empty and admin_dashboard_sections is empty %}
             <section class="card-box">
                 {% if admin_menu is empty %}
                     <p>{{ trans('core.admin.intro') }}</p>

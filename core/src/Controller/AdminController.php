@@ -33,6 +33,10 @@ final class AdminController extends Controller
             ], fn (array $action) => $app->auth->can($action['permission']))),
             'setup_steps' => $this->setupSteps(),
             'system_health' => $this->systemHealth(),
+            'admin_dashboard_sections' => array_values(array_filter(array_map(
+                fn (array $section) => ['template' => $section['template'], 'data' => ($section['data'])($app)],
+                $app->adminDashboardSections()
+            ), fn (array $section) => $section['data'] !== [])),
         ]);
     }
 
