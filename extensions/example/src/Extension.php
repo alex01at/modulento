@@ -49,6 +49,9 @@ final class Extension implements ExtensionContract
     /** Set by a test to see dashboardLink()'s own $visible in effect. */
     public static bool $hideDashboardLink = false;
 
+    /** Set by a test to see adminDashboardSection()'s "empty array hides it" convention in effect. */
+    public static bool $hideAdminDashboardSection = false;
+
     /** Set by a test to simulate a purchased one-off posting credit. */
     public static int $additionalOfferQuota = 0;
 
@@ -71,6 +74,9 @@ final class Extension implements ExtensionContract
         // exercised once each.
         $registrar->accountLink('example.account_link', '/example');
         $registrar->dashboardLink('example.dashboard_link', '/example', fn (App $app): bool => !self::$hideDashboardLink);
+        $registrar->adminDashboardSection('@example/admin_dashboard.twig', fn (App $app): array => self::$hideAdminDashboardSection
+            ? []
+            : ['count' => 1]);
         $registrar->providerSection('@example/provider.twig', fn (array $provider, App $app): array => [
             'site' => $app->siteName(),
             'provider_name' => $provider['name'],
