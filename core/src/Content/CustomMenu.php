@@ -64,7 +64,7 @@ final class CustomMenu
      * route) and it cannot be deleted, which the admin UI and
      * AdminMenuController both respect via "locked".
      *
-     * @return list<array{id: string, kind: string, locked: bool, enabled: bool, path: string, label_key: ?string, texts: array<string, array<string, string>>}>
+     * @return list<array{id: string, kind: string, locked: bool, enabled: bool, path: string, label_key: ?string, new_tab: bool, texts: array<string, array<string, string>>}>
      */
     public function items(App $app): array
     {
@@ -105,6 +105,7 @@ final class CustomMenu
                     'enabled' => (bool) ($item['enabled'] ?? true),
                     'path' => is_string($item['path'] ?? null) ? $item['path'] : '',
                     'label_key' => null,
+                    'new_tab' => (bool) ($item['new_tab'] ?? false),
                     'texts' => is_array($item['texts'] ?? null) ? $item['texts'] : [],
                 ];
             }
@@ -135,6 +136,7 @@ final class CustomMenu
             'enabled' => (bool) ($item['enabled'] ?? true),
             'path' => $definition['path'],
             'label_key' => $definition['label_key'],
+            'new_tab' => (bool) ($item['new_tab'] ?? false),
             'texts' => is_array($item['texts'] ?? null) ? $item['texts'] : [],
         ];
     }
@@ -183,7 +185,7 @@ final class CustomMenu
      * in either, or no path, is left out rather than shown blank or going
      * nowhere.
      *
-     * @return list<array{path: string, label: string}>
+     * @return list<array{path: string, label: string, new_tab: bool}>
      */
     public function view(App $app, string $locale, string $default): array
     {
@@ -202,7 +204,7 @@ final class CustomMenu
             if ($label === '') {
                 continue;
             }
-            $view[] = ['path' => $item['path'], 'label' => $label];
+            $view[] = ['path' => $item['path'], 'label' => $label, 'new_tab' => $item['new_tab']];
         }
 
         return $view;
@@ -218,6 +220,7 @@ final class CustomMenu
                     'id' => $item['id'],
                     'enabled' => (bool) ($item['enabled'] ?? true),
                     'path' => is_string($item['path'] ?? null) ? $item['path'] : '',
+                    'new_tab' => (bool) ($item['new_tab'] ?? false),
                     'texts' => is_array($item['texts'] ?? null) ? $item['texts'] : [],
                 ];
             }
@@ -228,7 +231,7 @@ final class CustomMenu
     /** A new, empty custom entry. */
     public static function newItem(): array
     {
-        return ['id' => bin2hex(random_bytes(4)), 'enabled' => true, 'path' => '', 'texts' => []];
+        return ['id' => bin2hex(random_bytes(4)), 'enabled' => true, 'path' => '', 'new_tab' => false, 'texts' => []];
     }
 
     /** A page of this site or a secure address elsewhere - never a script. The same rule HomeLayout's own links use. */
