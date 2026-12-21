@@ -59,6 +59,11 @@
                                 </div>
                             </fieldset>
 
+                            <label class="checkbox">
+                                <input type="checkbox" name="items[{{ id }}][new_tab]" value="1" {{ item.new_tab ? 'checked' }}>
+                                <span>{{ trans('core.menu.new_tab') }}</span>
+                            </label>
+
                             <div class="button-row">
                                 <button type="submit" name="action" value="up:{{ id }}" class="btn-outline btn-sm">{{ trans('core.home.up') }}</button>
                                 <button type="submit" name="action" value="down:{{ id }}" class="btn-outline btn-sm">{{ trans('core.home.down') }}</button>

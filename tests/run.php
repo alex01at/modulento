@@ -4813,6 +4813,12 @@ check('menu editor: an entry can be added', $menuId !== null);
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
 check('menu editor: an entry is saved with its path and label', $customItems()[0]['path'] === '/impressum' && $customItems()[0]['texts']['de']['label'] === 'Impressum');
 check('menu: the visitor sees the entry in the header, after what is already there', str_contains($get('/', null)['body'], 'href="/impressum">Impressum<'));
+$post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum', 'new_tab' => '1'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
+check('menu editor: new_tab is stored for a custom entry', $customItems()[0]['new_tab'] === true);
+check('menu: an entry marked new_tab opens in a new tab for the visitor', str_contains($get('/', null)['body'], 'href="/impressum" target="_blank" rel="noopener">Impressum<'));
+$post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
+check('menu editor: new_tab unchecked (omitted) turns it back off', $customItems()[0]['new_tab'] === false
+    && str_contains($get('/', null)['body'], 'href="/impressum">Impressum<') && !str_contains($get('/', null)['body'], 'href="/impressum" target='));
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => 'javascript:alert(1)', 'label' => 'Böse'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
 check('menu editor: an unsafe address is dropped, so the entry has no target and is not shown', $customItems()[0]['path'] === '' && !str_contains($get('/', null)['body'], 'Böse'));
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);

@@ -1847,6 +1847,7 @@ return [
     'core.menu.entry' => 'Eintrag',
     'core.menu.path' => 'Ziel (Seite oder Adresse)',
     'core.menu.label' => 'Beschriftung',
+    'core.menu.new_tab' => 'In neuem Tab öffnen',
     'core.menu.empty' => 'Das Menü hat keine eigenen Einträge. Füge einen hinzu.',
     'core.menu.add' => 'Eintrag hinzufügen',
     'core.menu.saved' => 'Das Menü wurde gespeichert.',

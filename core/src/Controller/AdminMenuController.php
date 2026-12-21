@@ -89,6 +89,7 @@ final class AdminMenuController extends Controller
                 'locked' => $item['locked'],
                 'enabled' => isset($input['enabled']),
                 'path' => $path,
+                'new_tab' => isset($input['new_tab']),
                 'texts' => $texts,
             ];
         }

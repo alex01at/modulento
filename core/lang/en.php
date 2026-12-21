@@ -1847,6 +1847,7 @@ return [
     'core.menu.entry' => 'Entry',
     'core.menu.path' => 'Target (page or address)',
     'core.menu.label' => 'Label',
+    'core.menu.new_tab' => 'Open in a new tab',
     'core.menu.empty' => 'The menu has no entries of its own. Add one.',
     'core.menu.add' => 'Add entry',
     'core.menu.saved' => 'The menu has been saved.',
