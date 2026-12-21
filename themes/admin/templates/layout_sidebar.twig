@@ -32,7 +32,7 @@
                 </summary>
                 <div role="group" aria-labelledby="menu-group-{{ group.id }}">
                     {% for item in group.items %}
-                        <a href="{{ url(item.path) }}" {{ here == item.path or here starts with (item.path ~ '/') ? 'aria-current="page"' }}>{{ icons.menu(item.path) }}<span>{{ trans(item.label_key) }}</span></a>
+                        <a href="{{ url(item.path) }}" {{ here == item.path or here starts with (item.path ~ '/') ? 'aria-current="page"' }}>{{ icons.menu(item.path, item.icon ?? null) }}<span>{{ trans(item.label_key) }}</span></a>
                     {% endfor %}
                 </div>
             </details>

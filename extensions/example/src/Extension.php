@@ -64,7 +64,7 @@ final class Extension implements ExtensionContract
             $router->get('/admin/example', [ExampleController::class, 'logins'], 'example.logins.view');
         });
 
-        $registrar->adminMenu('example.admin.menu', '/admin/example', 'example.logins.view');
+        $registrar->adminMenu('example.admin.menu', '/admin/example', 'example.logins.view', icon: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>');
         $registrar->navigation('example.nav', '/example');
         $registrar->footerLink('example.footer_link', '/example');
         $registrar->homeSection('@example/home.twig', fn (App $app): array => ['site' => $app->siteName()]);

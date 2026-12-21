@@ -362,11 +362,18 @@ final class App
      */
     public const ADMIN_GROUPS = ['content', 'marketplace', 'moderation', 'people', 'more', 'system', 'help'];
 
-    public function addAdminMenu(string $labelKey, string $path, string $permission, string $group = 'more'): void
+    /**
+     * @param ?string $icon Inhalt eines <svg>-Icons (z. B. "<circle .../><path .../>",
+     *   dieselbe Form wie core's eigene Icon-Shapes in _icons.twig), ohne das
+     *   umschließende <svg>-Element selbst - das übernimmt die Sidebar/Kopfzeile
+     *   einheitlich. Ohne Angabe bleibt es beim neutralen Default-Icon.
+     */
+    public function addAdminMenu(string $labelKey, string $path, string $permission, string $group = 'more', ?string $icon = null): void
     {
         $this->adminMenu[] = [
             'label_key' => $labelKey, 'path' => $path, 'permission' => $permission,
             'group' => in_array($group, self::ADMIN_GROUPS, true) ? $group : 'more',
+            'icon' => $icon,
         ];
     }
 
@@ -376,7 +383,7 @@ final class App
      * registers no offer type at all (e.g. a club or a blog), the same
      * condition as the `has_catalogue()` Twig function.
      *
-     * @return array<int, array{label_key: string, path: string, permission: string, group: string}>
+     * @return array<int, array{label_key: string, path: string, permission: string, group: string, icon: ?string}>
      */
     public function adminMenu(): array
     {

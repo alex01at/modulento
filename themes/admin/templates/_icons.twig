@@ -38,9 +38,15 @@
 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ (shapes[name] ?? shapes.default)|raw }}</svg>
 {%- endmacro %}
 
-{# The icon of an administration menu entry, chosen by its path. Entries of
-   extensions get the neutral default. #}
-{% macro menu(path) %}
+{# The icon of an administration menu entry. An extension's own icon (its
+   adminMenu() "icon" argument, the inside of an <svg> already) takes
+   precedence; otherwise it's chosen by path from core's own fixed set
+   below, falling back to the neutral default for anything unlisted (every
+   extension that registers no icon of its own). #}
+{% macro menu(path, icon = null) %}
+{% if icon %}
+<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ icon|raw }}</svg>
+{% else %}
 {% set names = {
     '/admin': 'dashboard',
     '/admin/settings': 'settings',
@@ -73,4 +79,5 @@
     '/admin/backup': 'backup'
 } %}
 {{ _self.icon(names[path] ?? 'default') }}
+{% endif %}
 {%- endmacro %}
