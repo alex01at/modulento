@@ -11,7 +11,7 @@
     {% for item in items %}
         <li>
             <a class="tile" href="{{ url(item.path) }}">
-                <span class="tile-icon">{{ icons.menu(item.path) }}</span>
+                <span class="tile-icon">{{ icons.menu(item.path, item.icon ?? null) }}</span>
                 <span class="tile-label">{{ trans(item.label_key) }}</span>
             </a>
         </li>
