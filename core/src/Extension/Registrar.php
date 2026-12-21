@@ -478,10 +478,14 @@ final class Registrar
      * @param string $group the section of the menu: "content", "marketplace",
      *        "moderation", "people", "system"; anything else, or nothing,
      *        puts the entry under "more"
+     * @param ?string $icon the inside of an <svg> icon (e.g. "<circle .../><path .../>",
+     *        the same shape core's own icons use in _icons.twig - not the
+     *        <svg> element itself, the sidebar/header wrap that consistently).
+     *        Left out, the entry gets the neutral default icon.
      */
-    public function adminMenu(string $labelKey, string $path, string $permission, string $group = 'more'): void
+    public function adminMenu(string $labelKey, string $path, string $permission, string $group = 'more', ?string $icon = null): void
     {
-        $this->app->addAdminMenu($labelKey, $path, $permission, $group);
+        $this->app->addAdminMenu($labelKey, $path, $permission, $group, $icon);
     }
 
     /**
