@@ -80,7 +80,7 @@ final class CoreDashboard
     /** @return array{orders: list<array<string, mixed>>} leer, ohne core.orders.manage oder ohne Bestellungen */
     public static function recentOrders(App $app): array
     {
-        if (!$app->auth->can('core.orders.manage')) {
+        if (!$app->auth->can('core.orders.manage') || !$app->hasOrderFlow()) {
             return [];
         }
 
