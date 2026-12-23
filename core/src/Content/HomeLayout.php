@@ -32,6 +32,8 @@ final class HomeLayout
         'pages' => ['heading'],
     ];
     public const MAX_BLOCKS = 30;
+    /** A block's optional 'width' setting - 'full' (the default, not actually stored) stands alone; the rest let consecutive blocks sit side by side, wrapped by the theme-independent CSS in Support\Design. */
+    public const WIDTHS = ['full', 'half', 'third', 'two_thirds'];
     private const MAX_LINE = 300;
     private const MAX_BODY = 60000;
     private const MEDIA_PATTERN = '#^/media/library/[a-f0-9]{32}\.(webp|png)$#';
@@ -191,6 +193,10 @@ final class HomeLayout
                 'shape_style' => (string) ($block['settings']['shape_style'] ?? 'wave'),
                 'shape_opacity' => max(0, min(100, (int) ($block['settings']['shape_opacity'] ?? 100))),
                 'shape_size' => (string) ($block['settings']['shape_size'] ?? 'md'),
+                // 'full' (the default) stands alone; the others let this block
+                // sit side by side with the next ones - rendered by wrapping
+                // each block in a '.block-col-<width>' element, see home.twig.
+                'width' => (string) ($block['settings']['width'] ?? 'full'),
             ];
         }
 

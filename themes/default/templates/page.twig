@@ -22,11 +22,17 @@
     <h1{% if edit_mode('core.pages.manage') %} data-field="title"{% endif %}>{{ page.title }}</h1>
 </article>
 {% endif %}
+<div class="block-stack">
 {% for block in blocks %}
     {% if edit_mode('core.pages.manage') %}
-        {% include '@admin/inline/_block.twig' with {block: block, page_path: '/admin/pages/' ~ page.id ~ '/blocks', partial: block.template, fields: block_fields('page')[block.type] ?? [], label_key: block.label_key, deletable: true, add_types: block_types('page'), permission: 'core.pages.manage'} %}
+        <div class="block-col block-col-{{ block.width }}">
+            {% include '@admin/inline/_block.twig' with {block: block, page_path: '/admin/pages/' ~ page.id ~ '/blocks', partial: block.template, fields: block_fields('page')[block.type] ?? [], label_key: block.label_key, deletable: true, add_types: block_types('page'), permission: 'core.pages.manage'} %}
+        </div>
     {% elseif block.enabled %}
-        {% include block.template with block_context(block) %}
+        <div class="block-col block-col-{{ block.width }}">
+            {% include block.template with block_context(block) %}
+        </div>
     {% endif %}
 {% endfor %}
+</div>
 {% endblock %}

@@ -64,6 +64,17 @@
                         </div>
                     {% endif %}
                     <fieldset>
+                        <legend>{{ trans('core.home.layout') }}</legend>
+                        <div class="field">
+                            <label for="width-{{ id }}">{{ trans('core.home.width') }}</label>
+                            <select id="width-{{ id }}" name="blocks[{{ id }}][settings][width]">
+                                {% for name in ['full', 'half', 'third', 'two_thirds'] %}
+                                    <option value="{{ name }}" {{ (block.width ?: 'full') == name ? 'selected' }}>{{ trans('core.home.width.' ~ name) }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </fieldset>
+                    <fieldset>
                         <legend>{{ trans('core.home.background') }}</legend>
                         <div class="field">
                             <label for="bg-type-{{ id }}">{{ trans('core.home.background_type') }}</label>

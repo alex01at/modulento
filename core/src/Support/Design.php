@@ -37,6 +37,27 @@ final class Design
 .impersonation .inline-form { margin: 0; }
 CSS;
 
+    /**
+     * A block's optional width (Content\HomeLayout::WIDTHS, '.block-col-<width>'
+     * on the wrapper every theme's home.twig/page.twig puts around each
+     * block, see those templates): lets consecutive non-full blocks sit
+     * side by side instead of always stacking - one shared rule for every
+     * theme, same reasoning as controls() below: themeable per block via
+     * its own background/shape settings, but the columns themselves are
+     * not a thing a theme should have to reimplement.
+     */
+    private const LAYOUT_CSS = <<<'CSS'
+.block-stack { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+.block-col { min-width: 0; }
+.block-col-full { flex: 1 1 100%; }
+.block-col-half { flex: 1 1 calc(50% - .75rem); }
+.block-col-third { flex: 1 1 calc(33.333% - 1rem); }
+.block-col-two_thirds { flex: 1 1 calc(66.666% - .5rem); }
+@media (max-width: 40rem) {
+    .block-stack > .block-col { flex-basis: 100%; }
+}
+CSS;
+
     /** The look of the in-place editing tools and of the text editor, for every theme. */
     private const EDITING_CSS = <<<'CSS'
 /* Editing a page in place (administrators, ?edit=1). The tools work without scripts. */
@@ -219,7 +240,8 @@ CSS;
             . "@media (prefers-color-scheme: light) {\n    :root:not([data-theme=\"dark\"]) {\n" . $this->colours($v) . "    }\n}\n"
             . ":root[data-theme=\"light\"] {\n" . $this->colours($v) . "}\n"
             . $this->controls()
-            . self::textFormatting();
+            . self::textFormatting()
+            . self::LAYOUT_CSS;
     }
 
     /** A name for the stylesheet that changes with its content, so a new design is never served from a cache. */

@@ -221,6 +221,13 @@ final class AdminHomeController extends Controller
             }
         }
 
+        // 'full' is the default for a block with no 'width' at all - not
+        // worth storing, one less thing for every existing block to carry.
+        $width = (string) ($input['width'] ?? '');
+        if ($width !== 'full' && in_array($width, HomeLayout::WIDTHS, true)) {
+            $settings['width'] = $width;
+        }
+
         return $settings;
     }
 

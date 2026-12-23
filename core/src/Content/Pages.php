@@ -218,6 +218,7 @@ final class Pages
                 'shape_style' => (string) ($block['settings']['shape_style'] ?? 'wave'),
                 'shape_opacity' => max(0, min(100, (int) ($block['settings']['shape_opacity'] ?? 100))),
                 'shape_size' => (string) ($block['settings']['shape_size'] ?? 'md'),
+                'width' => (string) ($block['settings']['width'] ?? 'full'),
             ];
         }
 

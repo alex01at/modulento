@@ -1097,6 +1097,15 @@ check('page blocks: and reaches the stylesheet as the same colour-mix scrim a ho
     str_contains($designCss, 'background-image: linear-gradient(color-mix(in srgb, var(--ground) 75%, transparent), color-mix(in srgb, var(--ground) 75%, transparent)), url(' . $pageImage . ');'));
 
 $post('/admin/pages/' . $imprint['page_id'] . '/blocks', ['action' => 'save', 'blocks' => [
+    $remainingBlock['id'] => ['enabled' => '1', 'settings' => [
+        'width' => 'third',
+    ], 'texts' => ['de' => ['heading' => 'Angaben']]],
+]], 3);
+check('page blocks: a page block\'s own width is saved too, PageController keeping its own copy of the same rule',
+    (new Pages($pdo, $locales()))->blocksFor((int) $imprint['page_id'])[0]['settings']['width'] === 'third');
+check('page: the block is wrapped in its own width class on the public page too', str_contains($get('/impressum', null)['body'], 'class="block-col block-col-third"'));
+
+$post('/admin/pages/' . $imprint['page_id'] . '/blocks', ['action' => 'save', 'blocks' => [
     $remainingBlock['id'] => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['heading' => 'Angaben']]],
 ]], 3);
 
@@ -4691,6 +4700,29 @@ check('home editor: an unknown shape/size is refused, the default stands', (func
     return !isset($block['settings']['shape_style']) && !isset($block['settings']['shape_size']) && $block['settings']['shape_opacity'] === 100;
 })());
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+
+// --- A block's optional width - lets it sit side by side with the next ones instead of always stacking ---
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
+    'width' => 'half',
+], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] === 'default-hero'))[0];
+check('home editor: a valid width is saved', $heroBlock['settings']['width'] === 'half');
+$homeHtml = $get('/', null)['body'];
+check('home: the block is wrapped in its own width class, not the default', str_contains($homeHtml, 'class="block-col block-col-half"'));
+
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
+    'width' => 'not-a-width',
+], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] === 'default-hero'))[0];
+check('home editor: an unknown width is refused, nothing stored for it', !isset($heroBlock['settings']['width']));
+
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
+    'width' => 'full',
+], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] === 'default-hero'))[0];
+check('home editor: "full" is the default, not worth storing', !isset($heroBlock['settings']['width']));
+$homeHtml = $get('/', null)['body'];
+check('home: a block with no width stored wraps in "block-col-full"', str_contains($homeHtml, 'class="block-col block-col-full"'));
 
 // --- Generic field-name conventions any pageBlockType() extension can reuse ------------------------
 check('home block clean(): button2_url gets the same URL validation as button_url, by field name alone, for any block type', Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', 'javascript:alert(1)') === ''
