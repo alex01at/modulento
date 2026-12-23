@@ -6,10 +6,8 @@ namespace Modulento\Core\Support;
 
 use Modulento\Core\App;
 use Modulento\Core\Catalogue\OfferView;
-use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Content\Shortcodes;
 use Modulento\Core\Controller\AssetController;
-use Modulento\Core\Controller\DesignController;
 use Modulento\Core\Provider\ProviderView;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
@@ -318,14 +316,7 @@ final class View
         // The name includes every block's own background/text style too (home and every
         // normal page alike, served together - see DesignController::stylesheet()), so
         // any of them changing busts the cache.
-        $this->twig->addFunction(new TwigFunction('design_url', function () use ($app): string {
-            $extra = $app->pageBlockTypes();
-
-            return '/design/' . substr(sha1(
-                $app->design->css() . HomeLayout::cssFor($app->homeLayout->blocks($extra)) . $app->pages->blockCss($extra)
-                . DesignController::maintenanceCss((string) $app->settings->get('core.maintenance_background'))
-            ), 0, 16) . '.css';
-        }));
+        $this->twig->addFunction(new TwigFunction('design_url', fn (): string => $app->designUrl()));
         // A language the way <meta property="og:locale"> expects it ("de_DE").
         $this->twig->addFunction(new TwigFunction('og_locale', fn (string $locale): string => Locales::ogLocale($locale)));
         // The current accent colour (Administration → Design), for <meta name="theme-color">.

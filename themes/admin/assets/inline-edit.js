@@ -618,6 +618,18 @@
                     field.value = clean[match[1]];
                 }
             });
+            // The settings just saved change what the design stylesheet contains (a
+            // background, a shape, a block's column width) - swap to its new name so the
+            // change is visible right away, no full reload needed.
+            if (result.data.design_url) {
+                var designLink = document.querySelector('link[href*="/design/"]');
+                if (designLink) {
+                    designLink.href = result.data.design_url;
+                }
+            }
+            if ('width' in clean) {
+                block.className = block.className.replace(/\bblock-col-\S+/g, '').trim() + ' block-col-' + (clean.width || 'full');
+            }
             say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
             closeSettingsPanel();
         }).catch(function () {
