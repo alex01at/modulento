@@ -27,6 +27,7 @@ use Modulento\Core\Controller\AdminMessageController;
 use Modulento\Core\Controller\AdminOrderController;
 use Modulento\Core\Controller\AdminPaymentController;
 use Modulento\Core\Controller\AdminProviderController;
+use Modulento\Core\Controller\AdminSearchController;
 use Modulento\Core\Controller\AdminRequestController;
 use Modulento\Core\Controller\AssetController;
 use Modulento\Core\Controller\AuthController;
@@ -301,6 +302,7 @@ final class Kernel
         $router->get('/admin', [AdminController::class, 'index'], 'core.admin.access');
         $router->get('/admin/docs', [AdminController::class, 'docs'], 'core.admin.access');
         $router->get('/admin/credits', [AdminController::class, 'credits'], 'core.admin.access');
+        $router->get('/admin/search', [AdminSearchController::class, 'index'], 'core.admin.access');
         $router->get('/admin/section/{id}', [AdminController::class, 'section'], 'core.admin.access');
         $router->get('/admin/notices', [AdminNoticeController::class, 'index'], 'core.admin.access');
         $router->get('/admin/notices/preview', [AdminNoticeController::class, 'preview'], 'core.admin.access');

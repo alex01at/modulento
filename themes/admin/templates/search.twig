@@ -1,0 +1,41 @@
+{% extends '@admin/layout.twig' %}
+
+{% block title %}{{ trans('core.admin.search.title') }} – {{ site_name }}{% endblock %}
+
+{% block admin %}
+{% include '@admin/_page_header.twig' with {heading: trans('core.admin.search.title')} only %}
+
+{% if query == '' %}
+    <section class="card-box">
+        <p class="empty">{{ trans('core.admin.search.empty_hint') }}</p>
+    </section>
+{% elseif functions is empty and handbook is empty %}
+    <section class="card-box">
+        <p class="empty">{{ trans('core.admin.search.none', {query: query}) }}</p>
+    </section>
+{% else %}
+    {% if functions is not empty %}
+        <section class="card-box">
+            <h2>{{ trans('core.admin.search.functions') }}</h2>
+            <ul class="search-results">
+                {% for item in functions %}
+                    <li><a href="{{ url(item.path) }}">{{ item.label }}</a></li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+    {% if handbook is not empty %}
+        <section class="card-box">
+            <h2>{{ trans('core.admin.search.handbook') }}</h2>
+            <ul class="search-results">
+                {% for item in handbook %}
+                    <li>
+                        <a href="{{ url('/handbook/' ~ item.slug) }}">{{ item.title }}</a>
+                        {% if item.snippet %}<p class="muted">{{ item.snippet }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+{% endif %}
+{% endblock %}

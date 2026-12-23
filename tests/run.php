@@ -5027,7 +5027,20 @@ check('admin layout: a section shows its entries as tiles in the content area', 
 $pdo->exec("INSERT INTO role_permission VALUES (1, 'core.admin.access'), (1, 'core.pages.manage')");
 check('admin layout: a section without entries for the account does not exist', $get('/admin/section/people', 2)['status'] === 404 && $get('/admin/section/nope', 3)['status'] === 404);
 check('admin layout: a section shows only what the account may open', substr_count($get('/admin/section/help', 2)['body'], 'class="tile" href=') === 3 && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/docs"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/handbook"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/credits"'));
+
+// --- Admin search: functions (permission-filtered) and handbook chapters ---
+check('admin search: a function the account may open is found, one it may not is left out', str_contains($get('/admin/search?q=Seiten', 2)['body'], 'href="/admin/pages"')
+    && !str_contains($get('/admin/search?q=Konten', 2)['body'], 'href="/admin/accounts"'));
 $pdo->exec("DELETE FROM role_permission WHERE role_id = 1 AND permission IN ('core.admin.access', 'core.pages.manage')");
+check('admin search: a handbook chapter matched by title shows up, linking to that chapter', str_contains($get('/admin/search?q=Spaltenbreite', 3)['body'], 'href="/handbook/pages"'));
+check('admin search: a match only in a chapter\'s body text also shows up, with a snippet of the surrounding text', str_contains($get('/admin/search?q=aufeinanderfolgende+Blöcke', 3)['body'], 'aufeinanderfolgende Blöcke'));
+$noHandbookApp = new Modulento\Core\App($config, $pdo);
+$noHandbookApp->translator->load($config['app']['root'] . '/core/lang', 'core');
+$noHandbookApp->translator->setLocale('ar');
+$arSearch = Modulento\Core\Support\AdminSearch::search($noHandbookApp, 'column width');
+check('admin search: a locale with no handbook of its own still finds the English chapter text (same fallback as the handbook itself)', in_array('pages', array_column($arSearch['handbook'], 'slug'), true));
+check('admin search: an empty query shows the neutral hint, not an error', $get('/admin/search', 3)['status'] === 200 && str_contains($get('/admin/search', 3)['body'], 'Suchbegriff eingeben'));
+check('admin search: an unmatched query says so, echoing the term back', str_contains($get('/admin/search?q=xyzxyznomatch', 3)['body'], 'xyzxyznomatch'));
 check('admin layout: the tiles need the administration permission', $get('/admin/section/content', 1)['status'] === 403);
 $post('/account/admin-layout', ['admin_layout' => 'sidebar'], 3);
 check('admin layout: back to the sidebar removes the choice', $pdo->query("SELECT COUNT(*) FROM account_preference WHERE name = 'admin_layout'")->fetchColumn() == 0
