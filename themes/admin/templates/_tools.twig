@@ -2,6 +2,10 @@
    and the account's menu (picture, settings, colour scheme, log out). #}
 {% import '@admin/_icons.twig' as icons %}
 <nav class="topbar-nav" aria-label="{{ trans('core.nav.home') }}">
+    <form method="get" action="{{ url('/admin/search') }}" class="topbar-search" role="search">
+        <label for="admin-search-q" class="visually-hidden">{{ trans('core.admin.search.title') }}</label>
+        <input id="admin-search-q" type="search" name="q" value="{{ query is defined ? query : '' }}" placeholder="{{ trans('core.admin.search.placeholder') }}">
+    </form>
     {% for language in locale_urls() %}
         {% if not language.current %}
             <a class="topbar-link" href="{{ language.url }}" hreflang="{{ language.locale }}" lang="{{ language.locale }}">{{ icons.icon('globe') }}<span>{{ language.name }}</span></a>
