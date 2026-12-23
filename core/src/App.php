@@ -357,21 +357,32 @@ final class App
     }
 
     /**
-     * The design stylesheet's own URL, named after its content - home and
-     * page block styles included, so any of them changing busts the cache
-     * (DesignController::stylesheet() serves the same formula). Used both
-     * by the "design_url" Twig function (Support\View) and by the inline
-     * settings-save response, so the page's <link> can be swapped to the
-     * new URL right after saving, without a full reload.
+     * The design stylesheet's full text - design values, every block's own
+     * background/text style (home and every normal page alike), the
+     * maintenance page's background. The one place DesignController::stylesheet(),
+     * designUrl() below, and a block settings preview (Controller::previewCss()
+     * on AdminHomeController/PageController) all get this from - one formula,
+     * not three copies of it.
      */
-    public function designUrl(): string
+    public function designCss(): string
     {
         $extra = $this->pageBlockTypes();
 
-        return '/design/' . substr(sha1(
-            $this->design->css() . HomeLayout::cssFor($this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra)
-            . \Modulento\Core\Controller\DesignController::maintenanceCss((string) $this->settings->get('core.maintenance_background'))
-        ), 0, 16) . '.css';
+        return $this->design->css()
+            . HomeLayout::cssFor($this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra)
+            . \Modulento\Core\Controller\DesignController::maintenanceCss((string) $this->settings->get('core.maintenance_background'));
+    }
+
+    /**
+     * The design stylesheet's own URL, named after its content, so any of
+     * it changing busts the cache. Used both by the "design_url" Twig
+     * function (Support\View) and by the inline settings-save response, so
+     * the page's <link> can be swapped to the new URL right after saving,
+     * without a full reload.
+     */
+    public function designUrl(): string
+    {
+        return '/design/' . substr(sha1($this->designCss()), 0, 16) . '.css';
     }
 
     /**

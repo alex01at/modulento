@@ -4754,6 +4754,32 @@ check('App::designUrl(): changes when a block\'s background changes, matches the
     && str_contains($get('/', null)['body'], 'href="' . $urlAfter . '"'));
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 
+// --- Live preview of settings not yet saved - a draft, never written to the database ---
+$beforePreviewBlocks = $bootDesignApp()->homeLayout->blocks([]);
+$previewResponse = $get('/admin/home/preview-css?block=default-hero&settings[background_type]=color&settings[background_color]=%23abcdef', 3);
+check('settings preview: a draft background is served as real CSS', $previewResponse['status'] === 200
+    && str_contains($previewResponse['body'], '[data-home-block="default-hero"]') && str_contains($previewResponse['body'], '#abcdef'));
+check('settings preview: nothing was actually saved - the stored blocks are unchanged', $bootDesignApp()->homeLayout->blocks([]) === $beforePreviewBlocks);
+check('settings preview: an unknown block is a plain 404, nothing blows up', $get('/admin/home/preview-css?block=nope', 3)['status'] === 404);
+
+// --- A new block inserted right after a non-full-width one continues its width ---
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
+    'width' => 'third',
+], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$post('/admin/home', ['action' => 'insert:default-hero', 'add_type' => 'text'], 3);
+$blocksAfterInsert = $bootDesignApp()->homeLayout->blocks([]);
+$insertedIndex = array_search('default-hero', array_column($blocksAfterInsert, 'id'), true) + 1;
+check('home editor: a block inserted right after a "third"-width one inherits "third", so it continues the same row',
+    ($blocksAfterInsert[$insertedIndex]['settings']['width'] ?? null) === 'third');
+$post('/admin/home', ['action' => 'delete:' . $blocksAfterInsert[$insertedIndex]['id']], 3);
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$post('/admin/home', ['action' => 'insert:default-hero', 'add_type' => 'text'], 3);
+$blocksAfterFullInsert = $bootDesignApp()->homeLayout->blocks([]);
+$fullInsertedIndex = array_search('default-hero', array_column($blocksAfterFullInsert, 'id'), true) + 1;
+check('home editor: inserting after a full-width block stays full width (no "width" stored)', !isset($blocksAfterFullInsert[$fullInsertedIndex]['settings']['width']));
+$post('/admin/home', ['action' => 'delete:' . $blocksAfterFullInsert[$fullInsertedIndex]['id']], 3);
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+
 // --- Generic field-name conventions any pageBlockType() extension can reuse ------------------------
 check('home block clean(): button2_url gets the same URL validation as button_url, by field name alone, for any block type', Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', 'javascript:alert(1)') === ''
     && Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', '/account/provider') === '/account/provider');
