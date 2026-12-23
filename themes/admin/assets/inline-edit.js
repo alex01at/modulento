@@ -314,13 +314,22 @@
     var settingsPanelBody = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-body');
     var settingsPanelTitle = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-title');
     var openSettings = null;
-    // What to go back to if the panel closes without saving - a live preview
-    // (previewSettings() below) never touches these, only a real save does.
-    var originalDesignHref = null;
     var originalBlockClassName = null;
+    // A dedicated, initially disabled stylesheet <link> for a live preview, never
+    // the real "/design/..." one (swapping that one's href broke finding it again
+    // on the very next preview, since it no longer matched "/design/" at all).
+    // Loaded alongside the real stylesheet, not instead of it - only carries the
+    // one block's own override rule, which wins by sitting later in the cascade.
+    var previewLink = null;
 
-    function designLinkEl() {
-        return document.querySelector('link[href*="/design/"]');
+    function previewLinkEl() {
+        if (!previewLink) {
+            previewLink = document.createElement('link');
+            previewLink.rel = 'stylesheet';
+            previewLink.disabled = true;
+            document.head.appendChild(previewLink);
+        }
+        return previewLink;
     }
 
     function applyWidthClass(block, width) {
@@ -330,13 +339,9 @@
     function closeSettingsPanel() {
         if (openSettings) {
             var block = openSettings.closest('.inline-block');
-            // Undo an unsaved live preview - a real save already updated
-            // originalDesignHref/originalBlockClassName before this runs,
-            // so this is a no-op right after saving.
-            var link = designLinkEl();
-            if (link && originalDesignHref) {
-                link.href = originalDesignHref;
-            }
+            // Undo an unsaved live preview - a real save already cleared this
+            // (see saveSettings()), so this is a no-op right after saving.
+            previewLinkEl().disabled = true;
             if (block && originalBlockClassName !== null) {
                 block.className = originalBlockClassName;
             }
@@ -372,17 +377,19 @@
             block.classList.add('is-settings-active');
             originalBlockClassName = block.className;
         }
-        var link = designLinkEl();
-        originalDesignHref = link ? link.href : null;
         settingsPanel.hidden = false;
         document.body.classList.add('inline-settings-open');
         openSettings = details;
     }
 
-    // A setting not yet saved, shown right away: the real stylesheet plus this one
-    // block's rule repeated with the draft values, which simply wins (same selector,
-    // later in the file) - nothing is written to the database until "Speichern".
+    // A setting not yet saved, shown right away: just this one block's own rule,
+    // with the draft values, loaded as its own small stylesheet alongside the
+    // real one and winning by cascade order - nothing is written to the database
+    // until "Speichern".
     function previewSettings(form, block) {
+        if (!block.dataset.previewUrl) {
+            return;
+        }
         var params = [];
         Array.prototype.forEach.call(form.elements, function (field) {
             var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
@@ -392,10 +399,9 @@
             var value = field.type === 'checkbox' ? (field.checked ? '1' : '') : field.value;
             params.push('settings[' + match[1] + ']=' + encodeURIComponent(value));
         });
-        var link = designLinkEl();
-        if (link && block.dataset.previewUrl) {
-            link.href = block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&');
-        }
+        var link = previewLinkEl();
+        link.href = block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&');
+        link.disabled = false;
     }
 
     // Wires one freshly rendered part of the page (the whole document at load, or just a block
@@ -683,17 +689,17 @@
                     field.value = clean[match[1]];
                 }
             });
-            // The settings just saved change what the design stylesheet contains (a
+            // The settings just saved change what the real design stylesheet contains (a
             // background, a shape, a block's column width) - swap to its new name so the
-            // change is visible right away, no full reload needed. Also update what
-            // closeSettingsPanel() would restore to, so it has nothing left to undo.
+            // change is visible right away, no full reload needed. The live preview's own
+            // separate stylesheet is no longer needed once the real one already has it.
             if (result.data.design_url) {
-                var designLink = designLinkEl();
+                var designLink = document.querySelector('link[href*="/design/"]');
                 if (designLink) {
                     designLink.href = result.data.design_url;
                 }
-                originalDesignHref = result.data.design_url;
             }
+            previewLinkEl().disabled = true;
             if ('width' in clean) {
                 applyWidthClass(block, clean.width);
                 originalBlockClassName = block.className;

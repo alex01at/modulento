@@ -401,11 +401,11 @@ final class AdminHomeController extends Controller
     }
 
     /**
-     * A live preview of settings not yet saved: the real, current stylesheet,
-     * with this one block's style rule repeated once more at the end using
-     * the draft values - the later, identical selector simply wins, nothing
-     * is written to the database. See _block.twig's data-preview-url and
-     * inline-edit.js.
+     * A live preview of settings not yet saved: just this one block's own
+     * style rule, with the draft values - inline-edit.js loads it as its own
+     * small stylesheet alongside the real one (never swapping the real
+     * one's own <link>, see _block.twig's data-preview-url), where it wins
+     * by sitting later in the cascade. Nothing is written to the database.
      */
     public function previewCss(array $params): void
     {
@@ -429,7 +429,7 @@ final class AdminHomeController extends Controller
 
         $preview = $blocks[$index];
         $preview['settings'] = $this->cleanSettings($preview['type'], is_array($_GET['settings'] ?? null) ? $_GET['settings'] : []);
-        echo $app->designCss() . HomeLayout::cssFor([$preview]);
+        echo HomeLayout::cssFor([$preview]);
     }
 
     /** The rendered inline fragment of one block of the home page, or null if it is not there (e.g. MAX_BLOCKS). */

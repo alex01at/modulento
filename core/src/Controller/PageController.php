@@ -350,7 +350,7 @@ final class PageController extends Controller
 
         $preview = $blocks[$index];
         $preview['settings'] = $this->cleanSettings($preview['type'], is_array($_GET['settings'] ?? null) ? $_GET['settings'] : []);
-        echo $app->designCss() . HomeLayout::cssFor([$preview]);
+        echo HomeLayout::cssFor([$preview]);
     }
 
     /** The rendered inline fragment of one block of a page, or null if it is not there (e.g. MAX_BLOCKS). */

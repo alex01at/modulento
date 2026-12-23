@@ -47,12 +47,12 @@ CSS;
      * not a thing a theme should have to reimplement.
      */
     private const LAYOUT_CSS = <<<'CSS'
-.block-stack { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+.block-stack { display: flex; flex-wrap: wrap; column-gap: 1.5rem; row-gap: 0; }
 .block-col { min-width: 0; }
-.block-col-full { flex: 1 1 100%; }
-.block-col-half { flex: 1 1 calc(50% - .75rem); }
-.block-col-third { flex: 1 1 calc(33.333% - 1rem); }
-.block-col-two_thirds { flex: 1 1 calc(66.666% - .5rem); }
+.block-col-full { flex: 0 0 100%; }
+.block-col-half { flex: 0 0 calc(50% - .75rem); }
+.block-col-third { flex: 0 0 calc(33.333% - 1rem); }
+.block-col-two_thirds { flex: 0 0 calc(66.666% - .5rem); }
 @media (max-width: 40rem) {
     .block-stack > .block-col { flex-basis: 100%; }
 }
