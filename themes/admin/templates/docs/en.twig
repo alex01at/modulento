@@ -28,6 +28,7 @@
         <li>Assets are included with <code>{{ '{{ theme_asset(\'theme.css\') }}' }}</code>, links with <code>{{ '{{ url(\'/path\') }}' }}</code>, texts with <code>{{ '{{ trans(\'key\') }}' }}</code>.</li>
         <li>A theme overrides an extension's templates under <code>extensions/&lt;id&gt;/</code>, e.g. <code>themes/mytheme/extensions/blog/index.twig</code>.</li>
         <li>Menu and home page should show what extensions bring: <code>nav_links()</code>, <code>home_sections()</code>, and <code>has_catalogue()</code> for the links to offers and providers.</li>
+        <li>The block loop in <code>home.twig</code>/<code>page.twig</code> (copied from <code>default</code>) needs a <code>&lt;div class="block-stack"&gt;</code> wrapped around it and a <code>&lt;div class="block-col block-col-{{ '{{ block.width }}' }}"&gt;</code> wrapper per iteration - only then does the per-block column width an administrator can set actually take effect. Its CSS lives centrally in the core, so the theme needs none of its own.</li>
     </ul>
     <h3>Dark colour scheme</h3>
     <p>Define colours as CSS variables and set the dark values twice - for the device and for the account's fixed choice:</p>
