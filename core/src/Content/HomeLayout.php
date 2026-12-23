@@ -301,11 +301,11 @@ final class HomeLayout
      * @param list<array<string, mixed>> $blocks
      * @return list<array<string, mixed>>
      */
-    public static function insertAfter(array $blocks, string $afterId, string $type): array
+    public static function insertAfter(array $blocks, string $afterId, string $type, array $settings = []): array
     {
-        $new = self::newBlock($type);
+        $new = self::newBlock($type, null, $settings);
         if ($type === 'offers' || $type === 'pages') {
-            $new['settings'] = ['count' => 6];
+            $new['settings'] += ['count' => 6];
         }
 
         return self::placeAfter($blocks, $afterId, $new);
@@ -336,10 +336,10 @@ final class HomeLayout
         return $placed ? $out : [...$out, $new];
     }
 
-    /** A new, empty block of a type. */
-    public static function newBlock(string $type, ?string $id = null): array
+    /** A new, empty block of a type - $settings pre-fills it (e.g. a width to continue the row it is inserted into). */
+    public static function newBlock(string $type, ?string $id = null, array $settings = []): array
     {
-        return ['id' => $id ?? bin2hex(random_bytes(4)), 'type' => $type, 'enabled' => true, 'texts' => [], 'settings' => []];
+        return ['id' => $id ?? bin2hex(random_bytes(4)), 'type' => $type, 'enabled' => true, 'texts' => [], 'settings' => $settings];
     }
 
     /**

@@ -59,7 +59,7 @@ final class AdminHomeController extends Controller
                     $blocks = HomeLayout::placeAfter($blocks, $match[1], $widget);
                 }
             } elseif (in_array($choice, HomeLayout::types($extra), true)) {
-                $blocks = HomeLayout::insertAfter($blocks, $match[1], $choice);
+                $blocks = HomeLayout::insertAfter($blocks, $match[1], $choice, self::widthToContinue($blocks, $match[1]));
             }
         } elseif (preg_match('/^savewidget:([a-z0-9-]{1,32})$/', $action, $match) === 1) {
             $this->keepAsWidget($blocks, $match[1]);
@@ -312,7 +312,7 @@ final class AdminHomeController extends Controller
             $newId = $widget['id'];
             $blocks = HomeLayout::placeAfter($blocks, $after, $widget);
         } elseif (in_array($choice, HomeLayout::types($extra), true)) {
-            $blocks = HomeLayout::insertAfter($blocks, $after, $choice);
+            $blocks = HomeLayout::insertAfter($blocks, $after, $choice, self::widthToContinue($blocks, $after));
             $newId = array_values(array_diff(array_column($blocks, 'id'), $before))[0] ?? null;
         } else {
             $this->json(['ok' => false], 422);
@@ -326,6 +326,24 @@ final class AdminHomeController extends Controller
             return;
         }
         $this->json(['ok' => true, 'id' => $newId, 'html' => $html]);
+    }
+
+    /**
+     * A new block inserted right after one that is not full width continues
+     * that one's own width, so it sits beside it instead of starting a new
+     * row - "start"/an unknown id (nothing to continue) stays full width.
+     *
+     * @param list<array<string, mixed>> $blocks
+     */
+    private static function widthToContinue(array $blocks, string $afterId): array
+    {
+        foreach ($blocks as $block) {
+            if ($block['id'] === $afterId && ($block['settings']['width'] ?? 'full') !== 'full') {
+                return ['width' => $block['settings']['width']];
+            }
+        }
+
+        return [];
     }
 
     /** A block removed from the page itself, with JavaScript. */
@@ -380,6 +398,38 @@ final class AdminHomeController extends Controller
         // The design stylesheet's name just changed - handed back so the
         // already-open page can swap its own <link> without a reload.
         $this->json(['ok' => true, 'settings' => $settings, 'design_url' => $app->designUrl()]);
+    }
+
+    /**
+     * A live preview of settings not yet saved: the real, current stylesheet,
+     * with this one block's style rule repeated once more at the end using
+     * the draft values - the later, identical selector simply wins, nothing
+     * is written to the database. See _block.twig's data-preview-url and
+     * inline-edit.js.
+     */
+    public function previewCss(array $params): void
+    {
+        $app = $this->app;
+        $extra = $app->pageBlockTypes();
+        $blocks = $app->homeLayout->blocks($extra);
+        $id = (string) ($_GET['block'] ?? '');
+        $index = null;
+        foreach ($blocks as $i => $block) {
+            if ($block['id'] === $id) {
+                $index = $i;
+            }
+        }
+
+        header('Content-Type: text/css; charset=utf-8');
+        header('Cache-Control: no-store');
+        if ($index === null) {
+            http_response_code(404);
+            return;
+        }
+
+        $preview = $blocks[$index];
+        $preview['settings'] = $this->cleanSettings($preview['type'], is_array($_GET['settings'] ?? null) ? $_GET['settings'] : []);
+        echo $app->designCss() . HomeLayout::cssFor([$preview]);
     }
 
     /** The rendered inline fragment of one block of the home page, or null if it is not there (e.g. MAX_BLOCKS). */

@@ -8,6 +8,7 @@
 {% set permission = permission|default('core.settings.manage') %}
 <div class="inline-block block-col block-col-{{ block.width }}{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
      data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order"
+     data-preview-url="{{ url(page_path) }}/preview-css"
      data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <div class="inline-tools">
         <div class="inline-head">

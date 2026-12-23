@@ -21,12 +21,7 @@ final class DesignController extends Controller
         // design values - one stylesheet every theme already loads on every
         // page, and the one place inline style is allowed to live under this
         // site's CSP.
-        $app = $this->app;
-        $extra = $app->pageBlockTypes();
-        echo $app->design->css()
-            . HomeLayout::cssFor($app->homeLayout->blocks($extra))
-            . $app->pages->blockCss($extra)
-            . self::maintenanceCss($app->settings->get('core.maintenance_background'));
+        echo $this->app->designCss();
     }
 
     /**

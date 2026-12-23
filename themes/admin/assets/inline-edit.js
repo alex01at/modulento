@@ -314,12 +314,34 @@
     var settingsPanelBody = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-body');
     var settingsPanelTitle = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-title');
     var openSettings = null;
+    // What to go back to if the panel closes without saving - a live preview
+    // (previewSettings() below) never touches these, only a real save does.
+    var originalDesignHref = null;
+    var originalBlockClassName = null;
+
+    function designLinkEl() {
+        return document.querySelector('link[href*="/design/"]');
+    }
+
+    function applyWidthClass(block, width) {
+        block.className = block.className.replace(/\bblock-col-\S+/g, '').trim() + ' block-col-' + (width || 'full');
+    }
 
     function closeSettingsPanel() {
         if (openSettings) {
+            var block = openSettings.closest('.inline-block');
+            // Undo an unsaved live preview - a real save already updated
+            // originalDesignHref/originalBlockClassName before this runs,
+            // so this is a no-op right after saving.
+            var link = designLinkEl();
+            if (link && originalDesignHref) {
+                link.href = originalDesignHref;
+            }
+            if (block && originalBlockClassName !== null) {
+                block.className = originalBlockClassName;
+            }
             openSettings.appendChild(openSettings.settingsForm);
             openSettings.open = false;
-            var block = openSettings.closest('.inline-block');
             if (block) {
                 block.classList.remove('is-settings-active');
             }
@@ -348,10 +370,32 @@
         settingsPanelBody.appendChild(form);
         if (block) {
             block.classList.add('is-settings-active');
+            originalBlockClassName = block.className;
         }
+        var link = designLinkEl();
+        originalDesignHref = link ? link.href : null;
         settingsPanel.hidden = false;
         document.body.classList.add('inline-settings-open');
         openSettings = details;
+    }
+
+    // A setting not yet saved, shown right away: the real stylesheet plus this one
+    // block's rule repeated with the draft values, which simply wins (same selector,
+    // later in the file) - nothing is written to the database until "Speichern".
+    function previewSettings(form, block) {
+        var params = [];
+        Array.prototype.forEach.call(form.elements, function (field) {
+            var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
+            if (!match) {
+                return;
+            }
+            var value = field.type === 'checkbox' ? (field.checked ? '1' : '') : field.value;
+            params.push('settings[' + match[1] + ']=' + encodeURIComponent(value));
+        });
+        var link = designLinkEl();
+        if (link && block.dataset.previewUrl) {
+            link.href = block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&');
+        }
     }
 
     // Wires one freshly rendered part of the page (the whole document at load, or just a block
@@ -464,6 +508,27 @@
                 event.preventDefault();
                 openSettingsFor(details);
             });
+        });
+        selectAll(root, 'form.inline-settings-form').forEach(function (form) {
+            var block = form.closest('.inline-block[data-block-id]');
+            if (!block) {
+                return;
+            }
+            var timer = null;
+            var onFieldChange = function (event) {
+                var isWidth = event.target.name && /\[settings\]\[width\]$/.test(event.target.name);
+                if (isWidth) {
+                    // No round trip needed at all: a pure class swap.
+                    applyWidthClass(block, event.target.value);
+                    return;
+                }
+                window.clearTimeout(timer);
+                timer = window.setTimeout(function () {
+                    previewSettings(form, block);
+                }, 200);
+            };
+            form.addEventListener('input', onFieldChange);
+            form.addEventListener('change', onFieldChange);
         });
     }
 
@@ -620,15 +685,18 @@
             });
             // The settings just saved change what the design stylesheet contains (a
             // background, a shape, a block's column width) - swap to its new name so the
-            // change is visible right away, no full reload needed.
+            // change is visible right away, no full reload needed. Also update what
+            // closeSettingsPanel() would restore to, so it has nothing left to undo.
             if (result.data.design_url) {
-                var designLink = document.querySelector('link[href*="/design/"]');
+                var designLink = designLinkEl();
                 if (designLink) {
                     designLink.href = result.data.design_url;
                 }
+                originalDesignHref = result.data.design_url;
             }
             if ('width' in clean) {
-                block.className = block.className.replace(/\bblock-col-\S+/g, '').trim() + ' block-col-' + (clean.width || 'full');
+                applyWidthClass(block, clean.width);
+                originalBlockClassName = block.className;
             }
             say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
             closeSettingsPanel();
