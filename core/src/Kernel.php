@@ -542,6 +542,7 @@ final class Kernel
         $router->post('/admin/packages/{kind}/{id}/disable', [PackageController::class, 'disable'], 'core.packages.manage');
         $router->post('/admin/licenses', [PackageController::class, 'saveLicense'], 'core.packages.manage');
         $router->post('/admin/licenses/{product}/remove', [PackageController::class, 'removeLicense'], 'core.packages.manage');
+        $router->post('/admin/licenses/{product}/billing-portal', [PackageController::class, 'requestBillingPortal'], 'core.packages.manage');
 
         $router->get('/admin/shop', [ShopController::class, 'index'], 'core.packages.manage');
         $router->post('/admin/shop/{product}/buy', [ShopController::class, 'buy'], 'core.packages.manage');

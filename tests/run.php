@@ -5392,6 +5392,35 @@ $downloadClient->download('https://license.example.test/v1/download/tok1', $down
 check('license server: download() writes the response body to the target path', file_get_contents($downloadTarget) === 'the zip bytes');
 unlink($downloadTarget);
 
+// --- BillingPortal: "Abo verwalten" next to a license key -------------------
+$portalHttp = new FakeLicenseHttp(200, json_encode(['portal_url' => 'https://billing.stripe.com/fake/cus_1']));
+$portal = new Modulento\Core\Support\BillingPortal($portalHttp, 'https://license.example.test', 'kunde.de', $licenseKeys);
+check('billing portal: reads the stored key, asks the license server, returns the portal url', $portal->requestPortalLink('ext-exklusiv', 'https://kunde.de/admin/extensions') === 'https://billing.stripe.com/fake/cus_1'
+    && json_decode($portalHttp->lastRequest['body'], true) === ['license_key' => 'sk_live_abcdef123456', 'domain' => 'kunde.de', 'return_url' => 'https://kunde.de/admin/extensions']
+    && $portalHttp->lastRequest['url'] === 'https://license.example.test/v1/billing-portal');
+
+$portalError = fn (Closure $call) => (function () use ($call) {
+    try {
+        $call();
+        return null;
+    } catch (\RuntimeException $e) {
+        return $e->getMessage();
+    }
+})();
+check('billing portal: no license server configured fails locally', $portalError(fn () => (new Modulento\Core\Support\BillingPortal($portalHttp, '', 'kunde.de', $licenseKeys))->requestPortalLink('ext-exklusiv', 'x')) === 'core.admin.licenses.error.no_server');
+check('billing portal: no key stored for the product fails locally, no request made', $portalError(fn () => $portal->requestPortalLink('never-bought', 'x')) === 'core.admin.licenses.error.no_license');
+foreach (['no_subscription', 'domain_mismatch', 'not_found', 'rate_limited', 'something_else'] as $serverError) {
+    $expectedKey = match ($serverError) {
+        'no_subscription' => 'core.admin.licenses.error.no_subscription',
+        'domain_mismatch' => 'core.admin.licenses.error.domain_mismatch',
+        'not_found' => 'core.admin.licenses.error.license_unknown',
+        'rate_limited' => 'core.admin.licenses.error.rate_limited',
+        default => 'core.admin.licenses.error.unreachable',
+    };
+    $errorPortal = new Modulento\Core\Support\BillingPortal(new FakeLicenseHttp(404, json_encode(['error' => $serverError])), 'https://license.example.test', 'kunde.de', $licenseKeys);
+    check("billing portal: a '{$serverError}' answer becomes {$expectedKey}", $portalError(fn () => $errorPortal->requestPortalLink('ext-exklusiv', 'x')) === $expectedKey);
+}
+
 $resolverGithub = new Modulento\Core\Support\ReleaseClient('');
 $resolverLicense = new Modulento\Core\Support\LicenseServerClient($fakeHttp, 'https://license.example.test', 'kunde.de', $licenseKeys);
 $resolver = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $resolverLicense, 'https://license.example.test');

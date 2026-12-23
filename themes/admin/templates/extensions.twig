@@ -132,10 +132,16 @@
                     <td>{{ item.masked }}</td>
                     <td>{{ item.added_at }}</td>
                     <td>
-                        <form method="post" action="{{ url('/admin/licenses/' ~ item.product_id ~ '/remove') }}">
-                            {{ csrf_field() }}
-                            <button type="submit" class="btn-sm">{{ trans('core.license.remove') }}</button>
-                        </form>
+                        <div class="button-row">
+                            <form method="post" action="{{ url('/admin/licenses/' ~ item.product_id ~ '/billing-portal') }}">
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn-sm btn-outline">{{ trans('core.admin.licenses.billing_portal') }}</button>
+                            </form>
+                            <form method="post" action="{{ url('/admin/licenses/' ~ item.product_id ~ '/remove') }}">
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn-sm">{{ trans('core.license.remove') }}</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             {% endfor %}
