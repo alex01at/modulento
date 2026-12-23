@@ -7,10 +7,13 @@ namespace Modulento\Core\Controller;
 use Closure;
 use Modulento\Core\App;
 use Modulento\Core\Package\Packages;
+use Modulento\Core\Support\BillingPortal;
+use Modulento\Core\Support\CurlHttpClient;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Session;
 use Modulento\Core\Support\UpdateChecks;
 use Modulento\Core\Support\UpdateException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -117,6 +120,37 @@ final class PackageController extends Controller
         $this->app->licenseKeys->remove($params['product']);
         Session::flash('success', $this->trans('core.license.removed', ['product' => $params['product']]));
         $this->redirect('/admin/extensions');
+    }
+
+    /**
+     * A subscription-backed license's own "Abo verwalten" button: redirects
+     * straight into Stripe's hosted Billing Portal, where the customer
+     * cancels or reviews invoices/payment method themselves - nothing here
+     * decides whether this license actually has a subscription, the license
+     * server does (Support\BillingPortal::requestPortalLink()).
+     */
+    public function requestBillingPortal(array $params): void
+    {
+        $app = $this->app;
+
+        try {
+            $portalUrl = $this->billingPortal()->requestPortalLink($params['product'], $app->url('/admin/extensions', absolute: true));
+        } catch (RuntimeException $e) {
+            Session::flash('error', $this->trans($e->getMessage()));
+            $this->redirect('/admin/extensions');
+            return;
+        }
+
+        header('Location: ' . $portalUrl);
+    }
+
+    private function billingPortal(): BillingPortal
+    {
+        $app = $this->app;
+        $licenseServerUrl = (string) ($app->config['update']['license_server'] ?? '');
+        $http = $app->config['update']['license_http'] ?? new CurlHttpClient();
+
+        return new BillingPortal($http, $licenseServerUrl, (string) ($app->config['app']['url'] ?? ''), $app->licenseKeys);
     }
 
     public function install(array $params): void
