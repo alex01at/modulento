@@ -6,7 +6,7 @@
    (default true - the offer page passes false, its blocks have no settings at all). #}
 {% set id = block.id %}
 {% set permission = permission|default('core.settings.manage') %}
-<div class="inline-block{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
+<div class="inline-block block-col block-col-{{ block.width }}{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
      data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order"
      data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <div class="inline-tools">

@@ -300,7 +300,9 @@ final class PageController extends Controller
         $settings = $this->cleanSettings($blocks[$index]['type'], $input);
         $blocks[$index]['settings'] = $settings;
         $pages->saveBlocks($id, $blocks, $extra);
-        $this->json(['ok' => true, 'settings' => $settings]);
+        // The design stylesheet's name just changed - handed back so the
+        // already-open page can swap its own <link> without a reload.
+        $this->json(['ok' => true, 'settings' => $settings, 'design_url' => $app->designUrl()]);
     }
 
     /** The rendered inline fragment of one block of a page, or null if it is not there (e.g. MAX_BLOCKS). */

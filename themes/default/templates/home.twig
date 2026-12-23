@@ -8,9 +8,7 @@
 <div class="block-stack">
 {% for block in home_blocks(edit_mode()) %}
     {% if edit_mode() %}
-        <div class="block-col block-col-{{ block.width }}">
-            {% include '@admin/inline/_block.twig' with {block: block, page_path: '/admin/home', partial: block.template, fields: block_fields('home')[block.type] ?? [], label_key: block.label_key, deletable: true, add_types: block_types('home')} %}
-        </div>
+        {% include '@admin/inline/_block.twig' with {block: block, page_path: '/admin/home', partial: block.template, fields: block_fields('home')[block.type] ?? [], label_key: block.label_key, deletable: true, add_types: block_types('home')} %}
     {% elseif block.enabled %}
         <div class="block-col block-col-{{ block.width }}">
             {% include block.template with block_context(block) %}

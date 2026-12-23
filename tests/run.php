@@ -4724,6 +4724,36 @@ check('home editor: "full" is the default, not worth storing', !isset($heroBlock
 $homeHtml = $get('/', null)['body'];
 check('home: a block with no width stored wraps in "block-col-full"', str_contains($homeHtml, 'class="block-col block-col-full"'));
 
+// --- Edit mode: no extra wrapper between .block-stack and .inline-block (drag&drop needs flat siblings) ---
+$editHtml = $get('/?edit=1', 3)['body'];
+check('home edit mode: an .inline-block carries its own width class directly, not wrapped in a separate .block-col div (that would break drag&drop, which assumes flat siblings)',
+    str_contains($editHtml, 'class="inline-block block-col block-col-full') && !str_contains($editHtml, '<div class="block-col block-col-full">' . "\n" . '            <div class="inline-block'));
+check('home edit mode: .inline-block elements are still direct children of .block-stack', (function () use ($editHtml): bool {
+    $stackPos = strpos($editHtml, '<div class="block-stack">');
+    $firstBlockPos = strpos($editHtml, 'class="inline-block', $stackPos);
+    $between = substr($editHtml, $stackPos + strlen('<div class="block-stack">'), $firstBlockPos - $stackPos);
+
+    return $stackPos !== false && $firstBlockPos !== false && !str_contains($between, '<div class="block-col');
+})());
+
+// --- App::designUrl() matches what the "design_url" Twig function serves, and changes with a block's background ---
+$bootDesignApp = function () use ($pdo, $config): Modulento\Core\App {
+    $app = new Modulento\Core\App($config, $pdo);
+    Modulento\Core\Kernel::registerCore($app);
+    $app->extensions->loadEnabled($app);
+    Modulento\Core\Kernel::registerLast($app);
+
+    return $app;
+};
+$urlBefore = $bootDesignApp()->designUrl();
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
+    'background_type' => 'color', 'background_color' => '#123456',
+], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+$urlAfter = $bootDesignApp()->designUrl();
+check('App::designUrl(): changes when a block\'s background changes, matches the link the homepage actually serves', $urlBefore !== $urlAfter
+    && str_contains($get('/', null)['body'], 'href="' . $urlAfter . '"'));
+$post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
+
 // --- Generic field-name conventions any pageBlockType() extension can reuse ------------------------
 check('home block clean(): button2_url gets the same URL validation as button_url, by field name alone, for any block type', Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', 'javascript:alert(1)') === ''
     && Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', '/account/provider') === '/account/provider');

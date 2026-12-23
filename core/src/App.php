@@ -357,6 +357,24 @@ final class App
     }
 
     /**
+     * The design stylesheet's own URL, named after its content - home and
+     * page block styles included, so any of them changing busts the cache
+     * (DesignController::stylesheet() serves the same formula). Used both
+     * by the "design_url" Twig function (Support\View) and by the inline
+     * settings-save response, so the page's <link> can be swapped to the
+     * new URL right after saving, without a full reload.
+     */
+    public function designUrl(): string
+    {
+        $extra = $this->pageBlockTypes();
+
+        return '/design/' . substr(sha1(
+            $this->design->css() . HomeLayout::cssFor($this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra)
+            . \Modulento\Core\Controller\DesignController::maintenanceCss((string) $this->settings->get('core.maintenance_background'))
+        ), 0, 16) . '.css';
+    }
+
+    /**
      * The sections of the administration's menu, in this order. An entry
      * names its section; one without a known section goes to "more".
      */
