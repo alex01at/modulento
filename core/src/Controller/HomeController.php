@@ -24,6 +24,7 @@ final class HomeController extends Controller
             return;
         }
 
+        $this->app->useDraft('home', 'core.settings.manage');
         $this->render('home.twig');
     }
 }

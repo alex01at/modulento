@@ -24,7 +24,39 @@
     var status = document.createElement('p');
     status.className = 'inline-status';
     status.setAttribute('role', 'status');
-    document.body.appendChild(status);
+
+    // The draft all changes go into (_draft.twig). Null on the offer page, where there is none.
+    var dock = document.getElementById('inline-dock');
+    var draft = dock ? JSON.parse(dock.dataset.draft) : null;
+    if (dock) {
+        // Out of whatever the theme draws the content in, which might clip it or move along.
+        document.body.appendChild(dock);
+        document.body.classList.add('inline-has-dock');
+        dock.insertBefore(status, dock.querySelector('.inline-dock-buttons'));
+        showDraft(draft);
+    } else {
+        document.body.appendChild(status);
+    }
+
+    // The draft as the server has it now: its version goes into every form that still holds an
+    // older one, else the next classic submit would be refused as outdated.
+    function showDraft(state) {
+        draft = state;
+        Array.prototype.forEach.call(document.querySelectorAll('input[name="version"]'), function (input) {
+            input.value = state.version;
+        });
+        dock.querySelector('.inline-dock-state').classList.toggle('is-dirty', state.dirty);
+        dock.querySelector('.inline-dock-text').textContent = state.dirty ? dock.dataset.dirty : dock.dataset.clean;
+        var name = dock.querySelector('.inline-dock-state small');
+        if (name && !state.dirty) {
+            name.parentNode.removeChild(name);
+        }
+        var usable = {undo: state.can_undo, redo: state.can_redo, discard: state.dirty || state.can_undo || state.can_redo, publish: state.dirty};
+        Object.keys(usable).forEach(function (action) {
+            // Not "disabled": a click right after typing arrives before the text is stored.
+            dock.querySelector('button[value="' + action + '"]').setAttribute('aria-disabled', usable[action] ? 'false' : 'true');
+        });
+    }
 
     function say(text, ok) {
         status.textContent = text;
@@ -43,22 +75,50 @@
         say(message || (bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.'), false);
     }
 
+    // Another tab or administrator was faster: nothing can be stored from here until the page is loaded again.
+    function sayOutdated(message) {
+        sayFailed(message);
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = dock.dataset.reload;
+        button.addEventListener('click', function () {
+            window.location.reload();
+        });
+        status.appendChild(button);
+    }
+
+    function failed(result) {
+        if (dock && result.data.code === 'core.draft.error.outdated') {
+            sayOutdated(result.data.error);
+        } else {
+            sayFailed(result.data.error);
+        }
+    }
+
     // Everything that writes goes through here, one after the other: the server reads the
     // whole page, changes one thing and stores it again, so two at once would lose one.
     // Always resolves, to {ok, data}.
     var queue = Promise.resolve();
     var waiting = 0;
 
+    // body is what to send as JSON, or a function giving the FormData of a form.
     function post(url, csrf, body) {
         waiting += 1;
         saySaving();
         queue = queue.then(function () {
-            return fetch(url, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf},
-                body: JSON.stringify(body)
-            }).then(function (response) {
+            var headers = {'Accept': 'application/json', 'X-CSRF-Token': csrf};
+            var content;
+            if (typeof body === 'function') {
+                content = body();
+            } else {
+                headers['Content-Type'] = 'application/json';
+                // Only now: whatever was sent before this has changed the version.
+                if (draft) {
+                    body.version = draft.version;
+                }
+                content = JSON.stringify(body);
+            }
+            return fetch(url, {method: 'POST', credentials: 'same-origin', headers: headers, body: content}).then(function (response) {
                 return response.json().then(function (data) {
                     return {ok: response.ok && !!data.ok, data: data};
                 });
@@ -67,6 +127,12 @@
             });
         }).then(function (result) {
             waiting -= 1;
+            if (dock && result.data.draft) {
+                showDraft(result.data.draft);
+            }
+            if (result.ok) {
+                useDesign(result.data.design_url);
+            }
             return result;
         });
         return queue;
@@ -316,7 +382,7 @@
                 saySaved();
             } else {
                 show(el, el.dataset.original);
-                sayFailed(result.data.error);
+                failed(result);
             }
         });
     }
@@ -430,7 +496,6 @@
             var block = document.getElementById('inline-' + id);
             if (block) {
                 setWidth(block, widths[id]);
-                keepWidth(block);
             }
         });
     }
@@ -657,7 +722,7 @@
                 saySaved();
                 return;
             }
-            sayFailed(result.data.error);
+            failed(result);
             window.setTimeout(function () {
                 window.location.reload();
             }, 1200);
@@ -729,28 +794,27 @@
     var settingsPanelBody = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-body');
     var settingsPanelTitle = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-title');
     var openSettings = null;
-    var originalWidth = null;
-    // Whether the open panel holds something not saved yet.
+    // Whether the open panel holds something not on its way to the draft yet.
     var settingsChanged = false;
     // The section last worked in stays open from one block to the next.
     var lastSection = 'layout';
-    var previewTimer = null;
+    var saveTimer = null;
 
-    // The stylesheet with the blocks' backgrounds, shapes and text colours. While something
-    // in the panel is not saved yet, a second one with the draft values takes its place - the
-    // whole stylesheet, so a setting switched off is gone too. The real one is only set aside
-    // (media), never removed, so going back needs no loading.
+    // The stylesheet with the blocks' backgrounds, shapes and text colours. Every change comes
+    // back with the address of the one that fits it; the old one goes once the new one is there.
     var designLinks = document.querySelectorAll('link[rel="stylesheet"][href*="/design/"]');
     var designLink = designLinks.length ? designLinks[designLinks.length - 1] : null;
-    var previewLink = null;
     var styleTurn = 0;
 
-    function loadStyle(href, then) {
-        if (!designLink) {
+    function useDesign(url) {
+        if (!url || !designLink) {
             return;
         }
         styleTurn += 1;
         var turn = styleTurn;
+        if (designLink.getAttribute('href') === url) {
+            return;
+        }
         var link = document.createElement('link');
         link.rel = 'stylesheet';
         link.addEventListener('load', function () {
@@ -759,71 +823,24 @@
                 link.parentNode.removeChild(link);
                 return;
             }
-            then(link);
+            designLink.parentNode.removeChild(designLink);
+            designLink = link;
         });
         link.addEventListener('error', function () {
             link.parentNode.removeChild(link);
         });
-        link.href = href;
-        designLink.parentNode.insertBefore(link, (previewLink || designLink).nextSibling);
-    }
-
-    function dropPreview() {
-        window.clearTimeout(previewTimer);
-        styleTurn += 1;
-        if (designLink) {
-            designLink.media = 'all';
-        }
-        if (previewLink) {
-            previewLink.parentNode.removeChild(previewLink);
-            previewLink = null;
-        }
-    }
-
-    // The saved values, once the panel's changes are stored.
-    function useDesign(url) {
-        window.clearTimeout(previewTimer);
-        if (!url) {
-            return;
-        }
-        loadStyle(url, function (link) {
-            designLink.parentNode.removeChild(designLink);
-            designLink = link;
-            if (previewLink) {
-                previewLink.parentNode.removeChild(previewLink);
-                previewLink = null;
-            }
-        });
+        link.href = url;
+        designLink.parentNode.insertBefore(link, designLink.nextSibling);
     }
 
     function openBlock() {
         return openSettings ? openSettings.closest('.inline-block') : null;
     }
 
-    // A width that is saved by something else than the panel (inserting, moving) is what
-    // closing the panel goes back to from now on.
-    function keepWidth(block) {
-        if (block === openBlock()) {
-            originalWidth = widthOf(block);
-        }
-    }
-
     function closeSettingsPanel() {
         if (openSettings) {
+            flushSettings();
             var block = openBlock();
-            // Undo what was only a preview - right after saving there is nothing left to undo.
-            if (settingsChanged) {
-                dropPreview();
-                openSettings.settingsForm.reset();
-                Array.prototype.forEach.call(openSettings.settingsForm.querySelectorAll('[data-background-toggle]'), function (select) {
-                    select.dispatchEvent(new Event('change'));
-                });
-                if (block) {
-                    setWidth(block, originalWidth);
-                }
-                settingsChanged = false;
-                refreshSlots();
-            }
             openSettings.appendChild(openSettings.settingsForm);
             openSettings.open = false;
             if (block) {
@@ -854,7 +871,6 @@
         settingsPanelBody.appendChild(form);
         if (block) {
             block.classList.add('is-settings-active');
-            originalWidth = widthOf(block);
         }
         settingsPanel.hidden = false;
         document.body.classList.add('inline-settings-open');
@@ -876,25 +892,6 @@
             settings[match[1]] = field.type === 'checkbox' ? field.checked : field.value;
         });
         return settings;
-    }
-
-    // A setting not yet saved, shown right away. Nothing is written until "Speichern".
-    function previewSettings(form, block) {
-        if (!block.dataset.previewUrl) {
-            return;
-        }
-        var settings = settingsOf(form);
-        var params = Object.keys(settings).map(function (name) {
-            var value = settings[name] === true ? '1' : (settings[name] === false ? '' : settings[name]);
-            return 'settings[' + name + ']=' + encodeURIComponent(value);
-        });
-        loadStyle(block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&'), function (link) {
-            if (previewLink) {
-                previewLink.parentNode.removeChild(previewLink);
-            }
-            previewLink = link;
-            designLink.media = 'not all';
-        });
     }
 
     // Wires one freshly rendered part of the page (the whole document at load, or just a block
@@ -962,15 +959,20 @@
                 }
                 settingsChanged = true;
                 if (/\[width\]$/.test(event.target.name)) {
-                    // No round trip needed at all: a pure class swap.
+                    // No round trip needed to show it: a pure class swap.
                     setWidth(block, event.target.value);
                     refreshSlots();
-                    return;
                 }
-                window.clearTimeout(previewTimer);
-                previewTimer = window.setTimeout(function () {
-                    previewSettings(form, block);
-                }, 150);
+                window.clearTimeout(saveTimer);
+                saveTimer = window.setTimeout(flushSettings, 300);
+                // These two change what is in the block, not only how it looks.
+                if (event.type === 'change' && /\[(count|media)\]$/.test(event.target.name)) {
+                    flushSettings().then(function (ok) {
+                        if (ok) {
+                            refreshStack();
+                        }
+                    });
+                }
             };
             Array.prototype.forEach.call(form.querySelectorAll('.settings-section > summary'), function (summary) {
                 summary.addEventListener('click', function () {
@@ -1071,40 +1073,170 @@
         }
     }, true);
 
-    // Adding, inserting (both forms in _bar.twig/_plus.twig), deleting (the "Entfernen"
-    // button of a block's own form in _block.twig) and saving a block's settings (the panel's
-    // form): fetched instead of the classic submit, so none of them reloads the page -
-    // up/down/toggle/duplicate/widgets and the text form stay a classic submit for now.
+    // The forms of the tools, sent without leaving the page. On a page without a draft all but
+    // adding and deleting stay a classic submit.
     document.addEventListener('submit', function (event) {
         var form = event.target;
-        if (form.classList.contains('inline-add') || form.classList.contains('inline-plus-form')) {
+        var submitter = event.submitter;
+        if (form === dock) {
+            event.preventDefault();
+            draftAction(submitter ? submitter.value : 'publish');
+        } else if (form.classList.contains('inline-add') || form.classList.contains('inline-plus-form')) {
             addBlock(event, form);
-        } else if (form.classList.contains('inline-steps') && event.submitter && /^delete:/.test(event.submitter.value)) {
+        } else if (form.classList.contains('inline-steps') && submitter && /^delete:/.test(submitter.value)) {
             deleteBlock(event, form);
         } else if (form.classList.contains('inline-settings-form')) {
             event.preventDefault();
-            saveSettings(form).then(function (ok) {
-                if (ok) {
-                    closeSettingsPanel();
-                }
-            });
-        } else if ((form.classList.contains('inline-steps') || form.classList.contains('inline-edit-form') || form.classList.contains('inline-widget-form'))
-            && (settingsChanged || waiting > 0) && form.requestSubmit) {
-            // These reload the page: first store what is still only in the panel or on its way.
+            flushSettings();
+        } else if (draft && stack && (form.classList.contains('inline-steps') || form.classList.contains('inline-edit-form') || form.classList.contains('inline-widget-form'))) {
             event.preventDefault();
-            var submitter = event.submitter;
-            flushSettings().then(function (ok) {
-                if (ok) {
-                    form.requestSubmit(submitter);
-                }
-            });
+            sendForm(form, submitter);
         }
     });
 
-    // Stores what is still only a preview in the open panel, and waits for everything already
-    // on its way. Whatever changes the page next (inserting, moving, deleting) builds on what
-    // the administrator sees, so that has to be on the server first.
+    function sendForm(form, submitter) {
+        flushSettings();
+        var dialog = form.closest('dialog');
+        // Not form.action: the buttons are called "action" and hide it.
+        post(form.getAttribute('action'), bar.dataset.csrf, function () {
+            var data = new FormData(form);
+            if (submitter && submitter.name) {
+                data.set(submitter.name, submitter.value);
+            }
+            return data;
+        }).then(function (result) {
+            if (!result.ok) {
+                failed(result);
+                return;
+            }
+            if (dialog) {
+                dialog.close();
+            }
+            refreshStack().then(function () {
+                say(result.data.message, true);
+            });
+        });
+    }
+
+    // Undo, redo, discard, publish.
+    function draftAction(action, force) {
+        if (action === 'discard' && !window.confirm(dock.dataset.confirmDiscard)) {
+            return;
+        }
+        flushSettings().then(function () {
+            // Reached the end meanwhile (or there never was anything): not worth a request.
+            if ((action === 'undo' && !draft.can_undo) || (action === 'redo' && !draft.can_redo) || (action === 'publish' && !draft.dirty)) {
+                return;
+            }
+            post(bar.dataset.pagePath + '/draft', bar.dataset.csrf, {action: action, force: !!force}).then(function (result) {
+                if (!result.ok) {
+                    if (result.data.code === 'core.draft.error.live_changed' && window.confirm(dock.dataset.confirmForce)) {
+                        draftAction(action, true);
+                        return;
+                    }
+                    failed(result);
+                    return;
+                }
+                if (action === 'publish') {
+                    say(result.data.message, true);
+                    return;
+                }
+                refreshStack().then(function () {
+                    say(result.data.message, true);
+                });
+            });
+        });
+    }
+
+    document.addEventListener('keydown', function (event) {
+        if (!dock || !(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector('dialog[open]')) {
+            return;
+        }
+        var key = event.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') {
+            return;
+        }
+        // Inside a text the browser's own undo is the right one.
+        var target = event.target;
+        if (target.isContentEditable || target.nodeName === 'TEXTAREA' || (target.nodeName === 'INPUT' && !/^(checkbox|radio|color)$/.test(target.type))) {
+            return;
+        }
+        event.preventDefault();
+        draftAction(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    });
+
+    // Draws the blocks (and the page's title) again from the draft: the page itself is fetched,
+    // so they look exactly as this theme draws them. The open panel opens again on its block.
+    function refreshStack() {
+        return fetch(window.location.pathname + window.location.search, {credentials: 'same-origin'}).then(function (response) {
+            return response.ok ? response.text() : Promise.reject();
+        }).then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html');
+            var next = fresh.querySelector('.block-stack');
+            if (!next) {
+                return Promise.reject();
+            }
+            var editing = document.querySelector('.is-editing');
+            if (editing) {
+                editing.blur();
+            }
+            if (settingsChanged || waiting > 0) {
+                // Something was changed since: what came back is already old.
+                return flushSettings().then(refreshStack);
+            }
+            var opened = openBlock();
+            var openId = opened ? opened.dataset.blockId : null;
+            var focused = document.activeElement ? document.activeElement.id : '';
+            var top = window.scrollY;
+            closeSettingsPanel();
+            Array.prototype.forEach.call(document.querySelectorAll('dialog.inline-edit-dialog'), function (dialog) {
+                dialog.parentNode.removeChild(dialog);
+            });
+
+            var title = document.querySelector('.inline-block[data-block-id^="page-"]');
+            var nextTitle = fresh.querySelector('.inline-block[data-block-id^="page-"]');
+            if (title) {
+                title.parentNode.removeChild(title);
+            }
+            if (nextTitle) {
+                stack.parentNode.insertBefore(document.adoptNode(nextTitle), stack);
+                wire(nextTitle);
+            }
+            // A widget saved just now is to be found in the "+" of the first place too.
+            var first = bar.querySelector('.inline-plus');
+            var nextFirst = fresh.querySelector('.inline-bar .inline-plus');
+            if (first && nextFirst) {
+                first.parentNode.replaceChild(document.adoptNode(nextFirst), first);
+            }
+            stack.replaceChildren.apply(stack, Array.prototype.slice.call(next.childNodes).map(function (node) {
+                return document.adoptNode(node);
+            }));
+            showDraft(draft);
+            // First the other scripts (the text editor): wire() moves the forms into dialogs.
+            stack.dispatchEvent(new CustomEvent('inline:block-inserted', {bubbles: true}));
+            wire(stack);
+            refreshSlots();
+
+            var details = openId ? document.querySelector('#inline-' + openId + ' details.inline-settings') : null;
+            if (details) {
+                openSettingsFor(details);
+                var field = focused && document.getElementById(focused);
+                if (field) {
+                    field.focus({preventScroll: true});
+                }
+            }
+            window.scrollTo({top: top, behavior: 'instant'});
+            return true;
+        }).catch(function () {
+            window.location.reload();
+        });
+    }
+
+    // Sends what was changed in the open panel, and waits for everything already on its way.
+    // Whatever changes the page next (inserting, moving, deleting) builds on what the
+    // administrator sees, so that has to be on the server first. Resolves to whether it is.
     function flushSettings() {
+        window.clearTimeout(saveTimer);
         if (openSettings && settingsChanged) {
             return saveSettings(openSettings.settingsForm);
         }
@@ -1113,7 +1245,6 @@
         });
     }
 
-    // Resolves to whether it was stored.
     function saveSettings(form) {
         // The form lives inside the shared panel while open, not inside its block anymore.
         var block = form.ownerBlock || form.closest('.inline-block[data-block-id]');
@@ -1121,21 +1252,21 @@
             return Promise.resolve(false);
         }
         var sent = settingsOf(form);
-        window.clearTimeout(previewTimer);
+        settingsChanged = false;
         return post(block.dataset.pagePath + '/settings', block.dataset.csrf, {block: block.dataset.blockId, settings: sent}).then(function (result) {
             if (!result.ok) {
-                sayFailed(result.data.error);
+                failed(result);
                 return false;
             }
             var clean = result.data.settings || {};
-            var unchanged = JSON.stringify(settingsOf(form)) === JSON.stringify(sent);
-            Array.prototype.forEach.call(form.elements, function (field) {
-                var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
-                if (!match) {
-                    return;
-                }
-                // Show what the server really kept (an opacity out of range, say).
-                if (unchanged && match[1] in clean) {
+            // Show what the server really kept (an opacity out of range, say) - but not in a
+            // field still being typed in, and not when something was changed meanwhile.
+            if (JSON.stringify(settingsOf(form)) === JSON.stringify(sent)) {
+                Array.prototype.forEach.call(form.elements, function (field) {
+                    var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
+                    if (!match || !(match[1] in clean) || field === document.activeElement) {
+                        return;
+                    }
                     if (field.type === 'checkbox') {
                         field.checked = !!clean[match[1]];
                     } else if (field.type === 'radio') {
@@ -1143,25 +1274,8 @@
                     } else {
                         field.value = clean[match[1]];
                     }
-                }
-                // What is stored now is what closing the panel goes back to (form.reset()).
-                if (field.type === 'checkbox' || field.type === 'radio') {
-                    field.defaultChecked = field.checked;
-                } else if (field.options) {
-                    Array.prototype.forEach.call(field.options, function (option) {
-                        option.defaultSelected = option.selected;
-                    });
-                } else {
-                    field.defaultValue = field.value;
-                }
-            });
-            if (unchanged) {
-                settingsChanged = false;
-                setWidth(block, clean.width || 'full');
-                refreshSlots();
-                useDesign(result.data.design_url);
+                });
             }
-            keepWidth(block);
             saySaved();
             return true;
         });
@@ -1219,7 +1333,7 @@
                 'return': form.elements['return'] ? form.elements['return'].value : ''
             }).then(function (result) {
                 if (!result.ok) {
-                    sayFailed(result.data.error);
+                    failed(result);
                     return;
                 }
                 if (details) {
@@ -1227,7 +1341,6 @@
                 }
                 insertBlock(result.data, place);
                 saySaved();
-                useDesign(result.data.design_url);
             });
         });
     }
@@ -1266,7 +1379,7 @@
             return post(block.dataset.pagePath + '/delete?edit=1', block.dataset.csrf, {block: block.dataset.blockId});
         }).then(function (result) {
             if (!result.ok) {
-                sayFailed(result.data.error);
+                failed(result);
                 return;
             }
             var details = block.querySelector('details.inline-edit');

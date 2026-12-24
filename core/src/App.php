@@ -26,6 +26,7 @@ use Modulento\Core\CustomField\CustomFields;
 use Modulento\Core\Catalogue\OfferImages;
 use Modulento\Core\Catalogue\OfferMessages;
 use Modulento\Core\Content\CustomMenu;
+use Modulento\Core\Content\Drafts;
 use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Content\OfferLayout;
 use Modulento\Core\Content\Widgets;
@@ -120,6 +121,9 @@ final class App
     public readonly OfferMessages $offerMessages;
     public readonly BadWords $badWords;
     public readonly HomeLayout $homeLayout;
+    public readonly Drafts $drafts;
+    /** The page whose draft this request shows instead of what is published (see useDraft()); null for visitors. */
+    public ?string $draftScope = null;
     public readonly Design $design;
     public readonly OfferLayout $offerLayout;
     public readonly CustomMenu $customMenu;
@@ -268,6 +272,7 @@ final class App
         $this->consent = new Consent();
         $this->badWords = new BadWords($this->settings);
         $this->homeLayout = new HomeLayout($this->settings, fn (): ?string => $this->themes->activeFile('home-layout.json'));
+        $this->drafts = new Drafts($db, $this->settings, $this->homeLayout, $this->pages, fn (): array => $this->pageBlockTypes());
         $this->widgets = new Widgets($this->settings);
         $this->design = new Design($this->settings);
         $this->offerLayout = new OfferLayout($this->settings);
@@ -360,11 +365,9 @@ final class App
      * The design stylesheet's full text - design values, every block's own
      * background/text style (home and every normal page alike), the
      * maintenance page's background. The one place DesignController::stylesheet(),
-     * designUrl() below, and a block settings preview (Controller::previewCss()
-     * on AdminHomeController/PageController) all get this from - one formula,
-     * not three copies of it.
+     * designUrl() and draftCss() all get this from - one formula, not three copies of it.
      *
-     * @param ?list<array<string, mixed>> $home blocks to use instead of the stored ones of the home page (a preview)
+     * @param ?list<array<string, mixed>> $home blocks to use instead of the stored ones of the home page (its draft)
      * @param array<int, list<array<string, mixed>>> $pages the same for content pages, by page id
      */
     public function designCss(?array $home = null, array $pages = []): string
@@ -378,14 +381,61 @@ final class App
 
     /**
      * The design stylesheet's own URL, named after its content, so any of
-     * it changing busts the cache. Used both by the "design_url" Twig
-     * function (Support\View) and by the inline settings-save response, so
-     * the page's <link> can be swapped to the new URL right after saving,
-     * without a full reload.
+     * it changing busts the cache.
      */
     public function designUrl(): string
     {
         return '/design/' . substr(sha1($this->designCss()), 0, 16) . '.css';
+    }
+
+    /**
+     * Shows the draft of a page in this request, if the account may edit the page and
+     * asked to: "?edit=1", or "?preview=1" for what visitors would see. The one place
+     * that decides it - the blocks, the title and the stylesheet all follow draftScope.
+     */
+    public function useDraft(string $scope, string $permission): ?string
+    {
+        $asked = ($_GET['edit'] ?? '') === '1' || ($_GET['preview'] ?? '') === '1';
+        if ($asked && $this->auth->can($permission) && $this->auth->impersonator() === null) {
+            $this->draftScope = $scope;
+        }
+
+        return $this->draftScope;
+    }
+
+    /**
+     * The blocks of a page ready to be shown, from its draft when this request shows that.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function draftView(string $scope, bool $includeHidden): array
+    {
+        $extra = $this->pageBlockTypes();
+        $locale = $this->translator->locale();
+        $default = $this->locales->default();
+        $blocks = $this->draftScope === $scope ? ($this->drafts->document($scope)['blocks'] ?? null) : null;
+        $pageId = Drafts::pageId($scope);
+
+        return $pageId === null
+            ? $this->homeLayout->view($locale, $default, fn (string $key, array $params = []) => $this->translator->trans($key, $params), $this->siteName(), $includeHidden, $extra, $blocks)
+            : $this->pages->view($pageId, $locale, $default, $includeHidden, $extra, $blocks);
+    }
+
+    /** designCss() with the blocks of a page's draft in place of the published ones. */
+    public function draftCss(string $scope): string
+    {
+        $blocks = $this->drafts->document($scope)['blocks'] ?? null;
+        $pageId = Drafts::pageId($scope);
+
+        return $pageId === null ? $this->designCss($blocks) : $this->designCss(null, $blocks === null ? [] : [$pageId => $blocks]);
+    }
+
+    /** Where draftCss() is served, named after its content like designUrl(). */
+    public function draftDesignUrl(string $scope): string
+    {
+        $pageId = Drafts::pageId($scope);
+
+        return ($pageId === null ? '/admin/home' : '/admin/pages/' . $pageId . '/blocks') . '/design/' . substr(sha1($this->draftCss($scope)), 0, 16) . '.css';
     }
 
     /**

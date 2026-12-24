@@ -7,13 +7,33 @@
 
 <section class="card-box">
     <p>{{ trans('core.home.editor_intro') }}</p>
+    <p>{{ trans('core.draft.explain') }}</p>
 </section>
+
+{% set draft = layout_draft('/admin/home') %}
+{% if draft.dirty or draft.can_undo or draft.can_redo %}
+    <section class="card-box">
+        <form method="post" action="{{ url('/admin/home') }}">
+            {{ csrf_field() }}
+            <input type="hidden" name="version" value="{{ draft.version }}">
+            <p><strong>{{ trans(draft.dirty ? 'core.draft.dirty' : 'core.draft.clean') }}</strong>{% if draft.dirty and draft.updated_name %} {{ trans('core.draft.by', {name: draft.updated_name}) }}{% endif %}</p>
+            {% if draft.live_changed %}<label class="checkbox"><input type="checkbox" name="force" value="1"> <span>{{ trans('core.draft.force') }}</span></label>{% endif %}
+            <div class="button-row">
+                <button type="submit" name="action" value="publish">{{ trans('core.draft.publish') }}</button>
+                {% if draft.can_undo %}<button type="submit" name="action" value="undo" class="btn-outline">{{ trans('core.draft.undo') }}</button>{% endif %}
+                {% if draft.can_redo %}<button type="submit" name="action" value="redo" class="btn-outline">{{ trans('core.draft.redo') }}</button>{% endif %}
+                <button type="submit" name="action" value="discard" class="btn-outline">{{ trans('core.draft.discard') }}</button>
+            </div>
+        </form>
+    </section>
+{% endif %}
 
 {# Only the language the administration is in is edited here, like everywhere else: to edit
    another language, choose it in the header. Placeholders show the default language's text. #}
 {# One form for every block. Enter sends the first button, which is the one that saves. #}
 <form method="post" action="{{ url('/admin/home') }}" class="home-editor">
     {{ csrf_field() }}
+    <input type="hidden" name="version" value="{{ draft.version }}">
     <button type="submit" name="action" value="save" class="visually-hidden">{{ trans('core.account.save') }}</button>
 
     {% for block in blocks %}
@@ -83,7 +103,8 @@
             {% endfor %}
         </select>
         <button type="submit" name="action" value="add" class="btn-outline">{{ trans('core.home.add') }}</button>
-        <button type="submit" name="action" value="save">{{ trans('core.account.save') }}</button>
+        <button type="submit" name="action" value="save" class="btn-outline">{{ trans('core.draft.save') }}</button>
+        <button type="submit" name="action" value="publish">{{ trans('core.draft.publish') }}</button>
     </div>
 </form>
 

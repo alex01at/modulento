@@ -6,9 +6,9 @@
    (default true - the offer page passes false, its blocks have no settings at all). #}
 {% set id = block.id %}
 {% set permission = permission|default('core.settings.manage') %}
+{% set version = layout_draft(page_path).version ?? null %}
 <div class="inline-block block-col block-col-{{ block.width }}{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
      data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order"
-     data-preview-url="{{ url(page_path) }}/preview-css"
      data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <div class="inline-tools">
         <div class="inline-head">
@@ -20,6 +20,7 @@
 
             <form method="post" action="{{ url(page_path) }}" class="inline-steps">
                 {{ csrf_field() }}
+                {% if version is not null %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
                 <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                 <button type="submit" name="action" value="up:{{ id }}" class="btn-outline btn-sm" aria-label="{{ trans('core.home.up') }}">↑</button>
                 <button type="submit" name="action" value="down:{{ id }}" class="btn-outline btn-sm" aria-label="{{ trans('core.home.down') }}">↓</button>
@@ -35,6 +36,7 @@
             <summary>{{ trans('core.widget.save') }}</summary>
             <form method="post" action="{{ url(page_path) }}" class="inline-widget-form">
                 {{ csrf_field() }}
+                {% if version is not null %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
                 <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                 <label for="widget-name-{{ id }}">{{ trans('core.widget.name') }}</label>
                 <input id="widget-name-{{ id }}" name="widget_name" maxlength="60" required>
@@ -48,6 +50,7 @@
                 <form method="post" action="{{ url(page_path) }}" class="inline-settings-form">
                     <input type="hidden" name="blocks[{{ id }}][partial]" value="1">
                     {{ csrf_field() }}
+                    {% if version is not null %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
                     <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                     {% include '@admin/_block_settings.twig' with {id: id, prefix: 'blocks[' ~ id ~ '][settings]', type: block.type, s: block, pictures: library_pictures()} only %}
                     <button type="submit" name="action" value="save">{{ trans('core.inline.settings_save') }}</button>
@@ -60,6 +63,7 @@
                 <summary>{{ trans('core.inline.edit') }}</summary>
                 <form method="post" action="{{ url(page_path) }}" class="inline-edit-form">
                     {{ csrf_field() }}
+                    {% if version is not null %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
                     <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                     <input type="hidden" name="blocks[{{ id }}][partial]" value="1">
                     {% for field in fields %}
