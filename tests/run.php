@@ -5020,7 +5020,7 @@ check('anchors: a copy of a block does not repeat it', !isset(Modulento\Core\Con
 $blockHomeBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
 $pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([json_encode([['texts' => ['de' => ['heading' => 'Termine', 'body' => '']], 'settings' => ['anchor' => 'termine', 'effect' => 'fade']] + $anchored('aaaa', '')])]);
 $framed = request($pdo, $config, 'GET', '/', null)['body'];
-check('anchor and effect: a marker before the block, its own template inside, the script with it', str_contains($framed, '<span class="block-mark" id="termine" data-effect="fade"></span>') && str_contains($framed, 'data-home-block="aaaa"') && str_contains($framed, 'block-effects.js'));
+check('anchor and effect: a marker before the block, its own template inside, the script with it', str_contains($framed, '<span class="block-mark" id="termine" data-effect="fade"></span>') && str_contains($framed, 'data-home-block="aaaa"') && str_contains($framed, 'block-marks.js'));
 check('menu editor: suggests the anchors', str_contains(request($pdo, $config, 'GET', '/admin/menu', 3)['body'], '<option value="/#termine">'));
 $pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([$blockHomeBefore]);
 
@@ -5186,6 +5186,8 @@ check('menu: an entry marked new_tab opens in a new tab for the visitor', str_co
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
 check('menu editor: new_tab unchecked (omitted) turns it back off', $customItems()[0]['new_tab'] === false
     && str_contains($get('/', null)['body'], 'href="/impressum">Impressum<') && !str_contains($get('/', null)['body'], 'href="/impressum" target='));
+$post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => ' #kontakt', 'label' => 'Kontakt'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
+check('menu editor: "#anchor" alone leads to the home page, in every language', $customItems()[0]['path'] === '/#kontakt' && str_contains($get('/', null)['body'], 'href="/#kontakt"') && str_contains($get('/en', null)['body'], 'href="/en#kontakt"'));
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => 'javascript:alert(1)', 'label' => 'Böse'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);
 check('menu editor: an unsafe address is dropped, so the entry has no target and is not shown', $customItems()[0]['path'] === '' && !str_contains($get('/', null)['body'], 'Böse'));
 $post('/admin/menu', ['action' => 'save', 'items' => [$menuId => ['enabled' => '1', 'path' => '/impressum', 'label' => 'Impressum'], 'core.requests' => ['enabled' => '1', 'label' => 'Support-Anfragen']]], 3);

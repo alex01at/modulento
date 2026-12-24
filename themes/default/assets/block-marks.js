@@ -1,14 +1,40 @@
-// Lets a block appear as it is scrolled into view, when its settings ask for it
-// (<span class="block-mark" data-effect="fade|rise"> before the block). Only blocks further
+// What the marker before a block (<span class="block-mark">, home/_framed.twig) stands for.
+// With an id it is where links lead to: the block then stops below the header, however high
+// that is here. With data-effect="fade|rise" the block appears as it is scrolled into view.
+// Only blocks further
 // down than the screen are ever hidden, and only by this script: without it, with reduced
 // motion or while the page is edited, everything simply is there.
 (function () {
     'use strict';
 
-    if (window.modulentoBlockEffects) {
+    if (window.modulentoBlockMarks) {
         return;
     }
-    window.modulentoBlockEffects = true;
+    window.modulentoBlockMarks = true;
+
+    var anchors = document.querySelectorAll('.block-mark[id]');
+
+    // The header of a theme may stay at the top, and be two or three lines high on a phone.
+    function clearHeader() {
+        var header = document.querySelector('header');
+        var stays = header && /sticky|fixed/.test(window.getComputedStyle(header).position);
+        Array.prototype.forEach.call(anchors, function (mark) {
+            mark.style.scrollMarginTop = (stays ? header.offsetHeight + 16 : 16) + 'px';
+        });
+    }
+
+    if (anchors.length) {
+        clearHeader();
+        window.addEventListener('resize', clearHeader);
+        window.addEventListener('load', function () {
+            clearHeader();
+            // The browser jumped before the height was known - unless the visitor moved on since.
+            var target = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+            if (target && target.matches('.block-mark') && Math.abs(target.getBoundingClientRect().top) < window.innerHeight / 2) {
+                target.scrollIntoView({behavior: 'instant'});
+            }
+        });
+    }
 
     if (!('IntersectionObserver' in window) || !Element.prototype.animate
         || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

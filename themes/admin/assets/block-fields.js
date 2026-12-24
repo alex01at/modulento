@@ -117,9 +117,11 @@
         var note = document.createElement('small');
         note.className = 'anchor-link';
         field.parentNode.insertBefore(note, field.nextSibling);
+        // What to enter in the menu: not the address of this window, which may be in another
+        // language. The form in the administration is the one of the home page.
+        var bar = document.querySelector('.inline-bar[data-address]');
+        var page = bar ? bar.dataset.address : '/';
         function show() {
-            // On the page itself the whole address is known, in the administration only its end.
-            var page = field.closest('.inline-settings-form') ? window.location.pathname : '/';
             note.hidden = field.value.trim() === '';
             note.textContent = field.dataset.label + ' ' + page + '#' + field.value.trim();
         }
