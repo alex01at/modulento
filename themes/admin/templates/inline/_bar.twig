@@ -40,6 +40,7 @@
         <script src="{{ admin_asset('editor.js') }}" defer></script>
         <script src="{{ admin_asset('background-field.js') }}" defer></script>
         <script src="{{ admin_asset('colour-field.js') }}" defer></script>
+        <script src="{{ admin_asset('block-fields.js') }}" defer></script>
         <script src="{{ admin_asset('inline-edit.js') }}" defer></script>
     {% else %}
         <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a>{% if draft and draft.dirty %} · {{ trans('core.draft.waiting') }}{% endif %}</p>

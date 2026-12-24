@@ -14,6 +14,176 @@ final class BlockSettings
     /** How much of a row, in sixths, each width takes. */
     public const UNITS = ['full' => 6, 'two_thirds' => 4, 'half' => 3, 'third' => 2];
 
+    /** The distances to choose from, inside and around a block; the large ones shrink with the screen. */
+    public const SPACES = [
+        'none' => '0',
+        'sm' => '1rem',
+        'md' => 'clamp(1.25rem, 4vw, 2.5rem)',
+        'lg' => 'clamp(1.75rem, 7vw, 5rem)',
+        'xl' => 'clamp(2.25rem, 11vw, 8rem)',
+    ];
+    public const SPACE_FIELDS = ['pad_top', 'pad_bottom', 'pad_side', 'gap_top', 'gap_bottom'];
+    public const CORNERS = ['all', 'top', 'bottom'];
+    public const EFFECTS = ['fade', 'rise'];
+    /** The screens a block can be left out on, by the width they have. */
+    public const DEVICES = [
+        'phone' => '(max-width: 40rem)',
+        'tablet' => '(min-width: 40.01rem) and (max-width: 64rem)',
+        'desktop' => '(min-width: 64.01rem)',
+    ];
+    /** Settings that are a number: smallest, largest, and what applies when it is not set. */
+    public const NUMBERS = [
+        'radius' => [0, 80, 0],
+        'shadow_x' => [-20, 20, 2],
+        'shadow_y' => [-20, 20, 2],
+        'shadow_blur' => [0, 40, 6],
+        'shadow_opacity' => [0, 100, 60],
+        'overlay_opacity' => [0, 100, 0],
+    ];
+
+    /**
+     * What the templates and forms read: every setting, with the value that
+     * applies when it is not stored. Everything clean() can keep has to be here -
+     * a form shows these values, and saving it would lose whatever is missing.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    public static function view(array $settings): array
+    {
+        $text = fn (string $name, string $default = ''): string => is_scalar($settings[$name] ?? null) ? (string) $settings[$name] : $default;
+        $percent = fn (string $name): int => max(0, min(100, (int) ($settings[$name] ?? 100)));
+        $view = [
+            'count' => max(1, min(12, (int) ($settings['count'] ?? 6))),
+            'media' => $text('media'),
+            // The raw values, for the forms to show what is set - the computed CSS itself is
+            // never inline (the site's CSP has no style-src 'unsafe-inline'), it comes from
+            // HomeLayout::cssFor(), served as part of the design stylesheet.
+            'background_type' => $text('background_type'),
+            'background_color' => $text('background_color'),
+            'background_color2' => $text('background_color2'),
+            'background_media' => $text('background_media'),
+            'background_opacity' => $percent('background_opacity'),
+            'background_position' => implode(' ', self::position($settings['background_position'] ?? null) ?? [50, 50]),
+            'background_fixed' => !empty($settings['background_fixed']),
+            'overlay_color' => $text('overlay_color'),
+            'text_color' => $text('text_color'),
+            'shadow' => self::shadow($settings),
+            'shadow_color' => $text('shadow_color'),
+            'shape_top' => (bool) ($settings['shape_top'] ?? false),
+            'shape_bottom' => (bool) ($settings['shape_bottom'] ?? false),
+            'shape_color' => $text('shape_color'),
+            'shape_style' => $text('shape_style', 'wave'),
+            'shape_opacity' => $percent('shape_opacity'),
+            'shape_size' => $text('shape_size', 'md'),
+            'radius_corners' => self::corners($settings),
+            // 'full' (the default) stands alone; the others let this block
+            // sit side by side with the next ones - rendered by wrapping
+            // each block in a '.block-col-<width>' element, see home.twig.
+            'width' => $text('width', 'full'),
+            'anchor' => self::cleanAnchor($settings['anchor'] ?? ''),
+            'effect' => in_array($settings['effect'] ?? null, self::EFFECTS, true) ? $settings['effect'] : '',
+        ];
+        foreach (self::SPACE_FIELDS as $name) {
+            $view[$name] = self::space($settings, $name) ?? '';
+        }
+        foreach (array_keys(self::NUMBERS) as $name) {
+            $view[$name] = self::number($settings, $name);
+        }
+        foreach (array_keys(self::DEVICES) as $device) {
+            $view['hide_' . $device] = !empty($settings['hide_' . $device]);
+        }
+
+        return $view;
+    }
+
+    /**
+     * A block of a page's view that has an anchor or an effect is drawn through
+     * a template of the core around its own: it puts a marker before the block,
+     * so no theme has to know about either.
+     *
+     * @param array<string, mixed> $view
+     * @return array<string, mixed>
+     */
+    public static function framed(array $view): array
+    {
+        return $view['anchor'] === '' && $view['effect'] === ''
+            ? $view : ['template' => 'home/_framed.twig', 'inner_template' => $view['template']] + $view;
+    }
+
+    /** A number setting within its limits. */
+    public static function number(array $settings, string $name): int
+    {
+        [$min, $max, $default] = self::NUMBERS[$name];
+
+        return is_numeric($settings[$name] ?? null) ? max($min, min($max, (int) $settings[$name])) : $default;
+    }
+
+    /** "outline", "drop" or "" - a plain true is the outline, the one shadow there was at first. */
+    public static function shadow(array $settings): string
+    {
+        $shadow = $settings['shadow'] ?? '';
+
+        return match (true) {
+            $shadow === 'drop' => 'drop',
+            in_array($shadow, [true, 1, '1', 'outline'], true) => 'outline',
+            default => '',
+        };
+    }
+
+    public static function corners(array $settings): string
+    {
+        return in_array($settings['radius_corners'] ?? null, self::CORNERS, true) ? $settings['radius_corners'] : 'all';
+    }
+
+    /** The name of a distance, or null when the theme decides. */
+    public static function space(array $settings, string $name): ?string
+    {
+        $space = $settings[$name] ?? null;
+
+        return is_string($space) && isset(self::SPACES[$space]) ? $space : null;
+    }
+
+    /** @return ?array{0: int, 1: int} the point of a picture that stays in view, in percent: across, down */
+    public static function position(mixed $value): ?array
+    {
+        return is_string($value) && preg_match('/^\s*(\d{1,3})\s*%?[\s,;]+(\d{1,3})\s*%?\s*$/', $value, $match) === 1
+            ? [min(100, (int) $match[1]), min(100, (int) $match[2])] : null;
+    }
+
+    /** The part of an address after "#": small letters, digits and dashes. */
+    public static function cleanAnchor(mixed $value): string
+    {
+        return is_string($value) ? trim(substr(Pages::slugify(ltrim(trim($value), '#')), 0, 40), '-') : '';
+    }
+
+    /**
+     * The blocks with every anchor used once: the first block keeps it, unless
+     * another one had it before the block $changed was given it.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @return list<array<string, mixed>>
+     */
+    public static function uniqueAnchors(array $blocks, ?string $changed = null): array
+    {
+        $order = array_keys($blocks);
+        usort($order, fn (int $a, int $b): int => [($blocks[$a]['id'] ?? '') === $changed, $a] <=> [($blocks[$b]['id'] ?? '') === $changed, $b]);
+        $taken = [];
+        foreach ($order as $i) {
+            $anchor = $wanted = self::cleanAnchor($blocks[$i]['settings']['anchor'] ?? '');
+            if ($wanted === '') {
+                continue;
+            }
+            for ($n = 2; isset($taken[$anchor]); $n++) {
+                $anchor = $wanted . '-' . $n;
+            }
+            $taken[$anchor] = true;
+            $blocks[$i]['settings']['anchor'] = $anchor;
+        }
+
+        return $blocks;
+    }
+
     /**
      * Cleaned and validated; anything unknown is dropped.
      *
@@ -51,6 +221,20 @@ final class BlockSettings
                 if (is_numeric($input['background_opacity'] ?? null)) {
                     $settings['background_opacity'] = max(0, min(100, (int) $input['background_opacity']));
                 }
+                $position = self::position($input['background_position'] ?? null);
+                if ($position !== null && $position !== [50, 50]) {
+                    $settings['background_position'] = implode(' ', $position);
+                }
+                if (!empty($input['background_fixed'])) {
+                    $settings['background_fixed'] = true;
+                }
+                if (self::number($input, 'overlay_opacity') > 0) {
+                    $settings['overlay_opacity'] = self::number($input, 'overlay_opacity');
+                    $overlay = strtolower(trim((string) ($input['overlay_color'] ?? '')));
+                    if (HomeLayout::validColour($overlay)) {
+                        $settings['overlay_color'] = $overlay;
+                    }
+                }
             }
         }
 
@@ -65,8 +249,45 @@ final class BlockSettings
                 $settings['text_color'] = $colour;
             }
         }
-        if (!empty($input['shadow'])) {
-            $settings['shadow'] = true;
+        $shadow = self::shadow($input);
+        if ($shadow !== '') {
+            $settings['shadow'] = $shadow;
+        }
+        if ($shadow === 'drop') {
+            foreach (['shadow_x', 'shadow_y', 'shadow_blur', 'shadow_opacity'] as $name) {
+                $settings[$name] = self::number($input, $name);
+            }
+            $shadowColour = strtolower(trim((string) ($input['shadow_color'] ?? '')));
+            if (HomeLayout::validColour($shadowColour)) {
+                $settings['shadow_color'] = $shadowColour;
+            }
+        }
+
+        // Distances left empty are the theme's; "none" really is none.
+        foreach (self::SPACE_FIELDS as $name) {
+            $space = self::space($input, $name);
+            if ($space !== null) {
+                $settings[$name] = $space;
+            }
+        }
+        if (self::number($input, 'radius') > 0) {
+            $settings['radius'] = self::number($input, 'radius');
+            if (self::corners($input) !== 'all') {
+                $settings['radius_corners'] = self::corners($input);
+            }
+        }
+
+        foreach (array_keys(self::DEVICES) as $device) {
+            if (!empty($input['hide_' . $device])) {
+                $settings['hide_' . $device] = true;
+            }
+        }
+        $anchor = self::cleanAnchor($input['anchor'] ?? '');
+        if ($anchor !== '') {
+            $settings['anchor'] = $anchor;
+        }
+        if (in_array($input['effect'] ?? null, self::EFFECTS, true)) {
+            $settings['effect'] = $input['effect'];
         }
 
         // The colour needs no checkbox of its own here: "top"/"bottom"

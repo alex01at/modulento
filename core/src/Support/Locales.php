@@ -153,6 +153,7 @@ final class Locales
             return $path;
         }
 
-        return '/' . $locale . ($path === '/' ? '' : $path);
+        // "/" itself, also with an anchor or a query ("/#contact"), needs no slash of its own.
+        return '/' . $locale . (preg_match('~^/(?:$|[#?])~', $path) === 1 ? substr($path, 1) : $path);
     }
 }

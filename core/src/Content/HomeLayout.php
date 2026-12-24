@@ -180,7 +180,7 @@ final class HomeLayout
                 $texts[$field] = $text;
             }
 
-            $view[] = [
+            $view[] = BlockSettings::framed([
                 'id' => $block['id'],
                 'type' => $block['type'],
                 'enabled' => $block['enabled'],
@@ -190,30 +190,8 @@ final class HomeLayout
                 // Only what this language has of its own, for a form: with the stand-ins above
                 // in it, saving would copy the default language's text into this one.
                 'raw_texts' => $raw,
-                'count' => max(1, min(12, (int) ($block['settings']['count'] ?? 6))),
-                'media' => (string) ($block['settings']['media'] ?? ''),
                 'links' => self::links($texts['items'] ?? ''),
-                // The raw values, for the admin form to show what is set - the computed
-                // CSS itself is never inline (the site's CSP has no style-src 'unsafe-inline'),
-                // it lives in css() below, served as part of the design stylesheet.
-                'background_type' => (string) ($block['settings']['background_type'] ?? ''),
-                'background_color' => (string) ($block['settings']['background_color'] ?? ''),
-                'background_color2' => (string) ($block['settings']['background_color2'] ?? ''),
-                'background_media' => (string) ($block['settings']['background_media'] ?? ''),
-                'background_opacity' => max(0, min(100, (int) ($block['settings']['background_opacity'] ?? 100))),
-                'text_color' => (string) ($block['settings']['text_color'] ?? ''),
-                'shadow' => (bool) ($block['settings']['shadow'] ?? false),
-                'shape_top' => (bool) ($block['settings']['shape_top'] ?? false),
-                'shape_bottom' => (bool) ($block['settings']['shape_bottom'] ?? false),
-                'shape_color' => (string) ($block['settings']['shape_color'] ?? ''),
-                'shape_style' => (string) ($block['settings']['shape_style'] ?? 'wave'),
-                'shape_opacity' => max(0, min(100, (int) ($block['settings']['shape_opacity'] ?? 100))),
-                'shape_size' => (string) ($block['settings']['shape_size'] ?? 'md'),
-                // 'full' (the default) stands alone; the others let this block
-                // sit side by side with the next ones - rendered by wrapping
-                // each block in a '.block-col-<width>' element, see home.twig.
-                'width' => (string) ($block['settings']['width'] ?? 'full'),
-            ];
+            ] + BlockSettings::view($block['settings']));
         }
 
         return $view;
@@ -303,6 +281,8 @@ final class HomeLayout
             if ($block['id'] === $id) {
                 $copy = $block;
                 $copy['id'] = bin2hex(random_bytes(4));
+                // An address on the page leads to one place: the block that had it first.
+                unset($copy['settings']['anchor']);
                 $out[] = $copy;
             }
         }
@@ -454,6 +434,62 @@ final class HomeLayout
                 $css .= '[data-home-block="' . $block['id'] . '"], [data-home-block="' . $block['id'] . '"] *:not(.button):not(input):not(select):not(textarea) {' . "\n    " . $text . "\n}\n";
             }
             $css .= self::shapeCss($block['id'], $block['settings']);
+            $css .= self::boxCss($block['id'], $block['settings'], (string) ($block['type'] ?? ''));
+        }
+
+        return $css;
+    }
+
+    /**
+     * Round corners, distances, a fixed background picture and the screens a
+     * block is left out on. Two selectors instead of one, and !important on the
+     * distances: a theme sets those with rules of its own (".hero.wide"), and
+     * these are the administrator's explicit choice. Empty for a block without
+     * any of it.
+     */
+    private static function boxCss(string $id, array $settings, string $type): string
+    {
+        $self = '.block-stack [data-home-block="' . $id . '"]';
+        $rules = [];
+        foreach (['pad_top' => 'padding-top', 'pad_bottom' => 'padding-bottom', 'pad_side' => 'padding-inline', 'gap_top' => 'margin-top', 'gap_bottom' => 'margin-bottom'] as $name => $property) {
+            $space = BlockSettings::space($settings, $name);
+            if ($space !== null) {
+                $rules[] = $property . ': ' . BlockSettings::SPACES[$space] . ' !important;';
+            }
+        }
+
+        $css = '';
+        $radius = BlockSettings::number($settings, 'radius');
+        if ($radius > 0) {
+            $round = 'border-radius: ' . match (BlockSettings::corners($settings)) {
+                'top' => $radius . 'px ' . $radius . 'px 0 0',
+                'bottom' => '0 0 ' . $radius . 'px ' . $radius . 'px',
+                default => $radius . 'px',
+            } . ' !important;';
+            $rules[] = $round;
+            if (!empty($settings['shape_top']) || !empty($settings['shape_bottom'])) {
+                // The wave is a plain rectangle and would stick out of the corners.
+                $rules[] = 'overflow: hidden; overflow: clip;';
+            }
+            if ($type === 'image') {
+                $css .= $self . " img {\n    " . $round . "\n}\n";
+            }
+        }
+        if ($rules !== []) {
+            $css = $self . " {\n    " . implode("\n    ", $rules) . "\n}\n" . $css;
+        }
+        // Touch devices draw a fixed background unreliably, so there it scrolls along.
+        if (!empty($settings['background_fixed']) && ($settings['background_type'] ?? null) === 'image') {
+            $css .= '@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { ' . $self . " { background-attachment: fixed; } }\n";
+        }
+        // Not while editing (.inline-block): there the block has to stay within reach. Two
+        // rules, because a browser without :has() drops the one that also closes the gap.
+        foreach (BlockSettings::DEVICES as $device => $media) {
+            if (!empty($settings['hide_' . $device])) {
+                $column = '.block-stack > .block-col:not(.inline-block)';
+                $css .= '@media ' . $media . " {\n    " . $column . ' [data-home-block="' . $id . '"] { display: none !important; }' . "\n    "
+                    . $column . ':has([data-home-block="' . $id . '"]) { display: none; }' . "\n}\n";
+            }
         }
 
         return $css;
@@ -559,7 +595,26 @@ final class HomeLayout
             ? 'linear-gradient(color-mix(in srgb, var(--ground) ' . (100 - $opacity) . '%, transparent), color-mix(in srgb, var(--ground) ' . (100 - $opacity) . '%, transparent)), '
             : '';
 
-        return 'background-image: ' . $scrim . 'url(' . $url . '); background-size: cover; background-position: center;';
+        $strength = BlockSettings::number($settings, 'overlay_opacity');
+        $overlay = '';
+        if ($strength > 0) {
+            // A layer of the background, not a pseudo-element: those belong to the wave.
+            $colour = is_string($settings['overlay_color'] ?? null) && self::validColour($settings['overlay_color']) ? $settings['overlay_color'] : '#000000';
+            $rgb = self::rgb($colour, $strength);
+            $overlay = 'linear-gradient(' . $rgb . ', ' . $rgb . '), ';
+        }
+        $position = BlockSettings::position($settings['background_position'] ?? null);
+
+        return 'background-image: ' . $overlay . $scrim . 'url(' . $url . '); background-size: cover; background-position: '
+            . ($position === null ? 'center' : $position[0] . '% ' . $position[1] . '%') . ';';
+    }
+
+    /** A colour (#rrggbb) with a strength in percent, as CSS. */
+    private static function rgb(string $colour, int $percent): string
+    {
+        [$red, $green, $blue] = sscanf($colour, '#%2x%2x%2x');
+
+        return "rgb({$red} {$green} {$blue} / {$percent}%)";
     }
 
     /**
@@ -581,7 +636,11 @@ final class HomeLayout
     {
         $colour = $settings['text_color'] ?? null;
         $style = is_string($colour) && self::validColour($colour) ? 'color: ' . $colour . ' !important;' : '';
-        if (!empty($settings['shadow'])) {
+        if (BlockSettings::shadow($settings) === 'drop') {
+            $colour = is_string($settings['shadow_color'] ?? null) && self::validColour($settings['shadow_color']) ? $settings['shadow_color'] : '#000000';
+            $style .= ($style !== '' ? ' ' : '') . 'text-shadow: ' . BlockSettings::number($settings, 'shadow_x') . 'px ' . BlockSettings::number($settings, 'shadow_y') . 'px '
+                . BlockSettings::number($settings, 'shadow_blur') . 'px ' . self::rgb($colour, BlockSettings::number($settings, 'shadow_opacity')) . ' !important;';
+        } elseif (BlockSettings::shadow($settings) === 'outline') {
             // A soft blur alone all but disappears against a busy photo - a
             // four-direction dark outline (the standard "legible over any
             // image" trick) plus a wider, softer blur behind it for depth.

@@ -15,6 +15,21 @@
 .block-settings label.checkbox { display: flex; gap: .6rem; align-items: flex-start; }
 .block-settings input[type="checkbox"] { flex: none; width: 1.1rem; height: 1.1rem; min-height: 0; margin: .2rem 0 0; padding: 0; }
 
+.block-settings small { font-weight: 400; opacity: .75; }
+.block-settings small[hidden] { display: none; }
+.block-settings .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .5rem; }
+.block-settings .field > label { display: flex; justify-content: space-between; gap: .5rem; }
+.block-settings label output { font-weight: 400; font-variant-numeric: tabular-nums; opacity: .75; }
+.block-settings input[type="range"] { width: 100%; height: 1.5rem; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--accent, var(--primary)); cursor: pointer; }
+.block-settings .anchor-link { overflow-wrap: anywhere; opacity: 1; font-weight: 600; }
+
+/* The background picture, to click on the point that stays in view (block-fields.js). */
+.focus-pad { position: relative; justify-self: start; max-width: 100%; border-radius: .4rem; overflow: hidden; cursor: crosshair; touch-action: none; line-height: 0; }
+.focus-pad[hidden] { display: none; }
+.focus-pad:focus-visible { outline: 2px solid var(--accent, var(--primary)); outline-offset: 2px; }
+.focus-pad img { display: block; width: auto; height: auto; max-width: 100%; max-height: 14rem; margin: 0; border-radius: 0; user-select: none; }
+.focus-point { position: absolute; width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / .25); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
+
 .colour-field { display: flex; gap: .5rem; align-items: stretch; }
 .colour-field input[type="color"] { flex: none; width: 3.5rem; height: 2.6rem; min-height: 0; padding: 0; border: 1px solid var(--line, #ccc); border-radius: .4rem; background: none; cursor: pointer; overflow: hidden; }
 .colour-field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }

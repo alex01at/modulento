@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Content\BlockSettings;
 use Modulento\Core\Content\CustomMenu;
 use Modulento\Core\Support\Session;
 
@@ -29,7 +30,40 @@ final class AdminMenuController extends Controller
             'locale' => $app->translator->locale(),
             'default_locale' => $app->locales->default(),
             'items' => $app->customMenu->items($app),
+            'anchors' => $this->anchors(),
         ]);
+    }
+
+    /**
+     * The places on the site's pages an entry can lead to: every anchor given
+     * to a block of the published home page or a published content page.
+     *
+     * @return list<array{path: string, page: string}>
+     */
+    private function anchors(): array
+    {
+        $app = $this->app;
+        $extra = $app->pageBlockTypes();
+        $anchors = [];
+        $collect = function (array $blocks, string $path, string $page) use (&$anchors): void {
+            foreach ($blocks as $block) {
+                $anchor = BlockSettings::cleanAnchor($block['settings']['anchor'] ?? '');
+                if ($anchor !== '' && $block['enabled']) {
+                    $anchors[] = ['path' => $path . '#' . $anchor, 'page' => $page];
+                }
+            }
+        };
+
+        $collect($app->homeLayout->blocks($extra), '/', $this->trans('core.admin.menu.home'));
+        $locale = $app->locales->default();
+        foreach ($app->pages->all() as $id => $page) {
+            $text = $page['translations'][$locale] ?? null;
+            if ($page['status'] === 'published' && $text !== null) {
+                $collect($app->pages->blocksFor($id, $extra), '/' . $text['slug'], $text['title']);
+            }
+        }
+
+        return $anchors;
     }
 
     public function save(array $params): void

@@ -942,6 +942,17 @@
         });
     }
 
+    // Shows once what visitors get to see (block-effects.js); while editing nothing is hidden.
+    function playEffect(block, effect) {
+        var target = block.querySelector('[data-home-block]');
+        if (!target || !effect || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+        target.animate(effect === 'rise'
+            ? [{opacity: 0, transform: 'translateY(1.75rem)'}, {opacity: 1, transform: 'none'}]
+            : [{opacity: 0}, {opacity: 1}], {duration: 700, easing: 'cubic-bezier(.2, .7, .3, 1)'});
+    }
+
     // The values of a settings form, by name.
     function settingsOf(form) {
         var settings = {};
@@ -1027,8 +1038,11 @@
                 }
                 window.clearTimeout(saveTimer);
                 saveTimer = window.setTimeout(flushSettings, 300);
-                // These two change what is in the block, not only how it looks.
-                if (event.type === 'change' && /\[(count|media)\]$/.test(event.target.name)) {
+                if (event.type === 'change' && /\[effect\]$/.test(event.target.name)) {
+                    playEffect(block, event.target.value);
+                }
+                // These change what is in the block or its tools, not only how it looks.
+                if (event.type === 'change' && /\[(count|media|anchor|hide_\w+)\]$/.test(event.target.name)) {
                     flushSettings().then(function (ok) {
                         if (ok) {
                             refreshStack();
@@ -1563,6 +1577,7 @@
                         field.checked = field.value === clean[match[1]];
                     } else {
                         field.value = clean[match[1]];
+                        field.dispatchEvent(new CustomEvent('settings:cleaned'));
                     }
                 });
             }

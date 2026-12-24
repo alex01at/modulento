@@ -45,7 +45,8 @@
                             {% else %}
                                 <div class="field">
                                     <label for="path-{{ id }}">{{ trans('core.menu.path') }}</label>
-                                    <input id="path-{{ id }}" name="items[{{ id }}][path]" value="{{ item.path }}" maxlength="500" placeholder="/seite oder https://…">
+                                    <input id="path-{{ id }}" name="items[{{ id }}][path]" value="{{ item.path }}" maxlength="500" placeholder="/seite oder https://…"{% if anchors %} list="menu-anchors"{% endif %}>
+                                    {% if anchors %}<small>{{ trans('core.menu.anchor_hint') }}</small>{% endif %}
                                 </div>
                             {% endif %}
 
@@ -79,6 +80,12 @@
             <li class="empty">{{ trans('core.menu.empty') }}</li>
         {% endfor %}
     </ul>
+
+    {% if anchors %}
+        <datalist id="menu-anchors">
+            {% for anchor in anchors %}<option value="{{ anchor.path }}">{{ anchor.page }}</option>{% endfor %}
+        </datalist>
+    {% endif %}
 
     <div class="button-row">
         <button type="submit" name="action" value="add" class="btn-outline">{{ trans('core.menu.add') }}</button>

@@ -3,6 +3,33 @@
    Receives id (makes the field ids unique), prefix (of the field names, "blocks[x][settings]"),
    type, s (the values) and pictures (of the media library). #}
 {% set accordion = 'settings-' ~ id %}
+{# A slider; block-fields.js writes its value beside the label. #}
+{% macro slider(id, prefix, name, value, min, max, unit, label) %}
+    <label for="{{ name }}-{{ id }}">{{ label }}</label>
+    <input id="{{ name }}-{{ id }}" type="range" min="{{ min }}" max="{{ max }}" name="{{ prefix }}[{{ name }}]" value="{{ value }}" data-unit="{{ unit }}">
+{% endmacro %}
+{# The pictures to choose from. One that is set but not in the list (it holds the newest 200, and
+   not what was deleted) is offered too: else changing anything else would quietly drop it. #}
+{% macro pictures(pictures, value) %}
+    <option value="">{{ trans('core.home.picture_none') }}</option>
+    {% if value and value not in pictures|map(picture => picture.url) %}
+        <option value="{{ value }}" selected>{{ value }}</option>
+    {% endif %}
+    {% for picture in pictures %}
+        <option value="{{ picture.url }}" {{ picture.url == value ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
+    {% endfor %}
+{% endmacro %}
+{% macro space(id, prefix, name, value, label) %}
+    <div class="field">
+        <label for="{{ name }}-{{ id }}">{{ label }}</label>
+        <select id="{{ name }}-{{ id }}" name="{{ prefix }}[{{ name }}]">
+            <option value="">{{ trans('core.home.space.theme') }}</option>
+            {% for option in ['none', 'sm', 'md', 'lg', 'xl'] %}
+                <option value="{{ option }}" {{ value == option ? 'selected' }}>{{ trans('core.home.space.' ~ option) }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% endmacro %}
 <div class="block-settings">
 {% if type in ['offers', 'providers', 'pages'] %}
     <div class="field">
@@ -13,10 +40,7 @@
     <div class="field">
         <label for="media-{{ id }}">{{ trans('core.home.picture') }}</label>
         <select id="media-{{ id }}" name="{{ prefix }}[media]">
-            <option value="">{{ trans('core.home.picture_none') }}</option>
-            {% for picture in pictures %}
-                <option value="{{ picture.url }}" {{ picture.url == (s.media ?? '') ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
-            {% endfor %}
+            {{ _self.pictures(pictures, s.media ?? '') }}
         </select>
     </div>
 {% endif %}
@@ -28,6 +52,33 @@
         <select id="width-{{ id }}" name="{{ prefix }}[width]">
             {% for name in ['full', 'half', 'third', 'two_thirds'] %}
                 <option value="{{ name }}" {{ (s.width ?? 'full') == name ? 'selected' }}>{{ trans('core.home.width.' ~ name) }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <fieldset>
+        <legend>{{ trans('core.home.space.inside') }}</legend>
+        <div class="field-row">
+            {{ _self.space(id, prefix, 'pad_top', s.pad_top ?? '', trans('core.home.space.top')) }}
+            {{ _self.space(id, prefix, 'pad_bottom', s.pad_bottom ?? '', trans('core.home.space.bottom')) }}
+            {{ _self.space(id, prefix, 'pad_side', s.pad_side ?? '', trans('core.home.space.side')) }}
+        </div>
+    </fieldset>
+    <fieldset>
+        <legend>{{ trans('core.home.space.outside') }}</legend>
+        <div class="field-row">
+            {{ _self.space(id, prefix, 'gap_top', s.gap_top ?? '', trans('core.home.space.top')) }}
+            {{ _self.space(id, prefix, 'gap_bottom', s.gap_bottom ?? '', trans('core.home.space.bottom')) }}
+        </div>
+    </fieldset>
+    <div class="field">
+        {{ _self.slider(id, prefix, 'radius', s.radius ?? 0, 0, 80, 'px', trans('core.home.radius')) }}
+        <small>{{ trans('core.home.radius_hint') }}</small>
+    </div>
+    <div class="field">
+        <label for="radius-corners-{{ id }}">{{ trans('core.home.radius_corners') }}</label>
+        <select id="radius-corners-{{ id }}" name="{{ prefix }}[radius_corners]">
+            {% for name in ['all', 'top', 'bottom'] %}
+                <option value="{{ name }}" {{ (s.radius_corners ?? 'all') == name ? 'selected' }}>{{ trans('core.home.radius_corners.' ~ name) }}</option>
             {% endfor %}
         </select>
     </div>
@@ -56,11 +107,28 @@
         <div class="field" data-background-field="image">
             <label for="bg-media-{{ id }}">{{ trans('core.home.picture') }}</label>
             <select id="bg-media-{{ id }}" name="{{ prefix }}[background_media]">
-                <option value="">{{ trans('core.home.picture_none') }}</option>
-                {% for picture in pictures %}
-                    <option value="{{ picture.url }}" {{ picture.url == (s.background_media ?? '') ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
-                {% endfor %}
+                {{ _self.pictures(pictures, s.background_media ?? '') }}
             </select>
+        </div>
+        <div class="field focus-field" data-background-field="image">
+            <label for="bg-position-{{ id }}">{{ trans('core.home.background_position') }}</label>
+            {# "across down" in percent; block-fields.js puts the picture above it, to click on. #}
+            <input id="bg-position-{{ id }}" name="{{ prefix }}[background_position]" value="{{ s.background_position ?? '50 50' }}" maxlength="12" data-focus-point data-label="{{ trans('core.home.background_position_pick') }}">
+            <small>{{ trans('core.home.background_position_hint') }}</small>
+        </div>
+        <div class="field" data-background-field="image">
+            {{ _self.slider(id, prefix, 'overlay_opacity', s.overlay_opacity ?? 0, 0, 100, '%', trans('core.home.overlay_opacity')) }}
+        </div>
+        <div class="field" data-background-field="image">
+            <label for="overlay-color-{{ id }}">{{ trans('core.home.overlay_color') }}</label>
+            <span class="colour-field"><input id="overlay-color-{{ id }}" type="color" name="{{ prefix }}[overlay_color]" value="{{ (s.overlay_color ?? '') ?: '#000000' }}"></span>
+        </div>
+        <div class="field" data-background-field="image">
+            <label class="checkbox">
+                <input type="checkbox" name="{{ prefix }}[background_fixed]" value="1" {{ s.background_fixed ?? false ? 'checked' }}>
+                <span>{{ trans('core.home.background_fixed') }}</span>
+            </label>
+            <small>{{ trans('core.home.background_fixed_hint') }}</small>
         </div>
         <div class="field" data-background-field="image">
             <label for="bg-opacity-{{ id }}">{{ trans('core.home.background_opacity') }}</label>
@@ -80,10 +148,26 @@
         {# Choosing a colour means wanting it: colour-field.js ticks the box above. #}
         <span class="colour-field"><input id="text-color-{{ id }}" type="color" name="{{ prefix }}[text_color]" value="{{ (s.text_color ?? '') ?: '#ffffff' }}" data-enables="text-color-on-{{ id }}"></span>
     </div>
-    <label class="checkbox">
-        <input type="checkbox" name="{{ prefix }}[shadow]" value="1" {{ s.shadow ?? false ? 'checked' }}>
-        <span>{{ trans('core.home.text_shadow') }}</span>
-    </label>
+    {# A plain true is the outline, the one shadow there was at first. #}
+    {% set shadow = (s.shadow ?? '') is same as('drop') ? 'drop' : ((s.shadow ?? false) and s.shadow is not same as('none') ? 'outline' : 'none') %}
+    <fieldset>
+        <div class="field">
+            <label for="shadow-{{ id }}">{{ trans('core.home.text_shadow') }}</label>
+            <select id="shadow-{{ id }}" name="{{ prefix }}[shadow]" data-background-toggle>
+                {% for name in ['none', 'outline', 'drop'] %}
+                    <option value="{{ name }}" {{ shadow == name ? 'selected' }}>{{ trans('core.home.text_shadow.' ~ name) }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field" data-background-field="drop">
+            <label for="shadow-color-{{ id }}">{{ trans('core.home.shadow_color') }}</label>
+            <span class="colour-field"><input id="shadow-color-{{ id }}" type="color" name="{{ prefix }}[shadow_color]" value="{{ (s.shadow_color ?? '') ?: '#000000' }}"></span>
+        </div>
+        <div class="field" data-background-field="drop">{{ _self.slider(id, prefix, 'shadow_opacity', s.shadow_opacity ?? 60, 0, 100, '%', trans('core.home.shadow_opacity')) }}</div>
+        <div class="field" data-background-field="drop">{{ _self.slider(id, prefix, 'shadow_blur', s.shadow_blur ?? 6, 0, 40, 'px', trans('core.home.shadow_blur')) }}</div>
+        <div class="field" data-background-field="drop">{{ _self.slider(id, prefix, 'shadow_x', s.shadow_x ?? 2, -20, 20, 'px', trans('core.home.shadow_x')) }}</div>
+        <div class="field" data-background-field="drop">{{ _self.slider(id, prefix, 'shadow_y', s.shadow_y ?? 2, -20, 20, 'px', trans('core.home.shadow_y')) }}</div>
+    </fieldset>
 </details>
 
 {% set top = s.shape_top ?? false %}
@@ -123,6 +207,37 @@
     <div class="field">
         <label for="shape-opacity-{{ id }}">{{ trans('core.home.shape_opacity') }}</label>
         <input id="shape-opacity-{{ id }}" type="number" min="0" max="100" name="{{ prefix }}[shape_opacity]" value="{{ s.shape_opacity ?? 100 }}">
+    </div>
+</details>
+
+<details class="settings-section" name="{{ accordion }}" data-section="more">
+    <summary>{{ trans('core.home.more') }}</summary>
+    <fieldset>
+        <legend>{{ trans('core.home.hide_on') }}</legend>
+        {% for device in ['phone', 'tablet', 'desktop'] %}
+            <label class="checkbox">
+                <input id="hide-{{ device }}-{{ id }}" type="checkbox" name="{{ prefix }}[hide_{{ device }}]" value="1" {{ s['hide_' ~ device] ?? false ? 'checked' }}>
+                <span>{{ trans('core.home.device.' ~ device) }}</span>
+            </label>
+        {% endfor %}
+        <small>{{ trans('core.home.hide_hint') }}</small>
+    </fieldset>
+    {# A widget goes on many pages, an anchor belongs to one. #}
+    {% if id != 'widget' %}
+        <div class="field">
+            <label for="anchor-{{ id }}">{{ trans('core.home.anchor') }}</label>
+            <input id="anchor-{{ id }}" name="{{ prefix }}[anchor]" value="{{ s.anchor ?? '' }}" maxlength="40" autocapitalize="off" spellcheck="false" placeholder="kontakt" data-anchor data-label="{{ trans('core.home.anchor_link') }}">
+            <small>{{ trans('core.home.anchor_hint') }}</small>
+        </div>
+    {% endif %}
+    <div class="field">
+        <label for="effect-{{ id }}">{{ trans('core.home.effect') }}</label>
+        <select id="effect-{{ id }}" name="{{ prefix }}[effect]">
+            {% for value, label in {'': 'none', fade: 'fade', rise: 'rise'} %}
+                <option value="{{ value }}" {{ (s.effect ?? '') == value ? 'selected' }}>{{ trans('core.home.effect.' ~ label) }}</option>
+            {% endfor %}
+        </select>
+        <small>{{ trans('core.home.effect_hint') }}</small>
     </div>
 </details>
 </div>
