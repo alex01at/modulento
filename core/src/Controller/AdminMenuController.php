@@ -115,6 +115,8 @@ final class AdminMenuController extends Controller
                 $path = $item['path'];
             } else {
                 $path = is_string($input['path'] ?? null) ? trim($input['path']) : '';
+                // "#contact" alone is an anchor on the home page.
+                $path = str_starts_with($path, '#') ? '/' . $path : $path;
                 $path = CustomMenu::validPath($path) ? $path : '';
             }
 

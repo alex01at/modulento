@@ -339,7 +339,11 @@ final class View
             $state = $app->drafts->state($scope);
             $account = $state['updated_by'] === null ? null : $app->accounts->findById($state['updated_by']);
 
-            return $state + ['updated_name' => $account === null ? '' : (string) (($account['display_name'] ?? '') ?: $account['email'])];
+            // The page's address the way the menu wants it: in the default language, without a prefix.
+            $pageId = Drafts::pageId($scope);
+            $slug = $pageId === null ? '' : ($app->pages->find($pageId)['translations'][$app->locales->default()]['slug'] ?? '');
+
+            return $state + ['address' => '/' . $slug, 'updated_name' => $account === null ? '' : (string) (($account['display_name'] ?? '') ?: $account['email'])];
         }));
         // Placeholders an extension registered (Registrar::shortcode()) in a piece of admin-written HTML.
         $this->twig->addFilter(new TwigFilter('shortcodes', fn (string $html): string => Shortcodes::expand($html, $app, $app->shortcodes()), ['is_safe' => ['html']]));

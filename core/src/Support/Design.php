@@ -58,7 +58,8 @@ CSS;
 }
 /* No picture is wider than its block (on a phone, say); a theme's own rules win. */
 :where(.block-stack) img { max-width: 100%; height: auto; }
-/* Where a link to a block leads (its "Anker"): below a header that stays at the top. */
+/* Where a link to a block leads (its "Anker"): below a header that stays at the top -
+   a guess, until block-marks.js has measured it. */
 .block-mark { display: block; scroll-margin-top: 6rem; }
 @media (prefers-reduced-motion: no-preference) {
     html:has(.block-mark[id]):not(:has(.inline-bar)) { scroll-behavior: smooth; }

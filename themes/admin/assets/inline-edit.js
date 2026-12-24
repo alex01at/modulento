@@ -942,7 +942,7 @@
         });
     }
 
-    // Shows once what visitors get to see (block-effects.js); while editing nothing is hidden.
+    // Shows once what visitors get to see (block-marks.js); while editing nothing is hidden.
     function playEffect(block, effect) {
         var target = block.querySelector('[data-home-block]');
         if (!target || !effect || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

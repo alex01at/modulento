@@ -1,5 +1,5 @@
 {# Around a block with an anchor or an effect (BlockSettings::framed()): a marker before it,
-   then the block's own template. The marker takes no room; block-effects.js reads it. #}
+   then the block's own template. The marker takes no room; block-marks.js reads it. #}
 <span class="block-mark"{% if block.anchor %} id="{{ block.anchor }}"{% endif %}{% if block.effect %} data-effect="{{ block.effect }}"{% endif %}></span>
 {% include block.inner_template %}
-{% if block.effect %}<script src="{{ theme_asset('block-effects.js') }}" defer></script>{% endif %}
+<script src="{{ theme_asset('block-marks.js') }}" defer></script>
