@@ -1822,6 +1822,8 @@ return [
     'core.inline.edit' => 'تحرير النص والإعدادات',
     'core.home.type.categories' => 'الفئات',
     'core.inline.add_here' => 'إدراج قسم هنا',
+    'core.inline.add_before' => 'إدراج إلى اليمين',
+    'core.inline.add_after' => 'إدراج إلى اليسار',
     'core.inline.saving' => 'جارٍ الحفظ …',
     'core.inline.saved' => 'تم الحفظ.',
     'core.inline.failed' => 'لم يُحفظ. يرجى المحاولة مرة أخرى.',

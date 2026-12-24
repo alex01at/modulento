@@ -363,13 +363,16 @@ final class App
      * designUrl() below, and a block settings preview (Controller::previewCss()
      * on AdminHomeController/PageController) all get this from - one formula,
      * not three copies of it.
+     *
+     * @param ?list<array<string, mixed>> $home blocks to use instead of the stored ones of the home page (a preview)
+     * @param array<int, list<array<string, mixed>>> $pages the same for content pages, by page id
      */
-    public function designCss(): string
+    public function designCss(?array $home = null, array $pages = []): string
     {
         $extra = $this->pageBlockTypes();
 
         return $this->design->css()
-            . HomeLayout::cssFor($this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra)
+            . HomeLayout::cssFor($home ?? $this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra, $pages)
             . \Modulento\Core\Controller\DesignController::maintenanceCss((string) $this->settings->get('core.maintenance_background'));
     }
 

@@ -6,6 +6,11 @@
 (function () {
     'use strict';
 
+    if (window.modulentoBackgroundField) {
+        return;
+    }
+    window.modulentoBackgroundField = true;
+
     function apply(select) {
         var scope = select.closest('fieldset') || select.parentNode;
         if (!scope) {

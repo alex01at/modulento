@@ -493,7 +493,11 @@ final class HomeLayout
         $fill = '%23' . ltrim($colour, '#');
         $svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath fill='{$fill}' d='"
             . self::SHAPES[$style] . "'/%3E%3C/svg%3E";
-        $shared = "content: ''; position: absolute; left: 0; width: 100%; height: {$size}"
+        // A theme may already draw something of its own with the same pseudo-element
+        // (a blurred spot behind a hero, say): everything it could leave behind is reset,
+        // else the shape inherits the blur or the round corners and cannot be seen.
+        $shared = "content: ''; position: absolute; inset: auto; left: 0; width: 100%; max-width: none; margin: 0; padding: 0; border: 0;"
+            . " border-radius: 0; box-shadow: none; filter: none; background-color: transparent; background-position: center; height: {$size}"
             . " background-image: url(\"{$svg}\"); background-size: 100% 100%; background-repeat: no-repeat; opacity: {$opacity}; pointer-events: none;";
 
         $css = '[data-home-block="' . $id . '"] { position: relative; }' . "\n";

@@ -1923,6 +1923,8 @@ return [
     'core.inline.close' => 'Schließen',
     'core.home.type.categories' => 'Kategorien',
     'core.inline.add_here' => 'Hier einen Bereich einfügen',
+    'core.inline.add_before' => 'Links daneben einfügen',
+    'core.inline.add_after' => 'Rechts daneben einfügen',
     'core.inline.saving' => 'Wird gespeichert …',
     'core.inline.saved' => 'Gespeichert.',
     'core.inline.failed' => 'Nicht gespeichert. Bitte noch einmal versuchen.',
