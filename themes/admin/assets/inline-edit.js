@@ -732,6 +732,8 @@
     var originalWidth = null;
     // Whether the open panel holds something not saved yet.
     var settingsChanged = false;
+    // The section last worked in stays open from one block to the next.
+    var lastSection = 'layout';
     var previewTimer = null;
 
     // The stylesheet with the blocks' backgrounds, shapes and text colours. While something
@@ -858,6 +860,9 @@
         document.body.classList.add('inline-settings-open');
         openSettings = details;
         settingsChanged = false;
+        Array.prototype.forEach.call(form.querySelectorAll('.settings-section'), function (section) {
+            section.open = section.dataset.section === lastSection;
+        });
     }
 
     // The values of a settings form, by name.
@@ -967,6 +972,11 @@
                     previewSettings(form, block);
                 }, 150);
             };
+            Array.prototype.forEach.call(form.querySelectorAll('.settings-section > summary'), function (summary) {
+                summary.addEventListener('click', function () {
+                    lastSection = summary.parentNode.dataset.section;
+                });
+            });
             form.addEventListener('input', onFieldChange);
             form.addEventListener('change', onFieldChange);
         });

@@ -75,7 +75,7 @@ CSS;
 .inline-edit-form, .inline-settings-form { display: grid; gap: .6rem; margin-top: .6rem; }
 .inline-edit-form .field, .inline-settings-form .field { display: grid; gap: .25rem; }
 .inline-edit-form input, .inline-edit-form textarea, .inline-edit-form select,
-.inline-settings-form input, .inline-settings-form textarea, .inline-settings-form select { width: 100%; }
+.inline-settings-form input:not([type="checkbox"], [type="radio"], [type="color"]), .inline-settings-form select { width: 100%; }
 
 /* "Text bearbeiten" as a dialog, built by inline-edit.js - without it, the details element
    above still unfolds in place, so the page works without scripts either way. */
@@ -91,7 +91,7 @@ CSS;
    built by inline-edit.js - without it, the details element above still unfolds in place.
    z-index well above anything a theme's own header/nav uses (seen up to 100) - the panel is
    meant to stay on top of the whole page while editing, not get hidden behind a sticky header. */
-.inline-settings-panel { position: fixed; left: 0; top: 0; bottom: 0; width: var(--inline-settings-width); overflow-y: auto; background: var(--ground); color: var(--text); border-right: 1px solid var(--line); box-shadow: var(--shadow); z-index: 200; padding: 1rem; }
+.inline-settings-panel { position: fixed; inset-inline-start: 0; top: 0; bottom: 0; width: var(--inline-settings-width); overflow-y: auto; background: var(--ground); color: var(--text); border-inline-end: 1px solid var(--line); box-shadow: var(--shadow); z-index: 200; padding: 1rem; }
 .inline-settings-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
 .inline-settings-panel-head p { margin: 0; font-weight: 600; }
 .inline-settings-panel-close { width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--text); font-size: 1.3rem; line-height: 1; cursor: pointer; }
@@ -99,7 +99,7 @@ CSS;
 .inline-block.is-settings-active { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: var(--radius); }
 /* The page content is pushed aside, not covered, while the panel is open. */
 :root { --inline-settings-width: min(22rem, 90vw); }
-body.inline-settings-open { margin-left: var(--inline-settings-width); transition: margin-left .15s ease; }
+body.inline-settings-open { margin-inline-start: var(--inline-settings-width); transition: margin-inline-start .15s ease; }
 
 /* The text editor of the in-place editing (editor.js). */
 .editor { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
@@ -148,7 +148,7 @@ body.inline-settings-open { margin-left: var(--inline-settings-width); transitio
 body.inline-dragging { cursor: grabbing; user-select: none; }
 body.inline-dragging .inline-grip { cursor: grabbing; }
 .inline-marker { position: fixed; z-index: 210; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); pointer-events: none; }
-.inline-marker[hidden], .inline-settings-form .field[hidden] { display: none; }
+.inline-marker[hidden] { display: none; }
 /* The free rest of a row, and the "+" at the left and right edge of a block. */
 .inline-slot { display: flex; align-items: center; justify-content: center; min-height: 8rem; margin: 1rem 0; border: 2px dashed var(--accent); border-radius: .5rem; }
 .inline-slot .inline-plus { padding: .5rem; }

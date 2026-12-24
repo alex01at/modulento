@@ -22,8 +22,10 @@
         {% include '@admin/inline/_plus.twig' with {after: 'start', page_path: page_path, add_types: add_types, permission: permission} %}
         {% include '@admin/inline/_settings_panel.twig' %}
         {# A theme loads these for the settings permission only, and not all of them; each runs once. #}
+        <link rel="stylesheet" href="{{ admin_asset('block-settings.css') }}">
         <script src="{{ admin_asset('editor.js') }}" defer></script>
         <script src="{{ admin_asset('background-field.js') }}" defer></script>
+        <script src="{{ admin_asset('colour-field.js') }}" defer></script>
         <script src="{{ admin_asset('inline-edit.js') }}" defer></script>
     {% else %}
         <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a></p>

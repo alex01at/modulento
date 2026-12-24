@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Content\BlockSettings;
 use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Support\Session;
 
@@ -50,69 +51,7 @@ final class AdminWidgetController extends Controller
             }
         }
 
-        $settings = [];
-        if ($type === 'offers' || $type === 'providers' || $type === 'pages') {
-            $settings['count'] = max(1, min(12, (int) ($postedSettings['count'] ?? 6)));
-        }
-        if ($type === 'image') {
-            $settings['media'] = HomeLayout::cleanMedia((string) ($postedSettings['media'] ?? ''));
-        }
-        $backgroundType = (string) ($postedSettings['background_type'] ?? '');
-        if (in_array($backgroundType, ['color', 'gradient', 'image'], true)) {
-            $settings['background_type'] = $backgroundType;
-            if ($backgroundType !== 'image') {
-                $colour = strtolower(trim((string) ($postedSettings['background_color'] ?? '')));
-                if (HomeLayout::validColour($colour)) {
-                    $settings['background_color'] = $colour;
-                }
-            }
-            if ($backgroundType === 'gradient') {
-                $colour2 = strtolower(trim((string) ($postedSettings['background_color2'] ?? '')));
-                if (HomeLayout::validColour($colour2)) {
-                    $settings['background_color2'] = $colour2;
-                }
-            }
-            if ($backgroundType === 'image') {
-                $settings['background_media'] = HomeLayout::cleanMedia((string) ($postedSettings['background_media'] ?? ''));
-                if (is_numeric($postedSettings['background_opacity'] ?? null)) {
-                    $settings['background_opacity'] = max(0, min(100, (int) $postedSettings['background_opacity']));
-                }
-            }
-        }
-
-        // Its own checkbox, not a "type" select: see AdminHomeController::fromForm()'s own comment.
-        if (!empty($postedSettings['text_color_enabled'])) {
-            $colour = strtolower(trim((string) ($postedSettings['text_color'] ?? '')));
-            if (HomeLayout::validColour($colour)) {
-                $settings['text_color'] = $colour;
-            }
-        }
-        if (!empty($postedSettings['shadow'])) {
-            $settings['shadow'] = true;
-        }
-
-        // See AdminHomeController::fromForm()'s own comment: "top"/"bottom" gate the colour, no separate checkbox needed for it.
-        $shapeTop = !empty($postedSettings['shape_top']);
-        $shapeBottom = !empty($postedSettings['shape_bottom']);
-        if ($shapeTop || $shapeBottom) {
-            $settings['shape_top'] = $shapeTop;
-            $settings['shape_bottom'] = $shapeBottom;
-            $shapeColour = strtolower(trim((string) ($postedSettings['shape_color'] ?? '')));
-            if (HomeLayout::validColour($shapeColour)) {
-                $settings['shape_color'] = $shapeColour;
-            }
-            $shapeStyle = (string) ($postedSettings['shape_style'] ?? '');
-            if (isset(HomeLayout::SHAPES[$shapeStyle])) {
-                $settings['shape_style'] = $shapeStyle;
-            }
-            $shapeSize = (string) ($postedSettings['shape_size'] ?? '');
-            if (in_array($shapeSize, ['sm', 'md', 'lg'], true)) {
-                $settings['shape_size'] = $shapeSize;
-            }
-            if (is_numeric($postedSettings['shape_opacity'] ?? null)) {
-                $settings['shape_opacity'] = max(0, min(100, (int) $postedSettings['shape_opacity']));
-            }
-        }
+        $settings = BlockSettings::clean($type, $postedSettings);
 
         $saved = $app->widgets->saveOwn($name, ['type' => $type, 'texts' => $texts, 'settings' => $settings]);
         if (!$saved) {

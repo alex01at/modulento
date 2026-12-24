@@ -1,0 +1,128 @@
+{# The settings of one block - layout, background, text, wave - as sections that fold; opening one
+   closes the others. The one form for the in-place editor, the home page form and the widgets.
+   Receives id (makes the field ids unique), prefix (of the field names, "blocks[x][settings]"),
+   type, s (the values) and pictures (of the media library). #}
+{% set accordion = 'settings-' ~ id %}
+<div class="block-settings">
+{% if type in ['offers', 'providers', 'pages'] %}
+    <div class="field">
+        <label for="count-{{ id }}">{{ trans('core.home.count') }}</label>
+        <input id="count-{{ id }}" name="{{ prefix }}[count]" type="number" min="1" max="12" value="{{ s.count ?? 6 }}">
+    </div>
+{% elseif type == 'image' %}
+    <div class="field">
+        <label for="media-{{ id }}">{{ trans('core.home.picture') }}</label>
+        <select id="media-{{ id }}" name="{{ prefix }}[media]">
+            <option value="">{{ trans('core.home.picture_none') }}</option>
+            {% for picture in pictures %}
+                <option value="{{ picture.url }}" {{ picture.url == (s.media ?? '') ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% endif %}
+
+<details class="settings-section" name="{{ accordion }}" data-section="layout" open>
+    <summary>{{ trans('core.home.layout') }}</summary>
+    <div class="field">
+        <label for="width-{{ id }}">{{ trans('core.home.width') }}</label>
+        <select id="width-{{ id }}" name="{{ prefix }}[width]">
+            {% for name in ['full', 'half', 'third', 'two_thirds'] %}
+                <option value="{{ name }}" {{ (s.width ?? 'full') == name ? 'selected' }}>{{ trans('core.home.width.' ~ name) }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</details>
+
+<details class="settings-section" name="{{ accordion }}" data-section="background">
+    <summary>{{ trans('core.home.background') }}</summary>
+    {# background-field.js looks for the fields to show or hide inside this fieldset. #}
+    <fieldset>
+        <div class="field">
+            <label for="bg-type-{{ id }}">{{ trans('core.home.background_type') }}</label>
+            <select id="bg-type-{{ id }}" name="{{ prefix }}[background_type]" data-background-toggle>
+                {% for value, label in {'': 'none', color: 'color', gradient: 'gradient', image: 'image'} %}
+                    <option value="{{ value }}" {{ (s.background_type ?? '') == value ? 'selected' }}>{{ trans('core.home.background_option_' ~ label) }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field" data-background-field="color gradient">
+            <label for="bg-color-{{ id }}">{{ trans('core.home.background_color') }}</label>
+            <span class="colour-field"><input id="bg-color-{{ id }}" type="color" name="{{ prefix }}[background_color]" value="{{ (s.background_color ?? '') ?: '#ffffff' }}"></span>
+        </div>
+        <div class="field" data-background-field="gradient">
+            <label for="bg-color2-{{ id }}">{{ trans('core.home.background_color2') }}</label>
+            <span class="colour-field"><input id="bg-color2-{{ id }}" type="color" name="{{ prefix }}[background_color2]" value="{{ (s.background_color2 ?? '') ?: '#ffffff' }}"></span>
+        </div>
+        <div class="field" data-background-field="image">
+            <label for="bg-media-{{ id }}">{{ trans('core.home.picture') }}</label>
+            <select id="bg-media-{{ id }}" name="{{ prefix }}[background_media]">
+                <option value="">{{ trans('core.home.picture_none') }}</option>
+                {% for picture in pictures %}
+                    <option value="{{ picture.url }}" {{ picture.url == (s.background_media ?? '') ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field" data-background-field="image">
+            <label for="bg-opacity-{{ id }}">{{ trans('core.home.background_opacity') }}</label>
+            <input id="bg-opacity-{{ id }}" type="number" min="0" max="100" name="{{ prefix }}[background_opacity]" value="{{ s.background_opacity ?? 100 }}">
+        </div>
+    </fieldset>
+</details>
+
+<details class="settings-section" name="{{ accordion }}" data-section="text">
+    <summary>{{ trans('core.home.text_style') }}</summary>
+    <label class="checkbox">
+        <input id="text-color-on-{{ id }}" type="checkbox" name="{{ prefix }}[text_color_enabled]" value="1" {{ s.text_color ?? '' ? 'checked' }}>
+        <span>{{ trans('core.home.text_color_enable') }}</span>
+    </label>
+    <div class="field">
+        <label for="text-color-{{ id }}">{{ trans('core.home.text_color') }}</label>
+        {# Choosing a colour means wanting it: colour-field.js ticks the box above. #}
+        <span class="colour-field"><input id="text-color-{{ id }}" type="color" name="{{ prefix }}[text_color]" value="{{ (s.text_color ?? '') ?: '#ffffff' }}" data-enables="text-color-on-{{ id }}"></span>
+    </div>
+    <label class="checkbox">
+        <input type="checkbox" name="{{ prefix }}[shadow]" value="1" {{ s.shadow ?? false ? 'checked' }}>
+        <span>{{ trans('core.home.text_shadow') }}</span>
+    </label>
+</details>
+
+{% set top = s.shape_top ?? false %}
+{% set bottom = s.shape_bottom ?? false %}
+{% set edges = s.shape_edges ?? (top and bottom ? 'both' : (top ? 'top' : (bottom ? 'bottom' : 'none'))) %}
+<details class="settings-section" name="{{ accordion }}" data-section="shape">
+    <summary>{{ trans('core.home.shape') }}</summary>
+    <fieldset class="field">
+        <legend>{{ trans('core.home.shape_edges') }}</legend>
+        <div class="choice-row">
+            {% for name in ['none', 'top', 'bottom', 'both'] %}
+                <label class="choice"><input type="radio" name="{{ prefix }}[shape_edges]" value="{{ name }}" {{ edges == name ? 'checked' }}><span>{{ trans('core.home.shape_edges.' ~ name) }}</span></label>
+            {% endfor %}
+        </div>
+    </fieldset>
+    <fieldset class="field">
+        <legend>{{ trans('core.home.shape_style') }}</legend>
+        <div class="choice-row choice-shapes">
+            {% for name, path in constant('Modulento\\Core\\Content\\HomeLayout::SHAPES') %}
+                <label class="choice" title="{{ trans('core.home.shape_style.' ~ name) }}"><input type="radio" name="{{ prefix }}[shape_style]" value="{{ name }}" {{ ((s.shape_style ?? '') ?: 'wave') == name ? 'checked' }}><span><svg viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="{{ path }}"/></svg>{{ trans('core.home.shape_style.' ~ name) }}</span></label>
+            {% endfor %}
+        </div>
+    </fieldset>
+    <div class="field">
+        <label for="shape-color-{{ id }}">{{ trans('core.home.shape_color') }}</label>
+        {# A wave without a stored colour is white; one switched on now starts in a colour that can be seen. #}
+        <span class="colour-field"><input id="shape-color-{{ id }}" type="color" name="{{ prefix }}[shape_color]" value="{{ (s.shape_color ?? '') ?: (edges == 'none' ? design_accent() : '#ffffff') }}"></span>
+    </div>
+    <div class="field">
+        <label for="shape-size-{{ id }}">{{ trans('core.home.shape_size') }}</label>
+        <select id="shape-size-{{ id }}" name="{{ prefix }}[shape_size]">
+            {% for name in ['sm', 'md', 'lg'] %}
+                <option value="{{ name }}" {{ ((s.shape_size ?? '') ?: 'md') == name ? 'selected' }}>{{ trans('core.home.shape_size.' ~ name) }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="shape-opacity-{{ id }}">{{ trans('core.home.shape_opacity') }}</label>
+        <input id="shape-opacity-{{ id }}" type="number" min="0" max="100" name="{{ prefix }}[shape_opacity]" value="{{ s.shape_opacity ?? 100 }}">
+    </div>
+</details>
+</div>
