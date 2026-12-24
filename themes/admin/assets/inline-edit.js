@@ -1106,6 +1106,32 @@
         } else if (draft && stack && (form.classList.contains('inline-steps') || form.classList.contains('inline-edit-form') || form.classList.contains('inline-widget-form'))) {
             event.preventDefault();
             sendForm(form, submitter);
+        } else if (waiting > 0 && form.closest('.inline-block, .inline-edit-dialog') && form.requestSubmit) {
+            // Without a draft these reload the page: first store what is on its way.
+            event.preventDefault();
+            flushSettings().then(function () {
+                form.requestSubmit(submitter);
+            });
+        }
+    });
+
+    // Leaving the page ("Fertig", another language, the menu) waits for what is not stored yet.
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest ? event.target.closest('a[href]') : null;
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || link.target === '_blank'
+            || !(settingsChanged || waiting > 0)) {
+            return;
+        }
+        event.preventDefault();
+        flushSettings().then(function (ok) {
+            if (ok) {
+                window.location.href = link.href;
+            }
+        });
+    });
+    window.addEventListener('beforeunload', function (event) {
+        if (settingsChanged || waiting > 0) {
+            event.preventDefault();
         }
     });
 
@@ -1256,6 +1282,8 @@
             if (!now) {
                 return;
             }
+            // What to go back to if it cannot be stored.
+            text.dataset.original = current(text);
             if (url) {
                 now.setAttribute('src', url);
                 now.removeAttribute('width');

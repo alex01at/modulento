@@ -57,7 +57,7 @@ CSS;
     .block-stack > .block-col { flex-basis: 100%; }
 }
 /* No picture is wider than its block (on a phone, say); a theme's own rules win. */
-:where(.block-stack) img { max-width: 100%; }
+:where(.block-stack) img { max-width: 100%; height: auto; }
 CSS;
 
     /** The look of the in-place editing tools and of the text editor, for every theme. */
