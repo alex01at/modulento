@@ -144,7 +144,20 @@ body.inline-settings-open { margin-left: var(--inline-settings-width); transitio
 .inline-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; }
 .inline-head p { margin: 0; }
 .inline-grip { cursor: grab; color: var(--muted, #888); font-size: 1.1em; user-select: none; touch-action: none; }
-.inline-block.is-dragging { opacity: .5; }
+.inline-block.is-dragging { opacity: .4; }
+body.inline-dragging { cursor: grabbing; user-select: none; }
+body.inline-dragging .inline-grip { cursor: grabbing; }
+.inline-marker { position: fixed; z-index: 210; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); pointer-events: none; }
+.inline-marker[hidden], .inline-settings-form .field[hidden] { display: none; }
+/* The free rest of a row, and the "+" at the left and right edge of a block. */
+.inline-slot { display: flex; align-items: center; justify-content: center; min-height: 8rem; margin: 1rem 0; border: 2px dashed var(--accent); border-radius: .5rem; }
+.inline-slot .inline-plus { padding: .5rem; }
+.inline-side { position: absolute; top: 50%; z-index: 6; margin: 0; transform: translateY(-50%); }
+.inline-side-before { inset-inline-start: .15rem; text-align: start; }
+.inline-side-after { inset-inline-end: .15rem; text-align: end; }
+.inline-side summary { width: 1.9rem; height: 1.9rem; font-size: 1.1rem; background: var(--ground); }
+.inline-side[open] { z-index: 30; }
+.inline-side .inline-plus-form { width: 15rem; max-width: 70vw; padding: .6rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--ground); box-shadow: var(--shadow); }
 .inline-steps { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
 .inline-steps button { padding: .2rem .55rem; font-size: .8rem; }
 .inline-tools { padding: .5rem .75rem; }

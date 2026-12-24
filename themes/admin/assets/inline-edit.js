@@ -6,9 +6,14 @@
 (function () {
     'use strict';
 
+    // The editing bar loads this script too, for themes that only do so for other permissions.
+    if (window.modulentoInlineEdit) {
+        return;
+    }
     if ((!document.querySelector('.inline-block[data-block-id]') && !document.querySelector('.inline-bar')) || !window.fetch) {
         return;
     }
+    window.modulentoInlineEdit = true;
     var bar = document.querySelector('.inline-bar');
     var labels = {};
     try {
@@ -24,6 +29,47 @@
     function say(text, ok) {
         status.textContent = text;
         status.classList.toggle('is-error', !ok);
+    }
+
+    function saySaving() {
+        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
+    }
+
+    function saySaved() {
+        say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+    }
+
+    function sayFailed(message) {
+        say(message || (bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.'), false);
+    }
+
+    // Everything that writes goes through here, one after the other: the server reads the
+    // whole page, changes one thing and stores it again, so two at once would lose one.
+    // Always resolves, to {ok, data}.
+    var queue = Promise.resolve();
+    var waiting = 0;
+
+    function post(url, csrf, body) {
+        waiting += 1;
+        saySaving();
+        queue = queue.then(function () {
+            return fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf},
+                body: JSON.stringify(body)
+            }).then(function (response) {
+                return response.json().then(function (data) {
+                    return {ok: response.ok && !!data.ok, data: data};
+                });
+            }).catch(function () {
+                return {ok: false, data: {}};
+            });
+        }).then(function (result) {
+            waiting -= 1;
+            return result;
+        });
+        return queue;
     }
 
     function isHtml(el) {
@@ -261,28 +307,17 @@
             return;
         }
         var block = el.closest('.inline-block');
-        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
-        fetch(block.dataset.fieldUrl, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
-            body: JSON.stringify({block: block.dataset.blockId, field: el.dataset.field, locale: document.documentElement.lang, value: value})
-        }).then(function (response) {
-            return response.json().then(function (data) {
-                return {ok: response.ok && data.ok, data: data};
-            });
+        post(block.dataset.fieldUrl, block.dataset.csrf, {
+            block: block.dataset.blockId, field: el.dataset.field, locale: document.documentElement.lang, value: value
         }).then(function (result) {
             if (result.ok) {
                 show(el, result.data.value);
                 refreshForm(block, el.dataset.field, result.data.value);
-                say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
+                saySaved();
             } else {
                 show(el, el.dataset.original);
-                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                sayFailed(result.data.error);
             }
-        }).catch(function () {
-            show(el, el.dataset.original);
-            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
         });
     }
 
@@ -307,17 +342,385 @@
         return list;
     }
 
-    // Blocks are moved by dragging their handle (⠿). The order is saved when the drop ends;
-    // on a phone the arrows of each block do the same. A failed save reloads the page. Shared
-    // across every wire() call, not just the one a drag started in.
-    function orderOf(container) {
-        return Array.prototype.map.call(container.querySelectorAll(':scope > .inline-block[data-block-id]'), function (block) {
+    // ---- Rows: blocks that are not full width stand side by side ----
+
+    // How much of a row, in sixths, each width takes - the same as BlockSettings::UNITS.
+    var UNITS = {full: 6, two_thirds: 4, half: 3, third: 2};
+    var stack = document.querySelector('.block-stack');
+    // Below this width every block takes the whole row (Design::LAYOUT_CSS).
+    var narrow = window.matchMedia('(max-width: 40rem)');
+    var rtl = document.documentElement.dir === 'rtl';
+
+    function widthOf(block) {
+        var match = block.className.match(/\bblock-col-(full|two_thirds|half|third)\b/);
+        return match ? match[1] : 'full';
+    }
+
+    // The width on the page and in the block's own settings form, wherever that form is now.
+    function setWidth(block, width) {
+        block.className = block.className.replace(/\bblock-col-\S+/g, '').replace(/\s+/g, ' ').trim() + ' block-col-' + (width || 'full');
+        var select = document.getElementById('width-' + block.dataset.blockId);
+        if (select) {
+            select.value = width || 'full';
+        }
+    }
+
+    // The element the blocks are in: the stack, or on an offer page whatever holds its first block.
+    function container() {
+        if (stack) {
+            return stack;
+        }
+        var first = document.querySelector('.inline-block[data-order-url]');
+        return first ? first.parentNode : null;
+    }
+
+    function blocksIn(parent) {
+        return parent ? Array.prototype.slice.call(parent.querySelectorAll(':scope > .inline-block[data-order-url]')) : [];
+    }
+
+    function used(row) {
+        return row.reduce(function (sum, block) {
+            return sum + UNITS[widthOf(block)];
+        }, 0);
+    }
+
+    // The blocks as the browser wraps them; in one column, every block is a row of its own.
+    function rowsOf(blocks) {
+        var rows = [];
+        blocks.forEach(function (block) {
+            var row = rows[rows.length - 1];
+            if (!row || narrow.matches || !stack || used(row) + UNITS[widthOf(block)] > 6) {
+                rows.push([block]);
+            } else {
+                row.push(block);
+            }
+        });
+        return rows;
+    }
+
+    function rowWith(block) {
+        return rowsOf(blocksIn(block.parentNode)).filter(function (row) {
+            return row.indexOf(block) !== -1;
+        })[0] || [block];
+    }
+
+    // What it takes for one more block to stand in a row: its own width, and the widths of
+    // the others where they have to give way. Null when the row has no room at all.
+    function fit(row, wanted) {
+        var rest = 6 - used(row);
+        var widths = {};
+        if (wanted !== 'full' && UNITS[wanted] <= rest) {
+            return {width: wanted, widths: widths};
+        }
+        if (rest >= 2) {
+            return {width: rest === 2 ? 'third' : (rest === 3 ? 'half' : 'two_thirds'), widths: widths};
+        }
+        if (row.length > 2) {
+            return null;
+        }
+        var share = row.length === 1 ? 'half' : 'third';
+        row.forEach(function (block) {
+            widths[block.dataset.blockId] = share;
+        });
+        return {width: share, widths: widths};
+    }
+
+    function applyWidths(widths) {
+        Object.keys(widths).forEach(function (id) {
+            var block = document.getElementById('inline-' + id);
+            if (block) {
+                setWidth(block, widths[id]);
+                keepWidth(block);
+            }
+        });
+    }
+
+    // A "+" of its own for a place beside a block: a copy of the one below it, which knows
+    // where it belongs ("before" or "after" the block) instead of an action.
+    function plusBeside(block, side, className) {
+        var original = block.querySelector(':scope > details.inline-plus');
+        if (!original) {
+            return null;
+        }
+        var plus = original.cloneNode(true);
+        plus.open = false;
+        plus.className = 'inline-plus ' + className;
+        plus.dataset.beside = block.dataset.blockId;
+        plus.dataset.side = side;
+        var label = bar && (side === 'before' ? bar.dataset.addBefore : bar.dataset.addAfter);
+        if (label) {
+            plus.querySelector('summary').setAttribute('aria-label', label);
+            plus.querySelector('summary').title = label;
+        }
+        return plus;
+    }
+
+    // Fills what is left of every row with an empty place to insert a block, and gives every
+    // block a "+" at its left and right edge while its row has room for one more.
+    function refreshSlots() {
+        if (!stack) {
+            return;
+        }
+        Array.prototype.forEach.call(stack.querySelectorAll('.inline-slot, .inline-side'), function (old) {
+            old.parentNode.removeChild(old);
+        });
+        if (narrow.matches) {
+            return;
+        }
+        rowsOf(blocksIn(stack)).forEach(function (row) {
+            var last = row[row.length - 1];
+            var rest = 6 - used(row);
+            var width = widthOf(last);
+            if (row.length < 3) {
+                row.forEach(function (block) {
+                    ['before', 'after'].forEach(function (side) {
+                        // The empty place next to it already is the "+" on that side.
+                        if (side === 'after' && block === last && rest >= 2) {
+                            return;
+                        }
+                        var plus = plusBeside(block, side, 'inline-side inline-side-' + side);
+                        if (plus) {
+                            block.appendChild(plus);
+                        }
+                    });
+                });
+            }
+            var place = last;
+            while (rest >= 2) {
+                var slotWidth = UNITS[width] <= rest ? width : (rest === 2 ? 'third' : 'half');
+                var inner = plusBeside(last, 'after', '');
+                if (!inner) {
+                    return;
+                }
+                var slot = document.createElement('div');
+                slot.className = 'inline-slot block-col block-col-' + slotWidth;
+                slot.appendChild(inner);
+                place.parentNode.insertBefore(slot, place.nextSibling);
+                place = slot;
+                rest -= UNITS[slotWidth];
+            }
+        });
+    }
+
+    // ---- Moving a block with its handle (mouse, pen or finger) ----
+
+    var drag = null;
+    var marker = document.createElement('div');
+    marker.className = 'inline-marker';
+    marker.hidden = true;
+    document.body.appendChild(marker);
+
+    function box(blocks) {
+        var boxes = blocks.map(function (block) {
+            return block.getBoundingClientRect();
+        });
+        return {
+            top: Math.min.apply(null, boxes.map(function (b) { return b.top; })),
+            bottom: Math.max.apply(null, boxes.map(function (b) { return b.bottom; })),
+            left: Math.min.apply(null, boxes.map(function (b) { return b.left; })),
+            right: Math.max.apply(null, boxes.map(function (b) { return b.right; }))
+        };
+    }
+
+    // Where the block would go if it were dropped here: {before: element or null, width, widths},
+    // and where to draw the marker.
+    function targetAt(x, y) {
+        var parent = drag.block.parentNode;
+        var others = blocksIn(parent).filter(function (block) {
+            return block !== drag.block;
+        });
+        // The rows as they are on the page now, with the block still in its place.
+        var rows = rowsOf(blocksIn(parent)).map(function (row) {
+            return row.filter(function (block) {
+                return block !== drag.block;
+            });
+        }).filter(function (row) {
+            return row.length > 0;
+        });
+        if (!rows.length) {
+            return null;
+        }
+        var area = parent.getBoundingClientRect();
+        var best = 0;
+        var distance = Infinity;
+        rows.forEach(function (row, index) {
+            var b = box(row);
+            var away = y < b.top ? b.top - y : (y > b.bottom ? y - b.bottom : 0);
+            if (away < distance) {
+                distance = away;
+                best = index;
+            }
+        });
+        var row = rows[best];
+        var edges = box(row);
+        var next = others[others.indexOf(row[row.length - 1]) + 1] || null;
+
+        if (stack && !narrow.matches) {
+            var zone = Math.min(60, (edges.bottom - edges.top) / 4);
+            var inside = y > edges.top + zone && y < edges.bottom - zone;
+            // A full block is mostly passed over on the way up or down: only its sides mean "beside".
+            var alone = row.length === 1 && widthOf(row[0]) === 'full';
+            var side = (area.right - area.left) / 4;
+            if (inside && (!alone || x < area.left + side || x > area.right - side)) {
+                var room = fit(row, drag.width);
+                if (room) {
+                    var at = row.length;
+                    row.some(function (block, index) {
+                        var b = block.getBoundingClientRect();
+                        var middle = (b.left + b.right) / 2;
+                        if (rtl ? x > middle : x < middle) {
+                            at = index;
+                            return true;
+                        }
+                        return false;
+                    });
+                    var near = (row[at] || row[row.length - 1]).getBoundingClientRect();
+                    var start = at < row.length;
+                    var line = (start !== rtl) ? near.left : near.right;
+                    return {
+                        before: row[at] || next, width: room.width, widths: room.widths,
+                        mark: {left: line - 3, top: edges.top, width: 6, height: edges.bottom - edges.top}
+                    };
+                }
+            }
+        }
+
+        var above = y < (edges.top + edges.bottom) / 2;
+        return {
+            before: above ? row[0] : next, width: null, widths: {},
+            mark: {left: area.left, top: (above ? edges.top : edges.bottom) - 3, width: area.right - area.left, height: 6}
+        };
+    }
+
+    function follow() {
+        drag.target = targetAt(drag.x, drag.y);
+        marker.hidden = !drag.target;
+        if (drag.target) {
+            ['left', 'top', 'width', 'height'].forEach(function (side) {
+                marker.style[side] = drag.target.mark[side] + 'px';
+            });
+        }
+    }
+
+    // Near the top or bottom of the window the page scrolls along.
+    function scrollAlong() {
+        if (!drag || !drag.moving) {
+            return;
+        }
+        var edge = 90;
+        var step = drag.y < edge ? drag.y - edge : (drag.y > window.innerHeight - edge ? drag.y - window.innerHeight + edge : 0);
+        if (step !== 0) {
+            window.scrollBy({top: step / 5, behavior: 'instant'});
+            follow();
+        }
+        window.requestAnimationFrame(scrollAlong);
+    }
+
+    function endDrag() {
+        if (drag) {
+            drag.block.classList.remove('is-dragging');
+            document.body.classList.remove('inline-dragging');
+            marker.hidden = true;
+        }
+        drag = null;
+    }
+
+    function drop(block, target) {
+        var parent = block.parentNode;
+        var before = blocksIn(parent);
+        var orderBefore = idsOf(before).join(',');
+        var widths = {};
+        Object.keys(target.widths).forEach(function (id) {
+            widths[id] = target.widths[id];
+        });
+        if (target.width && target.width !== widthOf(block)) {
+            widths[block.dataset.blockId] = target.width;
+        }
+        Array.prototype.forEach.call(parent.querySelectorAll(':scope > .inline-slot'), function (slot) {
+            parent.removeChild(slot);
+        });
+        var last = before[before.length - 1];
+        parent.insertBefore(block, target.before || (last === block ? block.nextSibling : last.nextSibling));
+        applyWidths(widths);
+        // Dropped on a line of its own, a narrow block must not end up in the row above or below.
+        if (!target.width && rowWith(block).length > 1) {
+            widths[block.dataset.blockId] = 'full';
+            applyWidths(widths);
+        }
+        refreshSlots();
+        var order = idsOf(blocksIn(parent));
+        if (order.join(',') === orderBefore && !Object.keys(widths).length) {
+            return;
+        }
+        post(block.dataset.orderUrl, block.dataset.csrf, {order: order, widths: widths}).then(function (result) {
+            if (result.ok) {
+                saySaved();
+                return;
+            }
+            sayFailed(result.data.error);
+            window.setTimeout(function () {
+                window.location.reload();
+            }, 1200);
+        });
+    }
+
+    function idsOf(blocks) {
+        return blocks.map(function (block) {
             return block.dataset.blockId;
         });
     }
 
-    var dragged = null;
-    var startOrder = '';
+    function wireGrip(block) {
+        var grip = block.querySelector('.inline-grip');
+        if (!grip || !block.dataset.orderUrl) {
+            return;
+        }
+        grip.addEventListener('pointerdown', function (event) {
+            if (event.button !== 0 || drag) {
+                return;
+            }
+            event.preventDefault();
+            grip.setPointerCapture(event.pointerId);
+            drag = {block: block, width: widthOf(block), fromX: event.clientX, fromY: event.clientY, x: event.clientX, y: event.clientY, moving: false, target: null};
+        });
+        grip.addEventListener('pointermove', function (event) {
+            if (!drag || drag.block !== block) {
+                return;
+            }
+            drag.x = event.clientX;
+            drag.y = event.clientY;
+            if (!drag.moving) {
+                if (Math.abs(drag.x - drag.fromX) + Math.abs(drag.y - drag.fromY) < 6) {
+                    return;
+                }
+                drag.moving = true;
+                block.classList.add('is-dragging');
+                document.body.classList.add('inline-dragging');
+                window.requestAnimationFrame(scrollAlong);
+            }
+            follow();
+        });
+        grip.addEventListener('pointerup', function () {
+            if (!drag || drag.block !== block) {
+                return;
+            }
+            var target = drag.moving ? drag.target : null;
+            endDrag();
+            if (target) {
+                flushSettings().then(function () {
+                    drop(block, target);
+                });
+            }
+        });
+        grip.addEventListener('pointercancel', endDrag);
+    }
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && drag) {
+            event.preventDefault();
+            endDrag();
+        }
+    });
 
     // The one shared left-side panel for a block's settings (_settings_panel.twig). At most
     // one block's own "inline-settings" form lives inside it at a time; closing (or opening
@@ -326,36 +729,98 @@
     var settingsPanelBody = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-body');
     var settingsPanelTitle = settingsPanel && settingsPanel.querySelector('.inline-settings-panel-title');
     var openSettings = null;
-    var originalBlockClassName = null;
-    // A dedicated, initially disabled stylesheet <link> for a live preview, never
-    // the real "/design/..." one (swapping that one's href broke finding it again
-    // on the very next preview, since it no longer matched "/design/" at all).
-    // Loaded alongside the real stylesheet, not instead of it - only carries the
-    // one block's own override rule, which wins by sitting later in the cascade.
-    var previewLink = null;
+    var originalWidth = null;
+    // Whether the open panel holds something not saved yet.
+    var settingsChanged = false;
+    var previewTimer = null;
 
-    function previewLinkEl() {
-        if (!previewLink) {
-            previewLink = document.createElement('link');
-            previewLink.rel = 'stylesheet';
-            previewLink.disabled = true;
-            document.head.appendChild(previewLink);
+    // The stylesheet with the blocks' backgrounds, shapes and text colours. While something
+    // in the panel is not saved yet, a second one with the draft values takes its place - the
+    // whole stylesheet, so a setting switched off is gone too. The real one is only set aside
+    // (media), never removed, so going back needs no loading.
+    var designLinks = document.querySelectorAll('link[rel="stylesheet"][href*="/design/"]');
+    var designLink = designLinks.length ? designLinks[designLinks.length - 1] : null;
+    var previewLink = null;
+    var styleTurn = 0;
+
+    function loadStyle(href, then) {
+        if (!designLink) {
+            return;
         }
-        return previewLink;
+        styleTurn += 1;
+        var turn = styleTurn;
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.addEventListener('load', function () {
+            // Something newer was asked for meanwhile.
+            if (turn !== styleTurn) {
+                link.parentNode.removeChild(link);
+                return;
+            }
+            then(link);
+        });
+        link.addEventListener('error', function () {
+            link.parentNode.removeChild(link);
+        });
+        link.href = href;
+        designLink.parentNode.insertBefore(link, (previewLink || designLink).nextSibling);
     }
 
-    function applyWidthClass(block, width) {
-        block.className = block.className.replace(/\bblock-col-\S+/g, '').trim() + ' block-col-' + (width || 'full');
+    function dropPreview() {
+        window.clearTimeout(previewTimer);
+        styleTurn += 1;
+        if (designLink) {
+            designLink.media = 'all';
+        }
+        if (previewLink) {
+            previewLink.parentNode.removeChild(previewLink);
+            previewLink = null;
+        }
+    }
+
+    // The saved values, once the panel's changes are stored.
+    function useDesign(url) {
+        window.clearTimeout(previewTimer);
+        if (!url) {
+            return;
+        }
+        loadStyle(url, function (link) {
+            designLink.parentNode.removeChild(designLink);
+            designLink = link;
+            if (previewLink) {
+                previewLink.parentNode.removeChild(previewLink);
+                previewLink = null;
+            }
+        });
+    }
+
+    function openBlock() {
+        return openSettings ? openSettings.closest('.inline-block') : null;
+    }
+
+    // A width that is saved by something else than the panel (inserting, moving) is what
+    // closing the panel goes back to from now on.
+    function keepWidth(block) {
+        if (block === openBlock()) {
+            originalWidth = widthOf(block);
+        }
     }
 
     function closeSettingsPanel() {
         if (openSettings) {
-            var block = openSettings.closest('.inline-block');
-            // Undo an unsaved live preview - a real save already cleared this
-            // (see saveSettings()), so this is a no-op right after saving.
-            previewLinkEl().disabled = true;
-            if (block && originalBlockClassName !== null) {
-                block.className = originalBlockClassName;
+            var block = openBlock();
+            // Undo what was only a preview - right after saving there is nothing left to undo.
+            if (settingsChanged) {
+                dropPreview();
+                openSettings.settingsForm.reset();
+                Array.prototype.forEach.call(openSettings.settingsForm.querySelectorAll('[data-background-toggle]'), function (select) {
+                    select.dispatchEvent(new Event('change'));
+                });
+                if (block) {
+                    setWidth(block, originalWidth);
+                }
+                settingsChanged = false;
+                refreshSlots();
             }
             openSettings.appendChild(openSettings.settingsForm);
             openSettings.open = false;
@@ -387,33 +852,44 @@
         settingsPanelBody.appendChild(form);
         if (block) {
             block.classList.add('is-settings-active');
-            originalBlockClassName = block.className;
+            originalWidth = widthOf(block);
         }
         settingsPanel.hidden = false;
         document.body.classList.add('inline-settings-open');
         openSettings = details;
+        settingsChanged = false;
     }
 
-    // A setting not yet saved, shown right away: just this one block's own rule,
-    // with the draft values, loaded as its own small stylesheet alongside the
-    // real one and winning by cascade order - nothing is written to the database
-    // until "Speichern".
+    // The values of a settings form, by name.
+    function settingsOf(form) {
+        var settings = {};
+        Array.prototype.forEach.call(form.elements, function (field) {
+            var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
+            if (!match || (field.type === 'radio' && !field.checked)) {
+                return;
+            }
+            settings[match[1]] = field.type === 'checkbox' ? field.checked : field.value;
+        });
+        return settings;
+    }
+
+    // A setting not yet saved, shown right away. Nothing is written until "Speichern".
     function previewSettings(form, block) {
         if (!block.dataset.previewUrl) {
             return;
         }
-        var params = [];
-        Array.prototype.forEach.call(form.elements, function (field) {
-            var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
-            if (!match) {
-                return;
-            }
-            var value = field.type === 'checkbox' ? (field.checked ? '1' : '') : field.value;
-            params.push('settings[' + match[1] + ']=' + encodeURIComponent(value));
+        var settings = settingsOf(form);
+        var params = Object.keys(settings).map(function (name) {
+            var value = settings[name] === true ? '1' : (settings[name] === false ? '' : settings[name]);
+            return 'settings[' + name + ']=' + encodeURIComponent(value);
         });
-        var link = previewLinkEl();
-        link.href = block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&');
-        link.disabled = false;
+        loadStyle(block.dataset.previewUrl + '?block=' + encodeURIComponent(block.dataset.blockId) + '&' + params.join('&'), function (link) {
+            if (previewLink) {
+                previewLink.parentNode.removeChild(previewLink);
+            }
+            previewLink = link;
+            designLink.media = 'not all';
+        });
     }
 
     // Wires one freshly rendered part of the page (the whole document at load, or just a block
@@ -452,64 +928,7 @@
         });
     });
 
-    selectAll(root, '.inline-block[data-block-id]').forEach(function (block) {
-        var grip = block.querySelector('.inline-grip');
-        if (!grip) {
-            return;
-        }
-        grip.addEventListener('mousedown', function () {
-            block.draggable = true;
-        });
-        grip.addEventListener('mouseup', function () {
-            block.draggable = false;
-        });
-        block.addEventListener('dragstart', function (event) {
-            dragged = block;
-            startOrder = orderOf(block.parentNode).join(',');
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', block.dataset.blockId);
-            block.classList.add('is-dragging');
-        });
-        block.addEventListener('dragover', function (event) {
-            if (!dragged || dragged === block || dragged.parentNode !== block.parentNode) {
-                return;
-            }
-            event.preventDefault();
-            var box = block.getBoundingClientRect();
-            var before = event.clientY < box.top + box.height / 2;
-            block.parentNode.insertBefore(dragged, before ? block : block.nextSibling);
-        });
-        block.addEventListener('dragend', function () {
-            block.draggable = false;
-            block.classList.remove('is-dragging');
-            if (!dragged) {
-                return;
-            }
-            var container = dragged.parentNode;
-            dragged = null;
-            var order = orderOf(container);
-            if (order.join(',') === startOrder) {
-                return;
-            }
-            say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
-            fetch(block.dataset.orderUrl, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
-                body: JSON.stringify({order: order})
-            }).then(function (response) {
-                if (!response.ok) {
-                    throw new Error('order');
-                }
-                say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
-            }).catch(function () {
-                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
-                window.setTimeout(function () {
-                    window.location.reload();
-                }, 1200);
-            });
-        });
-    });
+    selectAll(root, '.inline-block[data-block-id]').forEach(wireGrip);
 
     // "Einstellungen" moves its form into the one shared left-side panel instead of
     // unfolding inline - the panel's body is already in the page (_settings_panel.twig),
@@ -532,18 +951,21 @@
             if (!block) {
                 return;
             }
-            var timer = null;
             var onFieldChange = function (event) {
-                var isWidth = event.target.name && /\[settings\]\[width\]$/.test(event.target.name);
-                if (isWidth) {
-                    // No round trip needed at all: a pure class swap.
-                    applyWidthClass(block, event.target.value);
+                if (!event.target.name || !/\[settings\]/.test(event.target.name) || !openSettings || openSettings.settingsForm !== form) {
                     return;
                 }
-                window.clearTimeout(timer);
-                timer = window.setTimeout(function () {
+                settingsChanged = true;
+                if (/\[width\]$/.test(event.target.name)) {
+                    // No round trip needed at all: a pure class swap.
+                    setWidth(block, event.target.value);
+                    refreshSlots();
+                    return;
+                }
+                window.clearTimeout(previewTimer);
+                previewTimer = window.setTimeout(function () {
                     previewSettings(form, block);
-                }, 200);
+                }, 150);
             };
             form.addEventListener('input', onFieldChange);
             form.addEventListener('change', onFieldChange);
@@ -603,6 +1025,8 @@
     }
 
     wire(document);
+    refreshSlots();
+    narrow.addEventListener('change', refreshSlots);
 
     if (settingsPanel) {
         settingsPanel.querySelector('.inline-settings-panel-close').addEventListener('click', closeSettingsPanel);
@@ -648,138 +1072,177 @@
         } else if (form.classList.contains('inline-steps') && event.submitter && /^delete:/.test(event.submitter.value)) {
             deleteBlock(event, form);
         } else if (form.classList.contains('inline-settings-form')) {
-            saveSettings(event, form);
+            event.preventDefault();
+            saveSettings(form).then(function (ok) {
+                if (ok) {
+                    closeSettingsPanel();
+                }
+            });
+        } else if ((form.classList.contains('inline-steps') || form.classList.contains('inline-edit-form') || form.classList.contains('inline-widget-form'))
+            && (settingsChanged || waiting > 0) && form.requestSubmit) {
+            // These reload the page: first store what is still only in the panel or on its way.
+            event.preventDefault();
+            var submitter = event.submitter;
+            flushSettings().then(function (ok) {
+                if (ok) {
+                    form.requestSubmit(submitter);
+                }
+            });
         }
     });
 
-    function saveSettings(event, form) {
-        event.preventDefault();
-        // The form lives inside the shared panel while open, not inside its block anymore
-        // (see openSettingsFor) - fall back to closest() for the (JS-less) classic-submit case.
+    // Stores what is still only a preview in the open panel, and waits for everything already
+    // on its way. Whatever changes the page next (inserting, moving, deleting) builds on what
+    // the administrator sees, so that has to be on the server first.
+    function flushSettings() {
+        if (openSettings && settingsChanged) {
+            return saveSettings(openSettings.settingsForm);
+        }
+        return queue.then(function () {
+            return true;
+        });
+    }
+
+    // Resolves to whether it was stored.
+    function saveSettings(form) {
+        // The form lives inside the shared panel while open, not inside its block anymore.
         var block = form.ownerBlock || form.closest('.inline-block[data-block-id]');
         if (!block) {
-            return;
+            return Promise.resolve(false);
         }
-        var settings = {};
-        Array.prototype.forEach.call(form.elements, function (field) {
-            var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
-            if (!match) {
-                return;
-            }
-            if (field.type === 'checkbox') {
-                settings[match[1]] = field.checked;
-            } else {
-                settings[match[1]] = field.value;
-            }
-        });
-        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
-        fetch(block.dataset.pagePath + '/settings', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
-            body: JSON.stringify({block: block.dataset.blockId, settings: settings})
-        }).then(function (response) {
-            return response.json().then(function (data) {
-                return {ok: response.ok && data.ok, data: data};
-            });
-        }).then(function (result) {
+        var sent = settingsOf(form);
+        window.clearTimeout(previewTimer);
+        return post(block.dataset.pagePath + '/settings', block.dataset.csrf, {block: block.dataset.blockId, settings: sent}).then(function (result) {
             if (!result.ok) {
-                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
-                return;
+                sayFailed(result.data.error);
+                return false;
             }
-            // Resync fields the server rejected or clamped (e.g. an invalid colour, an
-            // out-of-range opacity) so the panel never shows a value that was not actually kept.
             var clean = result.data.settings || {};
+            var unchanged = JSON.stringify(settingsOf(form)) === JSON.stringify(sent);
             Array.prototype.forEach.call(form.elements, function (field) {
                 var match = field.name && field.name.match(/\[settings\]\[(\w+)\]$/);
-                if (!match || !(match[1] in clean)) {
+                if (!match) {
                     return;
                 }
-                if (field.type === 'checkbox') {
-                    field.checked = !!clean[match[1]];
+                // Show what the server really kept (an opacity out of range, say).
+                if (unchanged && match[1] in clean) {
+                    if (field.type === 'checkbox') {
+                        field.checked = !!clean[match[1]];
+                    } else if (field.type === 'radio') {
+                        field.checked = field.value === clean[match[1]];
+                    } else {
+                        field.value = clean[match[1]];
+                    }
+                }
+                // What is stored now is what closing the panel goes back to (form.reset()).
+                if (field.type === 'checkbox' || field.type === 'radio') {
+                    field.defaultChecked = field.checked;
+                } else if (field.options) {
+                    Array.prototype.forEach.call(field.options, function (option) {
+                        option.defaultSelected = option.selected;
+                    });
                 } else {
-                    field.value = clean[match[1]];
+                    field.defaultValue = field.value;
                 }
             });
-            // The settings just saved change what the real design stylesheet contains (a
-            // background, a shape, a block's column width) - swap to its new name so the
-            // change is visible right away, no full reload needed. The live preview's own
-            // separate stylesheet is no longer needed once the real one already has it.
-            if (result.data.design_url) {
-                var designLink = document.querySelector('link[href*="/design/"]');
-                if (designLink) {
-                    designLink.href = result.data.design_url;
-                }
+            if (unchanged) {
+                settingsChanged = false;
+                setWidth(block, clean.width || 'full');
+                refreshSlots();
+                useDesign(result.data.design_url);
             }
-            previewLinkEl().disabled = true;
-            if ('width' in clean) {
-                applyWidthClass(block, clean.width);
-                originalBlockClassName = block.className;
-            }
-            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
-            closeSettingsPanel();
-        }).catch(function () {
-            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+            keepWidth(block);
+            saySaved();
+            return true;
         });
+    }
+
+    // Where a "+" inserts: after which block, how wide, and what the others have to give up.
+    function placeOf(form, submitter) {
+        var plus = form.closest('details.inline-plus');
+        var beside = plus && plus.dataset.beside ? document.getElementById('inline-' + plus.dataset.beside) : null;
+        if (beside) {
+            var row = rowWith(beside);
+            var width = widthOf(beside);
+            var room = fit(row, width === 'full' ? 'half' : width);
+            var blocks = blocksIn(beside.parentNode);
+            var before = blocks[blocks.indexOf(beside) - 1];
+            return {
+                after: plus.dataset.side === 'before' ? (before ? before.dataset.blockId : 'start') : beside.dataset.blockId,
+                width: room ? room.width : 'full',
+                widths: room ? room.widths : {}
+            };
+        }
+        var action = form.querySelector('input[name="action"]');
+        action = action ? action.value : (submitter && submitter.name === 'action' ? submitter.value : 'add');
+        if (action === 'add') {
+            return {after: 'end', width: 'full', widths: {}};
+        }
+        var after = action.replace(/^insert:/, '');
+        var owner = document.getElementById('inline-' + after);
+        // The "+" under a block opens a new row, so it goes below everything beside that block.
+        if (owner && stack && !narrow.matches) {
+            var all = rowWith(owner);
+            after = all[all.length - 1].dataset.blockId;
+        }
+        return {after: after, width: stack ? 'full' : null, widths: {}};
     }
 
     function addBlock(event, form) {
-        var actionInput = form.querySelector('input[name="action"]');
-        var action = actionInput ? actionInput.value : (event.submitter && event.submitter.name === 'action' ? event.submitter.value : 'add');
-        var after = action === 'add' ? 'end' : action.replace(/^insert:/, '');
-        var addType = (event.submitter && event.submitter.name === 'add_type')
-            ? event.submitter.value
+        var submitter = event.submitter;
+        var addType = (submitter && submitter.name === 'add_type')
+            ? submitter.value
             : (form.elements.add_type ? form.elements.add_type.value : '');
-        if (!addType) {
+        var holder = form.closest('[data-page-path]');
+        if (!addType || !holder) {
             return;
         }
         event.preventDefault();
-        var holder = form.closest('[data-page-path]');
-        if (!holder) {
-            return;
-        }
-        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
-        fetch(holder.dataset.pagePath + '/add?edit=1', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': holder.dataset.csrf},
-            body: JSON.stringify({after: after, add_type: addType, 'return': form.elements['return'] ? form.elements['return'].value : ''})
-        }).then(function (response) {
-            return response.json().then(function (data) {
-                return {ok: response.ok && data.ok, data: data};
+        var details = form.closest('details');
+        flushSettings().then(function (ok) {
+            if (!ok) {
+                return null;
+            }
+            var place = placeOf(form, submitter);
+            return post(holder.dataset.pagePath + '/add?edit=1', holder.dataset.csrf, {
+                after: place.after, add_type: addType, width: place.width, widths: place.widths,
+                'return': form.elements['return'] ? form.elements['return'].value : ''
+            }).then(function (result) {
+                if (!result.ok) {
+                    sayFailed(result.data.error);
+                    return;
+                }
+                if (details) {
+                    details.open = false;
+                }
+                insertBlock(result.data, place);
+                saySaved();
+                useDesign(result.data.design_url);
             });
-        }).then(function (result) {
-            if (!result.ok) {
-                say(result.data.error || (bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.'), false);
-                return;
-            }
-            var firstBlock = document.querySelector('[id^="inline-"]');
-            var anchor = after === 'start' && firstBlock ? firstBlock
-                : (after === 'start' || after === 'end' ? (lastBlock() || bar) : document.getElementById('inline-' + after));
-            var position = after === 'start' && firstBlock ? 'beforebegin' : 'afterend';
-            if (!anchor) {
-                return;
-            }
-            anchor.insertAdjacentHTML(position, result.data.html);
-            var inserted = document.getElementById('inline-' + result.data.id);
-            if (inserted) {
-                // First the other scripts (the text editor): wire() moves the block's form into a dialog.
-                inserted.dispatchEvent(new CustomEvent('inline:block-inserted', {bubbles: true}));
-                wire(inserted);
-            }
-            var details = form.closest('details');
-            if (details) {
-                details.open = false;
-            }
-            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
-        }).catch(function () {
-            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
         });
     }
 
-    function lastBlock() {
-        var blocks = document.querySelectorAll('[id^="inline-"]');
-        return blocks.length ? blocks[blocks.length - 1] : null;
+    function insertBlock(data, place) {
+        var parent = container();
+        var blocks = blocksIn(parent);
+        var after = document.getElementById('inline-' + place.after);
+        if (place.after === 'start' && blocks.length) {
+            blocks[0].insertAdjacentHTML('beforebegin', data.html);
+        } else if (after || blocks.length) {
+            (after || blocks[blocks.length - 1]).insertAdjacentHTML('afterend', data.html);
+        } else if (stack) {
+            stack.insertAdjacentHTML('beforeend', data.html);
+        } else if (bar) {
+            bar.insertAdjacentHTML('afterend', data.html);
+        }
+        applyWidths(place.widths);
+        var inserted = document.getElementById('inline-' + data.id);
+        if (inserted) {
+            // First the other scripts (the text editor): wire() moves the block's form into a dialog.
+            inserted.dispatchEvent(new CustomEvent('inline:block-inserted', {bubbles: true}));
+            wire(inserted);
+        }
+        refreshSlots();
     }
 
     function deleteBlock(event, form) {
@@ -788,32 +1251,24 @@
         if (!block) {
             return;
         }
-        say(bar && bar.dataset.saving ? bar.dataset.saving : '…', true);
-        fetch(block.dataset.pagePath + '/delete?edit=1', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': block.dataset.csrf},
-            body: JSON.stringify({block: block.dataset.blockId})
-        }).then(function (response) {
-            return response.json().then(function (data) {
-                return {ok: response.ok && data.ok};
-            });
+        // What was only tried out on the block itself goes with it.
+        (openBlock() === block ? queue : flushSettings()).then(function () {
+            return post(block.dataset.pagePath + '/delete?edit=1', block.dataset.csrf, {block: block.dataset.blockId});
         }).then(function (result) {
             if (!result.ok) {
-                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                sayFailed(result.data.error);
                 return;
             }
             var details = block.querySelector('details.inline-edit');
             if (details && details.editDialog) {
                 details.editDialog.parentNode.removeChild(details.editDialog);
             }
-            if (openSettings && block.contains(openSettings)) {
+            if (openBlock() === block) {
                 closeSettingsPanel();
             }
             block.parentNode.removeChild(block);
-            say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
-        }).catch(function () {
-            say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+            refreshSlots();
+            saySaved();
         });
     }
 }());

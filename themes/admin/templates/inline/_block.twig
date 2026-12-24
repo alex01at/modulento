@@ -144,7 +144,7 @@
                         </div>
                         <div class="field">
                             <label for="shape-color-{{ id }}">{{ trans('core.home.shape_color') }}</label>
-                            <input id="shape-color-{{ id }}" type="color" name="blocks[{{ id }}][settings][shape_color]" value="{{ block.shape_color ?: '#ffffff' }}">
+                            <input id="shape-color-{{ id }}" type="color" name="blocks[{{ id }}][settings][shape_color]" value="{{ block.shape_color ?: (block.shape_top or block.shape_bottom ? '#ffffff' : design_accent()) }}">
                         </div>
                         <div class="field">
                             <label for="shape-style-{{ id }}">{{ trans('core.home.shape_style') }}</label>

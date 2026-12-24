@@ -5,6 +5,11 @@
 (function () {
     'use strict';
 
+    if (window.modulentoEditor) {
+        return;
+    }
+    window.modulentoEditor = true;
+
     var buttons = [
         ['p', 'formatBlock', 'p'],
         ['h2', 'formatBlock', 'h2'],

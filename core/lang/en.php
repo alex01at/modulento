@@ -1923,6 +1923,8 @@ return [
     'core.inline.close' => 'Close',
     'core.home.type.categories' => 'Categories',
     'core.inline.add_here' => 'Insert a section here',
+    'core.inline.add_before' => 'Insert to the left',
+    'core.inline.add_after' => 'Insert to the right',
     'core.inline.saving' => 'Saving …',
     'core.inline.saved' => 'Saved.',
     'core.inline.failed' => 'Not saved. Please try again.',

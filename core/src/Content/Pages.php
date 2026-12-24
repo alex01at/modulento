@@ -237,11 +237,11 @@ final class Pages
      *
      * @param array<string, array{label_key: string, text_fields: string[], template: string}> $extra App::pageBlockTypes()
      */
-    public function blockCss(array $extra = []): string
+    public function blockCss(array $extra = [], array $instead = []): string
     {
         $css = '';
         foreach (array_keys($this->all()) as $id) {
-            $css .= HomeLayout::cssFor($this->blocksFor($id, $extra));
+            $css .= HomeLayout::cssFor($instead[$id] ?? $this->blocksFor($id, $extra));
         }
 
         return $css;

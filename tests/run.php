@@ -4845,6 +4845,25 @@ $r = $postJson('/admin/home/add?edit=1', ['after' => 'default-hero', 'add_type' 
 check('inline editor: the buttons of a block just inserted lead back to the page it is on', ($r['json']['ok'] ?? false) === true
     && str_contains($r['json']['html'], 'name="return" value="/?edit=1"') && !str_contains($r['json']['html'], 'value="/admin/home?edit=1"'));
 
+// --- Side by side: inserting and moving say how a row is divided -----------------------------------
+$r = $postJson('/admin/home/add?edit=1', ['after' => 'default-hero', 'add_type' => 'text', 'width' => 'third', 'widths' => ['default-hero' => 'two_thirds', 'nope' => 'half']]);
+$besideId = (string) ($r['json']['id'] ?? '');
+check('inline editor: a block inserted beside another gets its width, the neighbour gives way', $byId($storedHome(), $besideId)['settings']['width'] === 'third'
+    && $byId($storedHome(), 'default-hero')['settings']['width'] === 'two_thirds' && str_contains($r['json']['html'], 'block-col-third') && str_starts_with($r['json']['design_url'], '/design/'));
+$ids = array_column($storedHome(), 'id');
+$r = $postJson('/admin/home/order', ['order' => array_reverse($ids), 'widths' => ['default-hero' => 'full', $besideId => 'gigantic']]);
+check('inline editor: order and widths are stored together, an unknown width is ignored', ($r['json']['ok'] ?? false) === true && array_column($storedHome(), 'id') === array_reverse($ids)
+    && !isset($byId($storedHome(), 'default-hero')['settings']['width']) && $byId($storedHome(), $besideId)['settings']['width'] === 'third'
+    && $byId($storedHome(), 'default-hero')['settings']['background_color'] === '#123456');
+$postJson('/admin/home/order', ['order' => $ids]);
+$sized = fn (string $id, string $width): array => ['id' => $id, 'settings' => ['width' => $width]];
+$after = fn (array $blocks, string $id): string => Modulento\Core\Content\BlockSettings::widthAfter($blocks, $id)['width'] ?? 'full';
+check('BlockSettings::widthAfter(): the same as the neighbour, else the rest of the row', $after([$sized('a', 'third')], 'a') === 'third' && $after([$sized('a', 'half')], 'a') === 'half'
+    && $after([$sized('a', 'two_thirds')], 'a') === 'third' && $after([$sized('a', 'full')], 'a') === 'full' && $after([$sized('a', 'half'), $sized('b', 'half')], 'b') === 'full');
+$preview = request($pdo, $config, 'GET', '/admin/home/preview-css?block=default-hero&settings[background_type]=&settings[shape_top]=1', 3, [], $withTeaser)['body'];
+check('settings preview: a background switched off is gone from the preview, everything else is there', !str_contains($preview, '#123456') && str_contains($preview, '.block-stack')
+    && str_contains($preview, '[data-home-block="default-hero"]::before') && str_contains($preview, 'filter: none'));
+
 $full = $storedHome();
 while (count($full) < Modulento\Core\Content\HomeLayout::MAX_BLOCKS) {
     $full[] = Modulento\Core\Content\HomeLayout::newBlock('text');
