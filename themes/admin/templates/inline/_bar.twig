@@ -5,11 +5,15 @@
    shown next to "done" - the home page has none, so it omits this). #}
 {% set permission = permission|default('core.settings.manage') %}
 {% if can(permission) %}
+{# Null on a page without drafts (the offer page): its changes are public at once. #}
+{% set draft = layout_draft(page_path) %}
 <div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-add-before="{{ trans('core.inline.add_before') }}" data-add-after="{{ trans('core.inline.add_after') }}" data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     {% if edit_mode(permission) %}
         <p><strong>{{ trans('core.inline.editing') }}</strong> <a href="{{ url(current_path()) }}">{{ trans('core.inline.done') }}</a>{% if settings_url is defined and settings_url %} · <a href="{{ settings_url }}">{{ trans('core.inline.page_settings') }}</a>{% endif %}</p>
+        {% if draft is null %}<p><small>{{ trans('core.draft.none') }}</small></p>{% endif %}
         <form method="post" action="{{ url(page_path) }}" class="inline-add">
             {{ csrf_field() }}
+            {% if draft %}<input type="hidden" name="version" value="{{ draft.version }}">{% endif %}
             <input type="hidden" name="return" value="{{ current_path() }}?edit=1">
             <label for="inline-add-type">{{ trans('core.home.add') }}</label>
             <select id="inline-add-type" name="add_type">
@@ -21,6 +25,7 @@
         </form>
         {% include '@admin/inline/_plus.twig' with {after: 'start', page_path: page_path, add_types: add_types, permission: permission} %}
         {% include '@admin/inline/_settings_panel.twig' %}
+        {% if draft %}{% include '@admin/inline/_draft.twig' with {page_path: page_path, draft: draft, return_path: current_path() ~ '?edit=1'} only %}{% endif %}
         {# A theme loads these for the settings permission only, and not all of them; each runs once. #}
         <link rel="stylesheet" href="{{ admin_asset('block-settings.css') }}">
         <script src="{{ admin_asset('editor.js') }}" defer></script>
@@ -28,7 +33,7 @@
         <script src="{{ admin_asset('colour-field.js') }}" defer></script>
         <script src="{{ admin_asset('inline-edit.js') }}" defer></script>
     {% else %}
-        <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a></p>
+        <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a>{% if draft and draft.dirty %} · {{ trans('core.draft.waiting') }}{% endif %}</p>
     {% endif %}
 </div>
 {% endif %}

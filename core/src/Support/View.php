@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Support;
 
+use Modulento\Core\Content\Drafts;
 use Modulento\Core\App;
 use Modulento\Core\Catalogue\OfferView;
 use Modulento\Core\Content\Shortcodes;
@@ -316,28 +317,27 @@ final class View
         // The name includes every block's own background/text style too (home and every
         // normal page alike, served together - see DesignController::stylesheet()), so
         // any of them changing busts the cache.
-        $this->twig->addFunction(new TwigFunction('design_url', fn (): string => $app->designUrl()));
+        $this->twig->addFunction(new TwigFunction('design_url', fn (): string => $app->draftScope === null ? $app->designUrl() : $app->draftDesignUrl($app->draftScope)));
         // A language the way <meta property="og:locale"> expects it ("de_DE").
         $this->twig->addFunction(new TwigFunction('og_locale', fn (string $locale): string => Locales::ogLocale($locale)));
         // The current accent colour (Administration → Design), for <meta name="theme-color">.
         $this->twig->addFunction(new TwigFunction('design_accent', fn (): string => (string) $app->design->values()['accent']));
         // The blocks of the home page, in the current language, enabled ones only.
-        $this->twig->addFunction(new TwigFunction('home_blocks', fn (bool $all = false): array => self::withShortcodes($app, $app->homeLayout->view(
-            $app->translator->locale(),
-            $app->locales->default(),
-            fn (string $key, array $params = []) => $translator->trans($key, $params),
-            $app->siteName(),
-            $all,
-            $app->pageBlockTypes()
-        ), $all)));
+        $this->twig->addFunction(new TwigFunction('home_blocks', fn (bool $all = false): array => self::withShortcodes($app, $app->draftView('home', $all), $all)));
         // The blocks of a content page, in the current language, enabled ones only.
-        $this->twig->addFunction(new TwigFunction('page_blocks', fn (int $pageId, bool $all = false): array => self::withShortcodes($app, $app->pages->view(
-            $pageId,
-            $app->translator->locale(),
-            $app->locales->default(),
-            $all,
-            $app->pageBlockTypes()
-        ), $all)));
+        $this->twig->addFunction(new TwigFunction('page_blocks', fn (int $pageId, bool $all = false): array => self::withShortcodes($app, $app->draftView('page:' . $pageId, $all), $all)));
+        // The draft behind an editing address: its version for the forms, and what the bar shows.
+        // Null where changes are public at once (the offer page).
+        $this->twig->addFunction(new TwigFunction('layout_draft', function (string $pagePath) use ($app): ?array {
+            $scope = Drafts::scopeOfPath($pagePath);
+            if ($scope === null) {
+                return null;
+            }
+            $state = $app->drafts->state($scope);
+            $account = $state['updated_by'] === null ? null : $app->accounts->findById($state['updated_by']);
+
+            return $state + ['updated_name' => $account === null ? '' : (string) (($account['display_name'] ?? '') ?: $account['email'])];
+        }));
         // Placeholders an extension registered (Registrar::shortcode()) in a piece of admin-written HTML.
         $this->twig->addFilter(new TwigFilter('shortcodes', fn (string $html): string => Shortcodes::expand($html, $app, $app->shortcodes()), ['is_safe' => ['html']]));
         // One usage line per registered placeholder, for the hint under a text editor.

@@ -251,6 +251,7 @@ final class PackageController extends Controller
                 // to whichever home page the newly active theme brings.
                 if ($before !== $target) {
                     $app->homeLayout->reset();
+                    $app->drafts->discard('home');
                 }
                 Session::flash('success', $this->trans('core.admin.themes.activated', ['id' => $target]));
                 // The one other theme that was active a moment ago, so the

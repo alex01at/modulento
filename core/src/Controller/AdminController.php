@@ -215,6 +215,7 @@ final class AdminController extends Controller
             // HomeLayout::isCustomized()); this only matters once it was.
             if ($before !== $params['id']) {
                 $this->app->homeLayout->reset();
+                $this->app->drafts->discard('home');
             }
             Session::flash('success', $this->trans('core.admin.themes.activated', ['id' => $params['id']]));
         }

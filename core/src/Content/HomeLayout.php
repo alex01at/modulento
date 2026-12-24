@@ -122,6 +122,17 @@ final class HomeLayout
             ];
         }
 
+        return self::normalise($data, $extra);
+    }
+
+    /**
+     * Blocks as they were stored, each with every key it needs; one of an unknown type is left out.
+     *
+     * @param array<mixed> $data
+     * @return list<array{id: string, type: string, enabled: bool, texts: array<string, array<string, string>>, settings: array<string, mixed>}>
+     */
+    public static function normalise(array $data, array $extra = []): array
+    {
         $blocks = [];
         foreach ($data as $block) {
             if (!is_array($block) || !in_array($block['type'] ?? '', self::types($extra), true)) {
@@ -144,13 +155,14 @@ final class HomeLayout
      * that language, else in the default language, else the wording of the core.
      *
      * @param Closure(string, array<string, string>): string $trans
+     * @param ?list<array<string, mixed>> $blocks instead of the published ones (a draft)
      * @param array<string, array{label_key: string, text_fields: string[], template: string}> $extra App::pageBlockTypes()
      * @return list<array<string, mixed>>
      */
-    public function view(string $locale, string $default, Closure $trans, string $siteName, bool $includeHidden = false, array $extra = []): array
+    public function view(string $locale, string $default, Closure $trans, string $siteName, bool $includeHidden = false, array $extra = [], ?array $blocks = null): array
     {
         $view = [];
-        foreach ($this->blocks($extra) as $block) {
+        foreach ($blocks ?? $this->blocks($extra) as $block) {
             if (!$block['enabled'] && !$includeHidden) {
                 continue;
             }

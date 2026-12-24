@@ -342,6 +342,8 @@ $pdo->exec("CREATE TABLE role_permission (role_id INTEGER REFERENCES role (id) O
 $pdo->exec("CREATE TABLE account_role (account_id INTEGER REFERENCES account (id) ON DELETE CASCADE, role_id INTEGER REFERENCES role (id) ON DELETE CASCADE)");
 $pdo->exec("CREATE TABLE extension (id TEXT PRIMARY KEY, version TEXT, enabled INTEGER)");
 $pdo->exec("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT)");
+$pdo->exec("CREATE TABLE layout_draft (scope TEXT PRIMARY KEY, seq INTEGER, version INTEGER, base_hash TEXT, updated_by INTEGER, updated_at TEXT)");
+$pdo->exec("CREATE TABLE layout_step (scope TEXT, seq INTEGER, tag TEXT, data TEXT, PRIMARY KEY (scope, seq))");
 // Mirrors what a fresh install's own installer now does: every module on
 // except subscriptions, so a plain site keeps making offers without plans.
 $pdo->exec("INSERT INTO setting VALUES ('core.languages', 'de,en'), ('core.default_language', 'de')");
@@ -454,6 +456,14 @@ function request(PDO $pdo, array $config, string $method, string $path, int|fals
         $app->router->dispatch($method, $app->path);
     }
     $body = (string) ob_get_clean();
+
+    // Changes to a page wait in its draft. Most tests look at the published page and are not
+    // about drafts: what they change is published at once, unless they ask to keep it.
+    if ($method === 'POST' && empty($GLOBALS['keepDrafts']) && preg_match('#^(?:/[a-z]{2})?/admin/(home|pages/(\d+))(/blocks)?(/(field|order|add|delete|settings))?(\?|$)#', $path, $layout) === 1) {
+        $status = http_response_code();
+        $app->drafts->publish(isset($layout[2]) && $layout[2] !== '' ? 'page:' . $layout[2] : 'home', null, true);
+        http_response_code($status);
+    }
 
     return ['called' => $called, 'status' => (int) http_response_code(), 'body' => $body, 'redirect' => $redirect];
 }
@@ -4754,14 +4764,6 @@ check('App::designUrl(): changes when a block\'s background changes, matches the
     && str_contains($get('/', null)['body'], 'href="' . $urlAfter . '"'));
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 
-// --- Live preview of settings not yet saved - a draft, never written to the database ---
-$beforePreviewBlocks = $bootDesignApp()->homeLayout->blocks([]);
-$previewResponse = $get('/admin/home/preview-css?block=default-hero&settings[background_type]=color&settings[background_color]=%23abcdef', 3);
-check('settings preview: a draft background is served as real CSS', $previewResponse['status'] === 200
-    && str_contains($previewResponse['body'], '[data-home-block="default-hero"]') && str_contains($previewResponse['body'], '#abcdef'));
-check('settings preview: nothing was actually saved - the stored blocks are unchanged', $bootDesignApp()->homeLayout->blocks([]) === $beforePreviewBlocks);
-check('settings preview: an unknown block is a plain 404, nothing blows up', $get('/admin/home/preview-css?block=nope', 3)['status'] === 404);
-
 // --- A new block inserted right after a non-full-width one continues its width ---
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
     'width' => 'third',
@@ -4849,7 +4851,7 @@ check('inline editor: the buttons of a block just inserted lead back to the page
 $r = $postJson('/admin/home/add?edit=1', ['after' => 'default-hero', 'add_type' => 'text', 'width' => 'third', 'widths' => ['default-hero' => 'two_thirds', 'nope' => 'half']]);
 $besideId = (string) ($r['json']['id'] ?? '');
 check('inline editor: a block inserted beside another gets its width, the neighbour gives way', $byId($storedHome(), $besideId)['settings']['width'] === 'third'
-    && $byId($storedHome(), 'default-hero')['settings']['width'] === 'two_thirds' && str_contains($r['json']['html'], 'block-col-third') && str_starts_with($r['json']['design_url'], '/design/'));
+    && $byId($storedHome(), 'default-hero')['settings']['width'] === 'two_thirds' && str_contains($r['json']['html'], 'block-col-third') && str_starts_with($r['json']['design_url'], '/admin/home/design/'));
 $ids = array_column($storedHome(), 'id');
 $r = $postJson('/admin/home/order', ['order' => array_reverse($ids), 'widths' => ['default-hero' => 'full', $besideId => 'gigantic']]);
 check('inline editor: order and widths are stored together, an unknown width is ignored', ($r['json']['ok'] ?? false) === true && array_column($storedHome(), 'id') === array_reverse($ids)
@@ -4860,9 +4862,73 @@ $sized = fn (string $id, string $width): array => ['id' => $id, 'settings' => ['
 $after = fn (array $blocks, string $id): string => Modulento\Core\Content\BlockSettings::widthAfter($blocks, $id)['width'] ?? 'full';
 check('BlockSettings::widthAfter(): the same as the neighbour, else the rest of the row', $after([$sized('a', 'third')], 'a') === 'third' && $after([$sized('a', 'half')], 'a') === 'half'
     && $after([$sized('a', 'two_thirds')], 'a') === 'third' && $after([$sized('a', 'full')], 'a') === 'full' && $after([$sized('a', 'half'), $sized('b', 'half')], 'b') === 'full');
-$preview = request($pdo, $config, 'GET', '/admin/home/preview-css?block=default-hero&settings[background_type]=&settings[shape_top]=1', 3, [], $withTeaser)['body'];
-check('settings preview: a background switched off is gone from the preview, everything else is there', !str_contains($preview, '#123456') && str_contains($preview, '.block-stack')
-    && str_contains($preview, '[data-home-block="default-hero"]::before') && str_contains($preview, 'filter: none'));
+// --- Drafts: what is changed on a page is public only once it is published --------------------------
+$GLOBALS['keepDrafts'] = true;
+$draftState = fn (string $scope = 'home'): array => $bootDesignApp()->drafts->state($scope);
+$publicHome = fn (): string => request($pdo, $config, 'GET', '/', null, [], $withTeaser)['body'];
+$editedHome = fn (): string => request($pdo, $config, 'GET', '/?edit=1', 3, [], $withTeaser)['body'];
+$heroTitle = fn (string $value, array $more = []): array => $postJson('/admin/home/field', $more + ['block' => 'default-hero', 'field' => 'title', 'locale' => 'de', 'value' => $value]);
+$liveBefore = $storedHome();
+check('drafts: without a change there is none', $draftState()['version'] === 0 && $draftState()['dirty'] === false);
+$r = $heroTitle('Erster Entwurf');
+check('drafts: a change is in the draft and in edit mode, the published page and its visitors do not see it', ($r['json']['draft']['dirty'] ?? false) === true && $r['json']['draft']['can_undo'] === true
+    && $storedHome() === $liveBefore && str_contains($editedHome(), 'Erster Entwurf') && !str_contains($publicHome(), 'Erster Entwurf'));
+check('drafts: an administrator without edit mode, or somebody without the permission in it, sees the published page',
+    !str_contains(request($pdo, $config, 'GET', '/', 3, [], $withTeaser)['body'], 'Erster Entwurf') && !str_contains(request($pdo, $config, 'GET', '/?edit=1', 1, [], $withTeaser)['body'], 'Erster Entwurf')
+    && !str_contains(request($pdo, $config, 'GET', '/?preview=1', null, [], $withTeaser)['body'], 'Erster Entwurf'));
+$r = $postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#0a0b0c'], 'version' => $r['json']['draft']['version']]);
+$draftCss = request($pdo, $config, 'GET', $r['json']['design_url'], 3, [], $withTeaser);
+check('drafts: the stylesheet of a draft is only for who may edit the page', str_contains($draftCss['body'], '#0a0b0c') && !str_contains($bootDesignApp()->designCss(), '#0a0b0c')
+    && !str_contains(request($pdo, $config, 'GET', $r['json']['design_url'], 1)['body'], '#0a0b0c') && str_contains($editedHome(), $r['json']['design_url']));
+$old = $r['json']['draft']['version'];
+$heroTitle('Zweiter Entwurf');
+$r = $heroTitle('Vom alten Stand', ['version' => $old]);
+check('drafts: a change made on an older state is refused, not mixed in', $r['status'] === 409 && $r['json']['code'] === 'core.draft.error.outdated' && !str_contains($editedHome(), 'Vom alten Stand'));
+$step = fn (string $action, array $more = []): array => $postJson('/admin/home/draft', $more + ['action' => $action])['json'];
+$step('undo');
+check('drafts: undo goes one step back', str_contains($editedHome(), 'Erster Entwurf') && str_contains($editedHome(), $draftState()['version'] . '"'));
+$step('undo');
+$r = $step('undo');
+check('drafts: undone back to the start, nothing is left to publish; redo brings it back', $r['draft']['dirty'] === false && $r['draft']['can_undo'] === false && $step('undo')['ok'] === true
+    && $step('redo')['draft']['dirty'] === true && str_contains($editedHome(), 'Erster Entwurf'));
+$r = $heroTitle('Anderer Weg');
+check('drafts: a change after an undo replaces what could be redone', $r['json']['draft']['can_redo'] === false);
+$postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#111111']]);
+$stepsNow = (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn();
+$postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#222222']]);
+check('drafts: dragging through a colour is one step', (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn() === $stepsNow);
+for ($i = 0; $i < 60; $i++) {
+    $bootDesignApp()->drafts->write('home', ['blocks' => [['texts' => ['de' => ['title' => 'Schritt ' . $i]]] + $liveBefore[0]], 'titles' => []], null);
+}
+check('drafts: the history is limited', (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn() === 51 && $draftState()['can_undo'] === true);
+$postTeaser('/admin/home', ['action' => 'discard']);
+check('drafts: discarding (without scripts) leaves the published page and no draft', $storedHome() === $liveBefore && $draftState()['version'] === 0);
+
+$postTeaser('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['partial' => '1', 'texts' => ['de' => ['title' => 'Ohne Skript']]]]]);
+$postTeaser('/admin/home', ['action' => 'undo']);
+$undone = !str_contains($editedHome(), 'Ohne Skript');
+$postTeaser('/admin/home', ['action' => 'redo']);
+$postTeaser('/admin/home', ['action' => 'publish']);
+check('drafts: saving, undoing, redoing and publishing work without scripts', $undone && str_contains($publicHome(), 'Ohne Skript') && $draftState()['version'] === 0);
+$heroTitle('Konflikt');
+$pdo->exec("UPDATE setting SET value = value || ' ' WHERE name = 'core.home_layout'");
+$r = $step('publish');
+check('drafts: a published page changed elsewhere is not overwritten unasked', $r['ok'] === false && $r['code'] === 'core.draft.error.live_changed' && !str_contains($publicHome(), 'Konflikt')
+    && $step('publish', ['force' => true])['ok'] === true && str_contains($publicHome(), 'Konflikt'));
+
+// A content page: its blocks and its title.
+$draftPage = $bootDesignApp()->pages->save(null, ['status' => 'published', 'role' => null, 'parent_id' => null, 'in_header' => false, 'in_footer' => false, 'in_home' => false, 'teaser_image' => null, 'position' => 0], ['de' => ['title' => 'Alter Titel', 'slug' => 'entwurfsseite', 'meta_description' => '', 'teaser' => '']])['id'];
+$postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => 'Neuer Titel']);
+$postJson("/admin/pages/$draftPage/blocks/add", ['after' => 'end', 'add_type' => 'text']);
+$pageBody = fn (string $query, ?int $as): string => request($pdo, $config, 'GET', '/entwurfsseite' . $query, $as)['body'];
+check('drafts: title and blocks of a page wait too', str_contains($pageBody('?edit=1', 3), 'Neuer Titel') && !str_contains($pageBody('', null), 'Neuer Titel') && $bootDesignApp()->pages->blocksFor($draftPage, []) === []
+    && $postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => ' '])['status'] === 422);
+$postJson("/admin/pages/$draftPage/blocks/draft", ['action' => 'publish']);
+check('drafts: publishing a page publishes its title and blocks', str_contains($pageBody('', null), 'Neuer Titel') && count($bootDesignApp()->pages->blocksFor($draftPage, [])) === 1);
+$postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => 'Noch einer']);
+$post('/admin/pages/' . $draftPage . '/delete', [], 3);
+check('drafts: deleting a page deletes its draft', (int) $pdo->query("SELECT COUNT(*) FROM layout_draft WHERE scope = 'page:$draftPage'")->fetchColumn() === 0);
+$GLOBALS['keepDrafts'] = false;
 
 $edges = fn (array $input): array => array_intersect_key(Modulento\Core\Content\BlockSettings::clean('text', $input), ['shape_top' => 1, 'shape_bottom' => 1]);
 check('BlockSettings::clean(): where the wave goes is one choice, the two separate values still work', $edges(['shape_edges' => 'both']) === ['shape_top' => true, 'shape_bottom' => true]
@@ -4929,7 +4995,7 @@ check('home pages block: can be added, starting with a count of 6', $pagesBlock 
 $homePage = $get('/')['body'];
 check('home pages block: the home page shows the opted-in teasers with picture and teaser text, not the others',
     str_contains($homePage, 'Neuigkeit Eins') && str_contains($homePage, 'Ein kurzer Anreißer.') && str_contains($homePage, $teaserImage)
-    && !str_contains($homePage, 'Nicht auf der Startseite') && !str_contains($homePage, 'Entwurf'));
+    && !str_contains($homePage, 'Nicht auf der Startseite') && !str_contains($homePage, 'Auch fehlen.'));
 $post('/admin/home', ['action' => 'save', 'blocks' => [$pagesBlock['id'] => ['enabled' => '1', 'settings' => ['count' => '1'], 'texts' => ['de' => ['heading' => 'Aktuelles']]]]], 3);
 check('home pages block: a count of 1 shows just the first', !str_contains($get('/')['body'], 'Neuigkeit Zwei'));
 $post('/admin/home', ['action' => 'delete:' . $pagesBlock['id']], 3);

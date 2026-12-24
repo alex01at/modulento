@@ -167,6 +167,20 @@ body.inline-dragging .inline-grip { cursor: grabbing; }
 .inline-widget-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .4rem; }
 .inline-widget-form input { min-width: 14rem; }
 .inline-widget-choice { font-style: italic; }
+/* The draft: undo, redo, discard, publish, always within reach at the bottom. */
+.inline-dock { position: fixed; inset-inline: 0; bottom: 0; z-index: 190; margin: 0; padding: .55rem 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--line); background: var(--ground); color: var(--text); box-shadow: 0 -4px 18px rgb(0 0 0 / .12); }
+.inline-dock p { margin: 0; font-size: .9rem; }
+.inline-dock-state::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-inline-end: .45rem; border-radius: 50%; background: #2e9e5b; }
+.inline-dock-state.is-dirty::before { background: #d98a00; }
+.inline-dock-buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
+.inline-dock-buttons button { padding: .35rem .8rem; font-size: .9rem; }
+.inline-dock-buttons button[aria-disabled="true"] { opacity: .4; }
+.inline-dock .inline-status { position: static; transform: none; padding: 0; box-shadow: none; background: none; }
+.inline-dock .inline-status button { margin-inline-start: .5rem; padding: .2rem .6rem; font-size: .85rem; }
+body.inline-has-dock { padding-bottom: 5rem; }
+body.inline-settings-open .inline-dock { inset-inline-start: var(--inline-settings-width); }
+/* In the panel everything goes into the draft by itself. */
+.inline-settings-panel .inline-settings-form > button[type="submit"] { display: none; }
 CSS;
 
     public function __construct(private Settings $settings)

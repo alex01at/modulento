@@ -95,21 +95,23 @@ final class Pages
      */
     public function setText(int $id, string $locale, string $field, string $value): ?string
     {
-        if ($field !== 'title') {
-            return null;
-        }
-        $value = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value));
-        if ($value === '' || mb_strlen($value) > 200) {
+        $value = $field === 'title' ? $this->cleanTitle($id, $locale, $value) : null;
+        if ($value === null) {
             return null;
         }
 
         $stmt = $this->db->prepare('UPDATE page_translation SET title = :value WHERE page_id = :id AND locale = :locale');
         $stmt->execute(['value' => $value, 'id' => $id, 'locale' => $locale]);
-        if ($stmt->rowCount() === 0 && !$this->hasText($id, $locale)) {
-            return null;
-        }
 
         return $value;
+    }
+
+    /** A title as it may be stored; null when it is empty, too long, or the page has no text in this language. */
+    public function cleanTitle(int $id, string $locale, string $value): ?string
+    {
+        $value = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value));
+
+        return $value === '' || mb_strlen($value) > 200 || !$this->hasText($id, $locale) ? null : $value;
     }
 
     private function hasText(int $id, string $locale): bool
@@ -181,10 +183,10 @@ final class Pages
      * @param array<string, array{label_key: string, text_fields: string[], template: string}> $extra App::pageBlockTypes()
      * @return list<array<string, mixed>>
      */
-    public function view(int $id, string $locale, string $default, bool $includeHidden = false, array $extra = []): array
+    public function view(int $id, string $locale, string $default, bool $includeHidden = false, array $extra = [], ?array $blocks = null): array
     {
         $view = [];
-        foreach ($this->blocksFor($id, $extra) as $block) {
+        foreach ($blocks ?? $this->blocksFor($id, $extra) as $block) {
             if (!$block['enabled'] && !$includeHidden) {
                 continue;
             }

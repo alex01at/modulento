@@ -1,0 +1,24 @@
+{# The draft of the page being edited: what state it is in, undo, redo, discard, publish. A form, so
+   it works without scripts; inline-edit.js sends the same actions without leaving the page.
+   Receives page_path, draft (layout_draft()) and return_path. #}
+<form method="post" action="{{ url(page_path) }}" class="inline-dock" id="inline-dock"
+      data-draft="{{ {version: draft.version, dirty: draft.dirty, can_undo: draft.can_undo, can_redo: draft.can_redo, live_changed: draft.live_changed}|json_encode }}"
+      data-dirty="{{ trans('core.draft.dirty') }}" data-clean="{{ trans('core.draft.clean') }}" data-reload="{{ trans('core.draft.reload') }}"
+      data-confirm-discard="{{ trans('core.draft.discard_confirm') }}" data-confirm-force="{{ trans('core.draft.force_confirm') }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="return" value="{{ return_path }}">
+    <input type="hidden" name="version" value="{{ draft.version }}">
+    <p class="inline-dock-state{{ draft.dirty ? ' is-dirty' }}">
+        <span class="inline-dock-text">{{ trans(draft.dirty ? 'core.draft.dirty' : 'core.draft.clean') }}</span>
+        {% if draft.dirty and draft.updated_name %}<small>{{ trans('core.draft.by', {name: draft.updated_name}) }}</small>{% endif %}
+    </p>
+    <div class="inline-dock-buttons">
+        <button type="submit" name="action" value="undo" class="btn-outline btn-sm" title="{{ trans('core.draft.undo') }} (Ctrl+Z)" aria-label="{{ trans('core.draft.undo') }}"><span aria-hidden="true">↶</span></button>
+        <button type="submit" name="action" value="redo" class="btn-outline btn-sm" title="{{ trans('core.draft.redo') }} (Ctrl+Y)" aria-label="{{ trans('core.draft.redo') }}"><span aria-hidden="true">↷</span></button>
+        <button type="submit" name="action" value="discard" class="btn-outline btn-sm">{{ trans('core.draft.discard') }}</button>
+        <button type="submit" name="action" value="publish" class="btn-sm">{{ trans('core.draft.publish') }}</button>
+    </div>
+    {% if draft.live_changed %}
+        <label class="checkbox inline-dock-force"><input type="checkbox" name="force" value="1"> <span>{{ trans('core.draft.force') }}</span></label>
+    {% endif %}
+</form>

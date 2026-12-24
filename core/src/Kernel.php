@@ -35,6 +35,7 @@ use Modulento\Core\Controller\CronController;
 use Modulento\Core\Controller\HomeController;
 use Modulento\Core\Controller\InboxController;
 use Modulento\Core\Controller\NotificationController;
+use Modulento\Core\Controller\LayoutController;
 use Modulento\Core\Controller\MediaController;
 use Modulento\Core\Controller\OfferController;
 use Modulento\Core\Controller\OrderController;
@@ -431,18 +432,19 @@ final class Kernel
         $router->post('/admin/design/reset', [DesignController::class, 'reset'], 'core.settings.manage');
         $router->get('/admin/offer-page', [AdminOfferPageController::class, 'index'], 'core.settings.manage');
         $router->post('/admin/offer-page', [AdminOfferPageController::class, 'save'], 'core.settings.manage');
-        $router->post('/admin/home/field', [AdminHomeController::class, 'field'], 'core.settings.manage');
-        $router->post('/admin/home/order', [AdminHomeController::class, 'order'], 'core.settings.manage');
-        $router->post('/admin/home/add', [AdminHomeController::class, 'add'], 'core.settings.manage');
-        $router->post('/admin/home/delete', [AdminHomeController::class, 'delete'], 'core.settings.manage');
-        $router->post('/admin/home/settings', [AdminHomeController::class, 'settings'], 'core.settings.manage');
-        $router->get('/admin/home/preview-css', [AdminHomeController::class, 'previewCss'], 'core.settings.manage');
+        // The blocks of the home page and of a content page: the same requests, see LayoutController.
+        foreach (['/admin/home' => 'core.settings.manage', '/admin/pages/{id}/blocks' => 'core.pages.manage'] as $base => $permission) {
+            $router->post($base, [LayoutController::class, 'save'], $permission);
+            foreach (['field', 'order', 'add', 'delete', 'settings', 'draft'] as $request) {
+                $router->post($base . '/' . $request, [LayoutController::class, $request], $permission);
+            }
+            $router->get($base . '/design/{name}', [LayoutController::class, 'stylesheet'], $permission);
+        }
         $router->post('/admin/offer-page/order', [AdminOfferPageController::class, 'order'], 'core.settings.manage');
         $router->post('/admin/offer-page/field', [AdminOfferPageController::class, 'field'], 'core.settings.manage');
         $router->post('/admin/offer-page/add', [AdminOfferPageController::class, 'add'], 'core.settings.manage');
         $router->post('/admin/offer-page/delete', [AdminOfferPageController::class, 'delete'], 'core.settings.manage');
         $router->get('/admin/home', [AdminHomeController::class, 'index'], 'core.settings.manage');
-        $router->post('/admin/home', [AdminHomeController::class, 'save'], 'core.settings.manage');
         $router->get('/admin/widgets', [AdminWidgetController::class, 'index'], 'core.settings.manage');
         $router->get('/admin/widgets/new', [AdminWidgetController::class, 'create'], 'core.settings.manage');
         $router->post('/admin/widgets/new', [AdminWidgetController::class, 'save'], 'core.settings.manage');
@@ -458,14 +460,7 @@ final class Kernel
         $router->post('/admin/media/{id}/delete', [AdminMediaController::class, 'delete'], 'core.media.manage');
         $router->get('/admin/pages', [PageController::class, 'index'], 'core.pages.manage');
         $router->get('/admin/pages/new', [PageController::class, 'edit'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/field', [PageController::class, 'field'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks', [PageController::class, 'blocks'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks/field', [PageController::class, 'blockField'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks/order', [PageController::class, 'blockOrder'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks/add', [PageController::class, 'blockAdd'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks/delete', [PageController::class, 'blockDelete'], 'core.pages.manage');
-        $router->post('/admin/pages/{id}/blocks/settings', [PageController::class, 'blockSettings'], 'core.pages.manage');
-        $router->get('/admin/pages/{id}/blocks/preview-css', [PageController::class, 'blockPreviewCss'], 'core.pages.manage');
+        $router->post('/admin/pages/{id}/field', [LayoutController::class, 'title'], 'core.pages.manage');
         $router->post('/admin/pages/new', [PageController::class, 'save'], 'core.pages.manage');
         $router->get('/admin/pages/{id}', [PageController::class, 'edit'], 'core.pages.manage');
         $router->post('/admin/pages/{id}', [PageController::class, 'save'], 'core.pages.manage');
@@ -703,6 +698,7 @@ final class Kernel
         $app->addExportable('core.home', 'core.export.home', static fn (App $app): array => $app->homeLayout->blocks($app->pageBlockTypes()),
             static function ($data, App $app): void {
                 $app->homeLayout->save(is_array($data) ? $data : [], $app->pageBlockTypes());
+                $app->drafts->discard('home');
             });
         $app->addExportable('core.menu', 'core.export.menu', static fn (App $app): array => $app->customMenu->storedItems(),
             static function ($data, App $app): void {
