@@ -1835,6 +1835,7 @@ return [
     'core.home.editor_intro' => 'Sections in the order they appear on the home page. Texts exist for every language of the website; where a text is missing, the default language is shown. Extensions show their sections below this list.',
     'core.home.saved' => 'The home page has been saved.',
     'core.home.changed' => 'The home page has been changed.',
+    'core.home.limit' => 'A page cannot have more than {max} sections. Remove one first.',
     'core.home.reset' => 'Restore the default',
     'core.home.reset_hint' => 'Your own home page is discarded and the default applies again.',
     'core.home.reset_done' => 'The home page shows the default again.',

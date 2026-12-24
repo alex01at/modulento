@@ -197,6 +197,12 @@ final class PageController extends Controller
             $blocks = $this->step($blocks, $match[1], $match[2]);
         }
 
+        if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+            Session::flash('error', $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS]));
+            $this->redirect($this->safeReturn('/admin/pages/' . $id . '?edit=1'));
+            return;
+        }
+
         $pages->saveBlocks($id, $blocks, $extra);
         if (!str_contains($action, 'widget')) {
             Session::flash('success', $this->trans($action === 'save' ? 'core.admin.pages.content_saved' : 'core.home.changed'));
@@ -238,8 +244,13 @@ final class PageController extends Controller
             return;
         }
 
+        if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+            $this->json(['ok' => false, 'error' => $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS])], 422);
+            return;
+        }
+
         $pages->saveBlocks($id, $blocks, $extra);
-        $html = $this->renderBlock($id, $newId, $extra);
+        $html = $this->renderBlock($id, $newId, $extra, $this->safePath(is_array($data) ? ($data['return'] ?? null) : null, '/admin/pages/' . $id));
         if ($html === null) {
             $this->json(['ok' => false], 422);
             return;
@@ -354,7 +365,7 @@ final class PageController extends Controller
     }
 
     /** The rendered inline fragment of one block of a page, or null if it is not there (e.g. MAX_BLOCKS). */
-    private function renderBlock(int $pageId, ?string $blockId, array $extra): ?string
+    private function renderBlock(int $pageId, ?string $blockId, array $extra, string $returnPath): ?string
     {
         if ($blockId === null) {
             return null;
@@ -372,7 +383,7 @@ final class PageController extends Controller
                     'deletable' => true,
                     'add_types' => HomeLayout::typeLabels($extra),
                     'permission' => 'core.pages.manage',
-                    'return_path' => '/admin/pages/' . $pageId . '?edit=1',
+                    'return_path' => $returnPath,
                 ]);
             }
         }
@@ -435,20 +446,26 @@ final class PageController extends Controller
             }
             $input = $posted[$id];
             $type = $block['type'];
+            $partial = isset($input['partial']);
 
             $locale = $this->app->translator->locale();
             $texts = $block['texts'];
             foreach (HomeLayout::textFields($this->app->pageBlockTypes())[$type] as $field) {
-                $value = is_string($input['texts'][$locale][$field] ?? null) ? $input['texts'][$locale][$field] : '';
-                $texts[$locale][$field] = HomeLayout::clean($type, $field, $value);
+                $value = $input['texts'][$locale][$field] ?? null;
+                if ($partial && !is_string($value)) {
+                    continue;
+                }
+                $texts[$locale][$field] = HomeLayout::clean($type, $field, is_string($value) ? $value : '');
             }
 
             $blocks[] = [
                 'id' => $id,
                 'type' => $type,
-                'enabled' => isset($input['enabled']),
+                'enabled' => $partial ? $block['enabled'] : isset($input['enabled']),
                 'texts' => $texts,
-                'settings' => $this->cleanSettings($type, (array) ($input['settings'] ?? [])),
+                'settings' => $partial && !isset($input['settings'])
+                    ? $block['settings']
+                    : $this->cleanSettings($type, (array) ($input['settings'] ?? [])),
             ];
         }
 

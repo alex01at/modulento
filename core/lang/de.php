@@ -1835,6 +1835,7 @@ return [
     'core.home.editor_intro' => 'Bereiche in der Reihenfolge, in der sie auf der Startseite erscheinen. Texte gibt es für jede Sprache der Website; fehlt ein Text, steht der der Standardsprache dort. Erweiterungen zeigen ihre Bereiche unterhalb dieser Liste.',
     'core.home.saved' => 'Die Startseite wurde gespeichert.',
     'core.home.changed' => 'Die Startseite wurde geändert.',
+    'core.home.limit' => 'Mehr als {max} Bereiche sind auf einer Seite nicht möglich. Entferne zuerst einen.',
     'core.home.reset' => 'Standard wiederherstellen',
     'core.home.reset_hint' => 'Die eigene Startseite wird verworfen und der Standard gilt wieder.',
     'core.home.reset_done' => 'Die Startseite zeigt wieder den Standard.',

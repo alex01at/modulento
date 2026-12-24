@@ -4780,6 +4780,106 @@ check('home editor: inserting after a full-width block stays full width (no "wid
 $post('/admin/home', ['action' => 'delete:' . $blocksAfterFullInsert[$fullInsertedIndex]['id']], 3);
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 
+// --- Editing on the page itself never loses what it does not show ---------------------------------
+// The JSON endpoints read php://input, which a test cannot fill: a stand-in for the wrapper, for one request.
+if (!class_exists('TestPhpInput')) {
+    final class TestPhpInput
+    {
+        public static string $body = '';
+        /** @var resource|null */
+        public $context;
+        private int $at = 0;
+        public function stream_open(string $path): bool { return $path === 'php://input'; }
+        public function stream_read(int $count): string { $part = substr(self::$body, $this->at, $count); $this->at += strlen($part); return $part; }
+        public function stream_eof(): bool { return $this->at >= strlen(self::$body); }
+        public function stream_stat(): array { return []; }
+    }
+}
+$withTeaser = function (Modulento\Core\App $app): void {
+    $app->addPageBlockType('example.teaser', 'core.home.type.text', ['heading'], 'home/_categories.twig');
+};
+$postJson = function (string $path, array $data) use ($pdo, $config, $withTeaser): array {
+    TestPhpInput::$body = (string) json_encode($data);
+    stream_wrapper_unregister('php');
+    stream_wrapper_register('php', TestPhpInput::class);
+    try {
+        $r = request($pdo, $config, 'POST', $path, 3, [], $withTeaser);
+    } finally {
+        stream_wrapper_restore('php');
+    }
+
+    return $r + ['json' => json_decode($r['body'], true)];
+};
+$postTeaser = fn (string $path, array $fields): array => request($pdo, $config, 'POST', $path, 3, $fields, $withTeaser);
+$storedHome = fn (): array => json_decode((string) $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn(), true);
+$byId = fn (array $blocks, string $id): ?array => array_values(array_filter($blocks, fn (array $b) => $b['id'] === $id))[0] ?? null;
+$homeBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
+
+$postTeaser('/admin/home', ['action' => 'add', 'add_type' => 'example.teaser']);
+$typesOf = fn (): array => array_column($storedHome(), 'type');
+check('inline editor: the extension\'s block is on the home page', in_array('example.teaser', $typesOf(), true));
+$r = $postJson('/admin/home/field', ['block' => 'default-hero', 'field' => 'title', 'locale' => 'de', 'value' => 'Direkt geändert']);
+check('inline editor: a text changed on the spot is saved, and the blocks of an extension stay', ($r['json']['ok'] ?? false) === true
+    && $byId($storedHome(), 'default-hero')['texts']['de']['title'] === 'Direkt geändert' && in_array('example.teaser', $typesOf(), true));
+
+$exportApp = $bootDesignApp();
+$withTeaser($exportApp);
+$exportedHome = ($exportApp->exportables()['core.home']['export'])($exportApp);
+($exportApp->exportables()['core.home']['import'])($exportedHome, $exportApp);
+check('export/import: the home page keeps the blocks of extensions', in_array('example.teaser', array_column($exportedHome, 'type'), true) && in_array('example.teaser', $typesOf(), true));
+
+$postTeaser('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['partial' => '1', 'settings' => ['width' => 'half', 'background_type' => 'color', 'background_color' => '#123456']]]]);
+$hero = $byId($storedHome(), 'default-hero');
+check('inline editor: the settings form without scripts saves the settings and keeps texts and visibility', $hero['settings']['width'] === 'half'
+    && $hero['settings']['background_color'] === '#123456' && $hero['texts']['de']['title'] === 'Direkt geändert' && $hero['enabled'] === true);
+$postTeaser('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['partial' => '1', 'texts' => ['de' => ['title' => 'Aus dem Dialog', 'button_label' => 'Nur deutsch']]]]]);
+$heroAfterText = $byId($storedHome(), 'default-hero');
+check('inline editor: the text form keeps the settings', $heroAfterText['settings'] === $hero['settings'] && $heroAfterText['texts']['de']['title'] === 'Aus dem Dialog' && $heroAfterText['enabled'] === true);
+
+$editPage = request($pdo, $config, 'GET', '/?edit=1', 3, [], $withTeaser)['body'];
+check('inline editor: the text form is filled with what is stored', preg_match('/name="blocks\[default-hero\]\[texts\]\[de\]\[title\]" value="Aus dem Dialog"/', $editPage) === 1);
+$editPageEn = request($pdo, $config, 'GET', '/en?edit=1', 3, [], $withTeaser)['body'];
+check('inline editor: another language shows the default language\'s text only as a hint, not as its own', preg_match('/name="blocks\[default-hero\]\[texts\]\[en\]\[button_label\]" value="" maxlength="300" placeholder="Nur deutsch"/', $editPageEn) === 1);
+
+$r = $postJson('/admin/home/add?edit=1', ['after' => 'default-hero', 'add_type' => 'text', 'return' => '/?edit=1']);
+check('inline editor: the buttons of a block just inserted lead back to the page it is on', ($r['json']['ok'] ?? false) === true
+    && str_contains($r['json']['html'], 'name="return" value="/?edit=1"') && !str_contains($r['json']['html'], 'value="/admin/home?edit=1"'));
+
+$full = $storedHome();
+while (count($full) < Modulento\Core\Content\HomeLayout::MAX_BLOCKS) {
+    $full[] = Modulento\Core\Content\HomeLayout::newBlock('text');
+}
+$pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([json_encode($full)]);
+$r = $postJson('/admin/home/add?edit=1', ['after' => 'start', 'add_type' => 'text']);
+$postTeaser('/admin/home', ['action' => 'duplicate:default-hero']);
+check('home editor: a full page refuses another block instead of dropping its last one', $r['status'] === 422 && str_contains((string) ($r['json']['error'] ?? ''), '30')
+    && array_column($storedHome(), 'id') === array_column($full, 'id'));
+
+$offerBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.offer_layout'")->fetchColumn();
+$offerApp = $bootDesignApp();
+$offerApp->offerLayout->save([['id' => 'offertext', 'type' => 'text', 'enabled' => true, 'texts' => ['de' => ['heading' => 'Kopf', 'body' => '<p>Text</p>', 'button_label' => 'Los', 'button_url' => '/x']]]]);
+$post('/admin/offer-page', ['action' => 'save', 'blocks' => ['offertext' => ['partial' => '1', 'texts' => ['de' => ['heading' => 'Neu', 'button_label' => 'Weiter']]]]], 3);
+$offerText = $bootDesignApp()->offerLayout->blocks()[0];
+check('offer page: the text form saves the button too and keeps what it does not send', $offerText['texts']['de'] === ['heading' => 'Neu', 'body' => '<p>Text</p>', 'button_label' => 'Weiter', 'button_url' => '/x'] && $offerText['enabled'] === true
+    && $bootDesignApp()->offerLayout->view('en', 'de')[0]['raw_texts']['heading'] === '');
+$bootDesignApp()->offerLayout->reset();
+if ($offerBefore !== false) {
+    $pdo->prepare("INSERT INTO setting (name, value) VALUES ('core.offer_layout', ?)")->execute([$offerBefore]);
+}
+
+$resetApp = $bootDesignApp();
+$resetApp->homeLayout->reset();
+check('settings: a removed setting is gone at once, not only on the next request', $resetApp->homeLayout->isCustomized() === false);
+$pdo->prepare("INSERT INTO setting (name, value) VALUES ('core.home_layout', ?)")->execute([$homeBefore]);
+
+$pdo->exec("INSERT INTO page (status, position, created_at, updated_at) VALUES ('draft', 90, '2026-01-01 00:00:00', '2026-01-01 00:00:00')");
+$oldPageId = (int) $pdo->lastInsertId();
+$pdo->exec("INSERT INTO page_translation (page_id, locale, title, slug, body) VALUES ($oldPageId, 'de', 'Alt', 'alt-seite-test', '<p>Alt</p>')");
+check('pages: the converted text of an old page has an id of its own', $bootDesignApp()->pages->blocksFor($oldPageId)[0]['id'] === 'legacy-' . $oldPageId);
+$pdo->exec("UPDATE page SET blocks = '[{\"id\":\"legacy-body\",\"type\":\"text\"}]' WHERE id = $oldPageId");
+check('pages: also when it was already saved under the shared one', $bootDesignApp()->pages->blocksFor($oldPageId)[0]['id'] === 'legacy-' . $oldPageId);
+$bootDesignApp()->pages->delete($oldPageId);
+
 // --- Generic field-name conventions any pageBlockType() extension can reuse ------------------------
 check('home block clean(): button2_url gets the same URL validation as button_url, by field name alone, for any block type', Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', 'javascript:alert(1)') === ''
     && Modulento\Core\Content\HomeLayout::clean('an-extensions-own-type', 'button2_url', '/account/provider') === '/account/provider');
