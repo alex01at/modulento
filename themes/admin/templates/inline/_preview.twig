@@ -1,0 +1,13 @@
+{# The draft as visitors would see it, in a frame as wide as a phone, a tablet or a computer. Opened by
+   inline-edit.js from the link in _draft.twig, which without scripts opens it in a tab of its own. #}
+<dialog class="inline-preview" id="inline-preview" data-size="phone">
+    <div class="inline-preview-head">
+        <div class="inline-preview-sizes" role="group" aria-label="{{ trans('core.preview.size') }}">
+            {% for size in ['phone', 'tablet', 'laptop', 'full'] %}
+                <button type="button" data-size="{{ size }}" aria-pressed="{{ size == 'phone' ? 'true' : 'false' }}">{{ trans('core.preview.' ~ size) }}</button>
+            {% endfor %}
+        </div>
+        <button type="button" class="inline-edit-dialog-close" aria-label="{{ trans('core.inline.close') }}">&times;</button>
+    </div>
+    <div class="inline-preview-stage"><iframe title="{{ trans('core.preview.title') }}"></iframe></div>
+</dialog>

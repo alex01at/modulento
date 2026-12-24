@@ -7,8 +7,13 @@
 {% set id = block.id %}
 {% set permission = permission|default('core.settings.manage') %}
 {% set version = layout_draft(page_path).version ?? null %}
+{# Where the block's one picture is kept, if it has one: a setting of the picture block, else a text field. #}
+{% set picture = version is null ? '' : (block.type == 'image' ? 'media' : ('image' in fields ? 'image' : '')) %}
+{% set picture_url = picture == 'media' ? (block.media ?? '') : (picture ? (block.texts.image ?? '') : '') %}
+{% set borrowed = locale() != default_locale() and block.raw_texts|default({})|filter(v => v)|length == 0 and block.texts|filter(v => v)|length > 0 %}
 <div class="inline-block block-col block-col-{{ block.width }}{{ block.enabled ? '' : ' is-hidden-block' }}" id="inline-{{ id }}" data-block-id="{{ id }}"
      data-field-url="{{ url(page_path) }}/field" data-order-url="{{ url(page_path) }}/order"
+     {% if picture %}data-picture="{{ picture }}" data-picture-url="{{ picture_url }}"{% endif %}
      data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     <div class="inline-tools">
         <div class="inline-head">
@@ -16,6 +21,7 @@
                 <span class="inline-grip" title="{{ trans('core.inline.move') }}" aria-hidden="true">⠿</span>
                 <strong>{{ trans(label_key) }}</strong>
                 {% if not block.enabled %}<span class="badge badge-disabled">{{ trans('core.inline.hidden') }}</span>{% endif %}
+                {% if borrowed %}<span class="inline-tag">{{ trans('core.inline.borrowed', {language: locale_name(default_locale())}) }}</span>{% endif %}
             </p>
 
             <form method="post" action="{{ url(page_path) }}" class="inline-steps">
@@ -103,6 +109,10 @@
         {% endif %}
     </div>
 
+    {# Needs inline-edit.js, which shows it; without scripts the picture is chosen in the forms above. #}
+    {% if picture and block.enabled %}
+        <p class="inline-picture-choice{{ picture_url ? '' : ' is-empty' }}" hidden><button type="button" class="btn-outline btn-sm">{{ trans(picture_url ? 'core.picture.swap' : 'core.picture.choose') }}</button></p>
+    {% endif %}
     {% if block.enabled %}
         {% include partial with block_context(block) %}
     {% else %}

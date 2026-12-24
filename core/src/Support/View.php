@@ -256,7 +256,7 @@ final class View
         )));
         // The editable page this is, with the link that turns editing on, for the account that may edit it; null otherwise.
         $this->twig->addFunction(new TwigFunction('editable_page', function () use ($app, $auth): ?array {
-            if (!$auth->can('core.settings.manage') || $auth->impersonator() !== null) {
+            if (!$auth->can('core.settings.manage') || $auth->impersonator() !== null || $app->previewing) {
                 return null;
             }
             $path = $app->path;
@@ -276,6 +276,9 @@ final class View
         // permission (the settings one by default, for the home and offer pages), "?edit=1".
         $this->twig->addFunction(new TwigFunction('edit_mode', fn (string $permission = 'core.settings.manage'): bool => $auth->can($permission)
             && $auth->impersonator() === null && ($_GET['edit'] ?? '') === '1'));
+        // Whether a draft is shown as visitors would see it: nothing for administrators then.
+        $this->twig->addFunction(new TwigFunction('preview_mode', fn (): bool => $app->previewing));
+        $this->twig->addFunction(new TwigFunction('default_locale', fn (): string => $app->locales->default()));
         // Every widget that can be inserted, shipped and own, with its label.
         $this->twig->addFunction(new TwigFunction('widget_options', fn (): array => $app->widgets->all(
             fn (string $key) => $translator->trans($key)

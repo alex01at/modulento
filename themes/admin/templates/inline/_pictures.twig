@@ -1,0 +1,23 @@
+{# Choosing a picture of the media library, opened by inline-edit.js: for a block that shows one, by a
+   click on a picture, or next to a picture field. One dialog for the whole page; its thumbnails are
+   only loaded once it opens. #}
+<dialog class="inline-pictures" id="inline-pictures" data-choose="{{ trans('core.picture.choose') }}">
+    <div class="inline-edit-dialog-head">
+        <p>{{ trans('core.picture.choose') }}</p>
+        <button type="button" class="inline-edit-dialog-close" aria-label="{{ trans('core.inline.close') }}">&times;</button>
+    </div>
+    {% if can('core.media.manage') %}
+        <form method="post" action="{{ url('/admin/media/pick') }}" enctype="multipart/form-data" class="inline-picture-upload">
+            {{ csrf_field() }}
+            <label for="inline-picture-file">{{ trans('core.picture.upload') }}</label>
+            <input id="inline-picture-file" type="file" name="file" accept="image/jpeg,image/png,image/webp">
+        </form>
+    {% endif %}
+    <p class="inline-picture-problem" role="alert"></p>
+    <div class="inline-picture-grid">
+        <button type="button" data-url="" class="inline-picture-none">{{ trans('core.home.picture_none') }}</button>
+        {% for picture in library_pictures() %}
+            <button type="button" data-url="{{ picture.url }}" title="{{ picture.title }}"><img src="{{ picture.url }}" alt="{{ picture.title ?: picture.url }}" loading="lazy"></button>
+        {% endfor %}
+    </div>
+</dialog>

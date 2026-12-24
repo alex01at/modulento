@@ -46,6 +46,19 @@ final class AdminMediaController extends Controller
         $this->redirect('/admin/media');
     }
 
+    /** An upload from the picture dialog of the in-place editor: the new picture's address comes back. */
+    public function pick(array $params): void
+    {
+        $file = is_array($_FILES['file'] ?? null) ? $_FILES['file'] : [];
+        $title = pathinfo((string) ($file['name'] ?? ''), PATHINFO_FILENAME);
+        $problem = $this->app->media->add($file, $title, $url);
+        if ($problem !== null) {
+            $this->json(['ok' => false, 'error' => $this->trans($problem)], 422);
+            return;
+        }
+        $this->json(['ok' => true, 'url' => $url, 'title' => $title]);
+    }
+
     public function delete(array $params): void
     {
         $this->app->media->delete((int) $params['id']);

@@ -457,6 +457,7 @@ final class Kernel
         $router->post('/admin/badwords/reset', [AdminBadWordsController::class, 'reset'], 'core.settings.manage');
         $router->get('/admin/media', [AdminMediaController::class, 'index'], 'core.media.manage');
         $router->post('/admin/media', [AdminMediaController::class, 'upload'], 'core.media.manage');
+        $router->post('/admin/media/pick', [AdminMediaController::class, 'pick'], 'core.media.manage');
         $router->post('/admin/media/{id}/delete', [AdminMediaController::class, 'delete'], 'core.media.manage');
         $router->get('/admin/pages', [PageController::class, 'index'], 'core.pages.manage');
         $router->get('/admin/pages/new', [PageController::class, 'edit'], 'core.pages.manage');

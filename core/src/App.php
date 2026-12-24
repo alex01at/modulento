@@ -124,6 +124,8 @@ final class App
     public readonly Drafts $drafts;
     /** The page whose draft this request shows instead of what is published (see useDraft()); null for visitors. */
     public ?string $draftScope = null;
+    /** This request shows a draft the way visitors would see it, without the editing tools ("?preview=1"). */
+    public bool $previewing = false;
     public readonly Design $design;
     public readonly OfferLayout $offerLayout;
     public readonly CustomMenu $customMenu;
@@ -398,6 +400,12 @@ final class App
         $asked = ($_GET['edit'] ?? '') === '1' || ($_GET['preview'] ?? '') === '1';
         if ($asked && $this->auth->can($permission) && $this->auth->impersonator() === null) {
             $this->draftScope = $scope;
+            $this->previewing = ($_GET['edit'] ?? '') !== '1';
+            if ($this->previewing && !headers_sent()) {
+                // The editor shows this in a frame as wide as a phone or a tablet.
+                Support\SecurityHeaders::send(framed: true);
+                header('Cache-Control: no-store');
+            }
         }
 
         return $this->draftScope;
