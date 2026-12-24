@@ -71,8 +71,11 @@ final class BlockSettings
 
         // The colour needs no checkbox of its own here: "top"/"bottom"
         // already gate whether it has any effect at all.
-        $shapeTop = !empty($input['shape_top']);
-        $shapeBottom = !empty($input['shape_bottom']);
+        // The forms ask for the edges in one choice; the two separate values are how it is
+        // stored, and still accepted.
+        $edges = $input['shape_edges'] ?? null;
+        $shapeTop = is_string($edges) ? in_array($edges, ['top', 'both'], true) : !empty($input['shape_top']);
+        $shapeBottom = is_string($edges) ? in_array($edges, ['bottom', 'both'], true) : !empty($input['shape_bottom']);
         if ($shapeTop || $shapeBottom) {
             $settings['shape_top'] = $shapeTop;
             $settings['shape_bottom'] = $shapeBottom;

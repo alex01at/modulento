@@ -4864,6 +4864,11 @@ $preview = request($pdo, $config, 'GET', '/admin/home/preview-css?block=default-
 check('settings preview: a background switched off is gone from the preview, everything else is there', !str_contains($preview, '#123456') && str_contains($preview, '.block-stack')
     && str_contains($preview, '[data-home-block="default-hero"]::before') && str_contains($preview, 'filter: none'));
 
+$edges = fn (array $input): array => array_intersect_key(Modulento\Core\Content\BlockSettings::clean('text', $input), ['shape_top' => 1, 'shape_bottom' => 1]);
+check('BlockSettings::clean(): where the wave goes is one choice, the two separate values still work', $edges(['shape_edges' => 'both']) === ['shape_top' => true, 'shape_bottom' => true]
+    && $edges(['shape_edges' => 'top']) === ['shape_top' => true, 'shape_bottom' => false] && $edges(['shape_edges' => 'none', 'shape_top' => '1']) === []
+    && $edges(['shape_bottom' => '1']) === ['shape_top' => false, 'shape_bottom' => true]);
+
 $full = $storedHome();
 while (count($full) < Modulento\Core\Content\HomeLayout::MAX_BLOCKS) {
     $full[] = Modulento\Core\Content\HomeLayout::newBlock('text');
