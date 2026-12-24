@@ -1781,6 +1781,8 @@ return [
     'core.inline.right_upload' => 'رفع الصور',
     'core.inline.borrowed' => 'النص من {language}',
     'core.inline.untranslated' => 'لا يوجد عنوان لهذه الصفحة باللغة {language} بعد. أضفه أولًا في إعدادات الصفحة:',
+    'core.inline.move_left' => 'تحريك إلى اليسار',
+    'core.inline.move_right' => 'تحريك إلى اليمين',
     'core.home.editor_intro' => 'الأقسام بالترتيب الذي تظهر به في الصفحة الرئيسية. توجد نصوص لكل لغة من لغات الموقع؛ وحيثما ينقص نص، تُعرض اللغة الافتراضية. تعرض الإضافات أقسامها أسفل هذه القائمة.',
     'core.home.saved' => 'تم حفظ الصفحة الرئيسية.',
     'core.home.changed' => 'تم تغيير الصفحة الرئيسية.',

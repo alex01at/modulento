@@ -1878,6 +1878,8 @@ return [
     'core.inline.right_upload' => 'Bilder hochladen',
     'core.inline.borrowed' => 'Text aus {language}',
     'core.inline.untranslated' => 'Diese Seite hat noch keinen Titel auf {language}. Lege ihn zuerst in den Einstellungen der Seite an:',
+    'core.inline.move_left' => 'Nach links',
+    'core.inline.move_right' => 'Nach rechts',
     'core.home.editor_intro' => 'Bereiche in der Reihenfolge, in der sie auf der Startseite erscheinen. Texte gibt es für jede Sprache der Website; fehlt ein Text, steht der der Standardsprache dort. Erweiterungen zeigen ihre Bereiche unterhalb dieser Liste.',
     'core.home.saved' => 'Die Startseite wurde gespeichert.',
     'core.home.changed' => 'Die Startseite wurde geändert.',

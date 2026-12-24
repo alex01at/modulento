@@ -1878,6 +1878,8 @@ return [
     'core.inline.right_upload' => 'Upload pictures',
     'core.inline.borrowed' => 'Text from {language}',
     'core.inline.untranslated' => 'This page has no title in {language} yet. Add one in the settings of the page first:',
+    'core.inline.move_left' => 'Move left',
+    'core.inline.move_right' => 'Move right',
     'core.home.editor_intro' => 'Sections in the order they appear on the home page. Texts exist for every language of the website; where a text is missing, the default language is shown. Extensions show their sections below this list.',
     'core.home.saved' => 'The home page has been saved.',
     'core.home.changed' => 'The home page has been changed.',

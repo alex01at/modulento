@@ -527,6 +527,25 @@
         return plus;
     }
 
+    // The two buttons that move a block one place: beside another block they point sideways.
+    function labelSteps() {
+        rowsOf(blocksIn(stack)).forEach(function (row) {
+            row.forEach(function (block, at) {
+                [['up', at > 0, '↑'], ['down', at < row.length - 1, '↓']].forEach(function (step) {
+                    var button = block.querySelector('.inline-steps button[value^="' + step[0] + ':"]');
+                    if (!button || !bar) {
+                        return;
+                    }
+                    var toLeft = (step[0] === 'up') !== rtl;
+                    button.textContent = step[1] ? (toLeft ? '←' : '→') : step[2];
+                    var label = bar.dataset[step[1] ? (toLeft ? 'moveLeft' : 'moveRight') : (step[0] === 'up' ? 'moveUp' : 'moveDown')];
+                    button.setAttribute('aria-label', label);
+                    button.title = label;
+                });
+            });
+        });
+    }
+
     // Fills what is left of every row with an empty place to insert a block, and gives every
     // block a "+" at its left and right edge while its row has room for one more.
     function refreshSlots() {
@@ -536,6 +555,7 @@
         Array.prototype.forEach.call(stack.querySelectorAll('.inline-slot, .inline-side'), function (old) {
             old.parentNode.removeChild(old);
         });
+        labelSteps();
         if (narrow.matches) {
             return;
         }
@@ -598,6 +618,15 @@
     // and where to draw the marker.
     function targetAt(x, y) {
         var parent = drag.block.parentNode;
+        // Level with its own row a block only changes places in it, wherever exactly the pointer
+        // is: the handle sits at the very top, where any other row would mean "above".
+        var own = stack && !narrow.matches ? rowWith(drag.block) : [];
+        if (own.length > 1) {
+            var level = box(own);
+            if (y >= level.top - 4 && y <= level.bottom + 4) {
+                return placeInRow(own, level, x);
+            }
+        }
         var others = blocksIn(parent).filter(function (block) {
             return block !== drag.block;
         });
@@ -661,6 +690,31 @@
         return {
             before: above ? row[0] : next, width: null, widths: {},
             mark: {left: area.left, top: (above ? edges.top : edges.bottom) - 3, width: area.right - area.left, height: 6}
+        };
+    }
+
+    // The place in its own row: behind the block the pointer is over when that comes later in
+    // the row, before it when it comes earlier. Null over the block itself.
+    function placeInRow(row, level, x) {
+        var over = row[0];
+        var distance = Infinity;
+        row.forEach(function (block) {
+            var b = block.getBoundingClientRect();
+            var away = x < b.left ? b.left - x : (x > b.right ? x - b.right : 0);
+            if (away < distance) {
+                distance = away;
+                over = block;
+            }
+        });
+        if (over === drag.block) {
+            return null;
+        }
+        var later = row.indexOf(over) > row.indexOf(drag.block);
+        var all = blocksIn(drag.block.parentNode);
+        var edge = over.getBoundingClientRect();
+        return {
+            before: later ? (all[all.indexOf(over) + 1] || null) : over, width: drag.width, widths: {},
+            mark: {left: (later !== rtl ? edge.right : edge.left) - 3, top: level.top, width: 6, height: level.bottom - level.top}
         };
     }
 
