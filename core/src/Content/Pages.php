@@ -145,7 +145,9 @@ final class Pages
                     continue;
                 }
                 $blocks[] = [
-                    'id' => (string) ($block['id'] ?? ''),
+                    // Older versions gave every page's converted text the same id, so a
+                    // background set on one page showed on all of them.
+                    'id' => ($block['id'] ?? '') === 'legacy-body' ? 'legacy-' . $id : (string) ($block['id'] ?? ''),
                     'type' => $block['type'],
                     'enabled' => (bool) ($block['enabled'] ?? true),
                     'texts' => is_array($block['texts'] ?? null) ? $block['texts'] : [],
@@ -167,7 +169,7 @@ final class Pages
             return [];
         }
 
-        return [['id' => 'legacy-body', 'type' => 'text', 'enabled' => true, 'texts' => $texts, 'settings' => []]];
+        return [['id' => 'legacy-' . $id, 'type' => 'text', 'enabled' => true, 'texts' => $texts, 'settings' => []]];
     }
 
     /**
@@ -187,8 +189,9 @@ final class Pages
                 continue;
             }
             $texts = [];
+            $raw = [];
             foreach (HomeLayout::textFields($extra)[$block['type']] as $field) {
-                $text = (string) ($block['texts'][$locale][$field] ?? '');
+                $text = $raw[$field] = (string) ($block['texts'][$locale][$field] ?? '');
                 if ($text === '') {
                     $text = (string) ($block['texts'][$default][$field] ?? '');
                 }
@@ -202,6 +205,7 @@ final class Pages
                 'template' => HomeLayout::template($block['type'], $extra),
                 'label_key' => HomeLayout::typeLabels($extra)[$block['type']] ?? ('core.home.type.' . $block['type']),
                 'texts' => $texts,
+                'raw_texts' => $raw,
                 'count' => max(1, min(12, (int) ($block['settings']['count'] ?? 6))),
                 'media' => (string) ($block['settings']['media'] ?? ''),
                 'links' => HomeLayout::links($texts['items'] ?? ''),

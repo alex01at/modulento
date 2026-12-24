@@ -55,7 +55,12 @@ abstract class Controller
      */
     protected function safeReturn(string $default): string
     {
-        $path = $_POST['return'] ?? $_GET['return'] ?? null;
+        return $this->safePath($_POST['return'] ?? $_GET['return'] ?? null, $default);
+    }
+
+    /** The given path if it is one of this site, else the default. */
+    protected function safePath(mixed $path, string $default): string
+    {
         if (!is_string($path) || !str_starts_with($path, '/') || str_starts_with($path, '//')
             || str_contains($path, '\\') || preg_match('/[\x00-\x20]/', $path) === 1) {
             return $default;

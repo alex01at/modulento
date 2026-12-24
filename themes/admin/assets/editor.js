@@ -337,6 +337,10 @@
             document.execCommand('insertHTML', false, html ? cleanPastedHtml(html) : plainTextToHtml(clipboard.getData('text/plain')));
         });
         area.addEventListener('input', sync);
+        // The in-place editor changed the stored text: show the textarea's new value here too.
+        textarea.addEventListener('editor:refresh', function () {
+            area.innerHTML = textarea.value;
+        });
         textarea.form && textarea.form.addEventListener('submit', sync);
 
         // A picture from the media library, at the cursor of the editable area.

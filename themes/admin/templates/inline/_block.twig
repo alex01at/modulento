@@ -45,7 +45,8 @@
         {% if settings_enabled|default(true) %}
             <details class="inline-settings">
                 <summary>{{ trans('core.inline.settings') }}</summary>
-                <form method="post" action="{{ url(page_path) }}/settings" class="inline-settings-form">
+                <form method="post" action="{{ url(page_path) }}" class="inline-settings-form">
+                    <input type="hidden" name="blocks[{{ id }}][partial]" value="1">
                     {{ csrf_field() }}
                     <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
                     {% if block.type == 'offers' or block.type == 'providers' or block.type == 'pages' %}
@@ -166,7 +167,7 @@
                             <input id="shape-opacity-{{ id }}" type="number" min="0" max="100" name="blocks[{{ id }}][settings][shape_opacity]" value="{{ block.shape_opacity ?? 100 }}">
                         </div>
                     </fieldset>
-                    <button type="submit">{{ trans('core.inline.settings_save') }}</button>
+                    <button type="submit" name="action" value="save">{{ trans('core.inline.settings_save') }}</button>
                 </form>
             </details>
         {% endif %}
@@ -177,9 +178,11 @@
                 <form method="post" action="{{ url(page_path) }}" class="inline-edit-form">
                     {{ csrf_field() }}
                     <input type="hidden" name="return" value="{{ return_path|default(current_path() ~ '?edit=1') }}">
-                    {% if block.enabled %}<input type="hidden" name="blocks[{{ id }}][enabled]" value="1">{% endif %}
+                    <input type="hidden" name="blocks[{{ id }}][partial]" value="1">
                     {% for field in fields %}
-                        {% set value = block.texts[locale()][field] ?? '' %}
+                        {# What this language has of its own; what the page shows instead of an empty text is only a hint. #}
+                        {% set value = block.raw_texts[field] ?? '' %}
+                        {% set shown = value == '' ? (block.texts[field] ?? '') : '' %}
                         {% set name = 'blocks[' ~ id ~ '][texts][' ~ locale() ~ '][' ~ field ~ ']' %}
                         {# The built-in types share one catalogue of field labels; a type an extension
                            registered (pageBlockType()) has none there, so it gets its own, next to its
@@ -194,7 +197,7 @@
                             {% elseif field == 'button_url' or field == 'button2_url' %}
                                 <input id="{{ field }}-{{ id }}" name="{{ name }}" value="{{ value }}" maxlength="500" placeholder="/offers oder https://…">
                             {% elseif field == 'items' or field == 'text' or field == 'checklist' %}
-                                <textarea id="{{ field }}-{{ id }}" name="{{ name }}" rows="3">{{ value }}</textarea>
+                                <textarea id="{{ field }}-{{ id }}" name="{{ name }}" rows="3" placeholder="{{ shown }}">{{ value }}</textarea>
                             {% elseif field == 'image' %}
                                 <select id="{{ field }}-{{ id }}" name="{{ name }}">
                                     <option value="">{{ trans('core.home.picture_none') }}</option>
@@ -203,7 +206,7 @@
                                     {% endfor %}
                                 </select>
                             {% else %}
-                                <input id="{{ field }}-{{ id }}" name="{{ name }}" value="{{ value }}" maxlength="300">
+                                <input id="{{ field }}-{{ id }}" name="{{ name }}" value="{{ value }}" maxlength="300" placeholder="{{ shown }}">
                             {% endif %}
                         </div>
                     {% endfor %}

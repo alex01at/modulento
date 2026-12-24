@@ -31,7 +31,8 @@
     }
 
     function current(el) {
-        return (isHtml(el) ? el.innerHTML : el.textContent).trim();
+        // A browser types some spaces of an editable text as non-breaking ones; a plain text has none.
+        return (isHtml(el) ? el.innerHTML : el.textContent.replace(/\u00a0/g, ' ')).trim();
     }
 
     function show(el, value) {
@@ -273,6 +274,7 @@
         }).then(function (result) {
             if (result.ok) {
                 show(el, result.data.value);
+                refreshForm(block, el.dataset.field, result.data.value);
                 say(bar && bar.dataset.saved ? bar.dataset.saved : 'Saved.', true);
             } else {
                 show(el, el.dataset.original);
@@ -281,6 +283,16 @@
         }).catch(function () {
             show(el, el.dataset.original);
             say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+        });
+    }
+
+    // The block's own form ("Text bearbeiten") was filled when the page was drawn: it gets a
+    // text changed on the spot too, else saving that form would bring the old text back.
+    function refreshForm(block, field, value) {
+        var name = 'blocks[' + block.dataset.blockId + '][texts][' + document.documentElement.lang + '][' + field + ']';
+        Array.prototype.forEach.call(document.getElementsByName(name), function (input) {
+            input.value = value;
+            input.dispatchEvent(new CustomEvent('editor:refresh'));
         });
     }
 
@@ -731,14 +743,14 @@
             method: 'POST',
             credentials: 'same-origin',
             headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': holder.dataset.csrf},
-            body: JSON.stringify({after: after, add_type: addType})
+            body: JSON.stringify({after: after, add_type: addType, 'return': form.elements['return'] ? form.elements['return'].value : ''})
         }).then(function (response) {
             return response.json().then(function (data) {
                 return {ok: response.ok && data.ok, data: data};
             });
         }).then(function (result) {
             if (!result.ok) {
-                say(bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.', false);
+                say(result.data.error || (bar && bar.dataset.failed ? bar.dataset.failed : 'Not saved.'), false);
                 return;
             }
             var firstBlock = document.querySelector('[id^="inline-"]');
@@ -751,8 +763,9 @@
             anchor.insertAdjacentHTML(position, result.data.html);
             var inserted = document.getElementById('inline-' + result.data.id);
             if (inserted) {
-                wire(inserted);
+                // First the other scripts (the text editor): wire() moves the block's form into a dialog.
                 inserted.dispatchEvent(new CustomEvent('inline:block-inserted', {bubbles: true}));
+                wire(inserted);
             }
             var details = form.closest('details');
             if (details) {

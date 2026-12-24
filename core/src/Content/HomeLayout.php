@@ -155,9 +155,10 @@ final class HomeLayout
                 continue;
             }
             $texts = [];
+            $raw = [];
             foreach (self::textFields($extra)[$block['type']] as $field) {
                 // An empty text in this language is no text: the default language stands in.
-                $text = (string) ($block['texts'][$locale][$field] ?? '');
+                $text = $raw[$field] = (string) ($block['texts'][$locale][$field] ?? '');
                 if ($text === '') {
                     $text = (string) ($block['texts'][$default][$field] ?? '');
                 }
@@ -174,6 +175,9 @@ final class HomeLayout
                 'template' => self::template($block['type'], $extra),
                 'label_key' => self::typeLabels($extra)[$block['type']] ?? ('core.home.type.' . $block['type']),
                 'texts' => $texts,
+                // Only what this language has of its own, for a form: with the stand-ins above
+                // in it, saving would copy the default language's text into this one.
+                'raw_texts' => $raw,
                 'count' => max(1, min(12, (int) ($block['settings']['count'] ?? 6))),
                 'media' => (string) ($block['settings']['media'] ?? ''),
                 'links' => self::links($texts['items'] ?? ''),

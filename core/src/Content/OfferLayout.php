@@ -71,10 +71,12 @@ final class OfferLayout
                 continue;
             }
             $text = [];
+            $raw = [];
             foreach (['heading', 'body', 'button_label', 'button_url'] as $field) {
-                $text[$field] = (string) (($block['texts'][$locale][$field] ?? '') ?: ($block['texts'][$default][$field] ?? ''));
+                $raw[$field] = (string) ($block['texts'][$locale][$field] ?? '');
+                $text[$field] = (string) ($raw[$field] ?: ($block['texts'][$default][$field] ?? ''));
             }
-            $view[] = ['id' => $block['id'], 'type' => $block['type'], 'enabled' => $block['enabled']] + $text;
+            $view[] = ['id' => $block['id'], 'type' => $block['type'], 'enabled' => $block['enabled'], 'texts' => $text, 'raw_texts' => $raw] + $text;
         }
 
         return $view;

@@ -36,6 +36,7 @@ final class Settings
     public function forget(string $name): void
     {
         $this->db->prepare('DELETE FROM setting WHERE name = :name')->execute(['name' => $name]);
+        $this->values = null;
     }
 
     public function set(string $name, string $value): void

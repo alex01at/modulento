@@ -700,9 +700,9 @@ final class Kernel
             static function ($data, App $app): void {
                 $app->design->save(is_array($data) ? $data : []);
             });
-        $app->addExportable('core.home', 'core.export.home', static fn (App $app): array => $app->homeLayout->blocks(),
+        $app->addExportable('core.home', 'core.export.home', static fn (App $app): array => $app->homeLayout->blocks($app->pageBlockTypes()),
             static function ($data, App $app): void {
-                $app->homeLayout->save(is_array($data) ? $data : []);
+                $app->homeLayout->save(is_array($data) ? $data : [], $app->pageBlockTypes());
             });
         $app->addExportable('core.menu', 'core.export.menu', static fn (App $app): array => $app->customMenu->storedItems(),
             static function ($data, App $app): void {

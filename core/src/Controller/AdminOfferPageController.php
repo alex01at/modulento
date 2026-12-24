@@ -57,6 +57,12 @@ final class AdminOfferPageController extends Controller
             } elseif (preg_match('/^(up|down|delete|toggle|duplicate):([a-z0-9-]{1,32})$/', $action, $match) === 1) {
                 $blocks = $this->step($blocks, $match[1], $match[2]);
             }
+            if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+                Session::flash('error', $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS]));
+                $this->redirect($this->safeReturn('/admin/offer-page'));
+                return;
+            }
+
             $layout->save($blocks);
             if (!str_contains($action, 'widget')) {
                 Session::flash('success', $this->trans($action === 'save' ? 'core.offer_page.saved' : 'core.offer_page.changed'));
@@ -97,8 +103,13 @@ final class AdminOfferPageController extends Controller
             return;
         }
 
+        if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+            $this->json(['ok' => false, 'error' => $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS])], 422);
+            return;
+        }
+
         $app->offerLayout->save($blocks);
-        $html = $this->renderBlock($newId);
+        $html = $this->renderBlock($newId, $this->safePath(is_array($data) ? ($data['return'] ?? null) : null, '/admin/offer-page'));
         if ($html === null) {
             $this->json(['ok' => false], 422);
             return;
@@ -131,7 +142,7 @@ final class AdminOfferPageController extends Controller
     }
 
     /** The rendered inline fragment of one block of the offer page, or null if it is not there. */
-    private function renderBlock(?string $id): ?string
+    private function renderBlock(?string $id, string $returnPath): ?string
     {
         if ($id === null) {
             return null;
@@ -149,7 +160,7 @@ final class AdminOfferPageController extends Controller
                     'deletable' => $block['type'] === 'text',
                     'add_types' => ['text' => 'core.offer_page.type.text'],
                     'settings_enabled' => false,
-                    'return_path' => '/admin/offer-page?edit=1',
+                    'return_path' => $returnPath,
                 ]);
             }
         }
@@ -179,12 +190,14 @@ final class AdminOfferPageController extends Controller
             $input = $posted[$id];
             $texts = $block['texts'];
             if ($block['type'] === 'text') {
-                foreach (['heading', 'body'] as $field) {
-                    $value = is_string($input['texts'][$locale][$field] ?? null) ? $input['texts'][$locale][$field] : '';
-                    $texts[$locale][$field] = HomeLayout::clean('text', $field, $value);
+                // A field the form does not have stays as it is stored.
+                foreach (['heading', 'body', 'button_label', 'button_url'] as $field) {
+                    if (is_string($input['texts'][$locale][$field] ?? null)) {
+                        $texts[$locale][$field] = HomeLayout::clean('text', $field, $input['texts'][$locale][$field]);
+                    }
                 }
             }
-            $blocks[] = ['id' => $id, 'type' => $block['type'], 'enabled' => isset($input['enabled']), 'texts' => $texts];
+            $blocks[] = ['id' => $id, 'type' => $block['type'], 'enabled' => isset($input['partial']) ? $block['enabled'] : isset($input['enabled']), 'texts' => $texts];
         }
 
         return $blocks;

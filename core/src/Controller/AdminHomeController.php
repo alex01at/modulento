@@ -70,6 +70,12 @@ final class AdminHomeController extends Controller
             $blocks = $this->step($blocks, $match[1], $match[2]);
         }
 
+        if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+            Session::flash('error', $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS]));
+            $this->redirect($this->safeReturn('/admin/home'));
+            return;
+        }
+
         $layout->save($blocks, $extra);
         // A widget step has its own message, set above.
         if (!str_contains($action, 'widget')) {
@@ -119,21 +125,30 @@ final class AdminHomeController extends Controller
             }
             $input = $posted[$id];
             $type = $block['type'];
+            // A form on the page itself holds only a part of the block (its texts, or its
+            // settings) and says so: what it does not send stays as it is stored. In the
+            // full form a missing field means "empty" or "off".
+            $partial = isset($input['partial']);
 
             // Only the language the administration is in is edited here; the texts of the others stay.
             $locale = $this->app->translator->locale();
             $texts = $block['texts'];
             foreach (HomeLayout::textFields($extra)[$type] as $field) {
-                $value = is_string($input['texts'][$locale][$field] ?? null) ? $input['texts'][$locale][$field] : '';
-                $texts[$locale][$field] = HomeLayout::clean($type, $field, $value);
+                $value = $input['texts'][$locale][$field] ?? null;
+                if ($partial && !is_string($value)) {
+                    continue;
+                }
+                $texts[$locale][$field] = HomeLayout::clean($type, $field, is_string($value) ? $value : '');
             }
 
             $blocks[] = [
                 'id' => $id,
                 'type' => $type,
-                'enabled' => isset($input['enabled']),
+                'enabled' => $partial ? $block['enabled'] : isset($input['enabled']),
                 'texts' => $texts,
-                'settings' => $this->cleanSettings($type, (array) ($input['settings'] ?? [])),
+                'settings' => $partial && !isset($input['settings'])
+                    ? $block['settings']
+                    : $this->cleanSettings($type, (array) ($input['settings'] ?? [])),
             ];
         }
 
@@ -319,8 +334,13 @@ final class AdminHomeController extends Controller
             return;
         }
 
+        if (count($blocks) > HomeLayout::MAX_BLOCKS) {
+            $this->json(['ok' => false, 'error' => $this->trans('core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS])], 422);
+            return;
+        }
+
         $app->homeLayout->save($blocks, $extra);
-        $html = $this->renderBlock($newId, $extra);
+        $html = $this->renderBlock($newId, $extra, $this->safePath(is_array($data) ? ($data['return'] ?? null) : null, '/?edit=1'));
         if ($html === null) {
             $this->json(['ok' => false], 422);
             return;
@@ -433,7 +453,7 @@ final class AdminHomeController extends Controller
     }
 
     /** The rendered inline fragment of one block of the home page, or null if it is not there (e.g. MAX_BLOCKS). */
-    private function renderBlock(?string $id, array $extra): ?string
+    private function renderBlock(?string $id, array $extra, string $returnPath): ?string
     {
         if ($id === null) {
             return null;
@@ -451,7 +471,7 @@ final class AdminHomeController extends Controller
                     'label_key' => $block['label_key'],
                     'deletable' => true,
                     'add_types' => HomeLayout::typeLabels($extra),
-                    'return_path' => '/admin/home?edit=1',
+                    'return_path' => $returnPath,
                 ]);
             }
         }
@@ -471,7 +491,7 @@ final class AdminHomeController extends Controller
             return;
         }
 
-        $clean = $app->homeLayout->setField($data['block'], $locale, $data['field'], $data['value']);
+        $clean = $app->homeLayout->setField($data['block'], $locale, $data['field'], $data['value'], $app->pageBlockTypes());
         if ($clean === null) {
             $this->json(['ok' => false], 422);
             return;
