@@ -368,16 +368,20 @@
             el.inlineToolbar.parentNode.removeChild(el.inlineToolbar);
             el.inlineToolbar = null;
         }
-        var value = current(el);
-        if (value === el.dataset.original) {
-            return;
+        if (current(el) !== el.dataset.original) {
+            storeText(el);
         }
+    }
+
+    function storeText(el) {
+        var value = current(el);
         var block = el.closest('.inline-block');
         post(block.dataset.fieldUrl, block.dataset.csrf, {
             block: block.dataset.blockId, field: el.dataset.field, locale: document.documentElement.lang, value: value
         }).then(function (result) {
             if (result.ok) {
                 show(el, result.data.value);
+                wirePictures(el);
                 refreshForm(block, el.dataset.field, result.data.value);
                 saySaved();
             } else {
@@ -413,6 +417,9 @@
     // How much of a row, in sixths, each width takes - the same as BlockSettings::UNITS.
     var UNITS = {full: 6, two_thirds: 4, half: 3, third: 2};
     var stack = document.querySelector('.block-stack');
+    // The dialog with the media library (_pictures.twig), and what to do with the picture chosen.
+    var pictures = document.getElementById('inline-pictures');
+    var picked = null;
     // Below this width every block takes the whole row (Design::LAYOUT_CSS).
     var narrow = window.matchMedia('(max-width: 40rem)');
     var rtl = document.documentElement.dir === 'rtl';
@@ -931,6 +938,7 @@
     });
 
     selectAll(root, '.inline-block[data-block-id]').forEach(wireGrip);
+    wirePictures(root);
 
     // "Einstellungen" moves its form into the one shared left-side panel instead of
     // unfolding inline - the panel's body is already in the page (_settings_panel.twig),
@@ -1044,8 +1052,15 @@
         settingsPanel.querySelector('.inline-settings-panel-close').addEventListener('click', closeSettingsPanel);
     }
 
-    // In edit mode a link or a button of a block is not followed.
+    // In edit mode a link or a button of a block is not followed; a picture is swapped, even a linked one.
     document.addEventListener('click', function (event) {
+        var img = event.target.closest ? event.target.closest('img.inline-picture') : null;
+        if (img) {
+            event.preventDefault();
+            event.stopPropagation();
+            swapPicture(img);
+            return;
+        }
         var link = event.target.closest ? event.target.closest('.inline-block a') : null;
         if (!link) {
             return;
@@ -1115,6 +1130,199 @@
             refreshStack().then(function () {
                 say(result.data.message, true);
             });
+        });
+    }
+
+    // ---- Pictures ----
+
+    // Opens the media library; then(url) is called with the picture chosen, '' for none.
+    function choosePicture(now, then) {
+        picked = then;
+        pictures.querySelector('.inline-picture-problem').textContent = '';
+        Array.prototype.forEach.call(pictures.querySelectorAll('[data-url]'), function (button) {
+            button.setAttribute('aria-pressed', button.dataset.url === (now || '') ? 'true' : 'false');
+        });
+        pictures.showModal();
+    }
+
+    function pickPicture(url) {
+        var then = picked;
+        picked = null;
+        pictures.close();
+        if (then) {
+            then(url);
+        }
+    }
+
+    if (pictures) {
+        pictures.addEventListener('click', function (event) {
+            var choice = event.target.closest('[data-url]');
+            if (choice) {
+                pickPicture(choice.dataset.url);
+            } else if (event.target === pictures || event.target.closest('.inline-edit-dialog-close')) {
+                pictures.close();
+            }
+        });
+        var upload = pictures.querySelector('.inline-picture-upload');
+        if (upload) {
+            upload.addEventListener('submit', function (event) {
+                event.preventDefault();
+            });
+            upload.elements.file.addEventListener('change', function () {
+                var problem = pictures.querySelector('.inline-picture-problem');
+                if (!upload.elements.file.files.length) {
+                    return;
+                }
+                problem.textContent = '';
+                saySaving();
+                fetch(upload.getAttribute('action'), {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json'}, body: new FormData(upload)}).then(function (response) {
+                    return response.json();
+                }).catch(function () {
+                    return {ok: false};
+                }).then(function (data) {
+                    upload.elements.file.value = '';
+                    if (!data.ok) {
+                        sayFailed(data.error);
+                        problem.textContent = data.error || bar.dataset.failed;
+                        return;
+                    }
+                    say('', true);
+                    var button = document.createElement('button');
+                    button.type = 'button';
+                    button.dataset.url = data.url;
+                    button.title = data.title;
+                    var img = document.createElement('img');
+                    img.src = data.url;
+                    img.alt = data.title;
+                    button.appendChild(img);
+                    pictures.querySelector('.inline-picture-none').insertAdjacentElement('afterend', button);
+                    if (pictures.open) {
+                        pickPicture(data.url);
+                    }
+                });
+            });
+        }
+    }
+
+    function wirePictures(root) {
+        if (!pictures || !stack) {
+            return;
+        }
+        selectAll(root, '.inline-picture-choice').forEach(function (choice) {
+            choice.hidden = false;
+            choice.querySelector('button').addEventListener('click', function () {
+                swapBlockPicture(choice.closest('.inline-block'));
+            });
+        });
+        // A click on a picture that belongs to the block or to a text swaps it; one that comes
+        // from elsewhere (an offer, a page) is not the block's to change.
+        selectAll(root, '.inline-block img').forEach(function (img) {
+            var block = img.closest('.inline-block');
+            var own = block.dataset.pictureUrl && img.getAttribute('src') === block.dataset.pictureUrl;
+            if (!img.closest('.inline-tools') && (own || img.closest('[data-html]'))) {
+                img.classList.add('inline-picture');
+                img.title = pictures.dataset.choose;
+            }
+        });
+        // Next to a picture field, the library as pictures instead of a list of names.
+        selectAll(root, 'select[name$="[media]"], select[name$="[background_media]"], select[name$="[image]"]').forEach(function (select) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'inline-picture-pick btn-outline btn-sm';
+            button.textContent = pictures.dataset.choose;
+            button.addEventListener('click', function () {
+                choosePicture(select.value, function (url) {
+                    if (!Array.prototype.some.call(select.options, function (option) { return option.value === url; })) {
+                        select.add(new Option(url, url));
+                    }
+                    select.value = url;
+                    select.dispatchEvent(new Event('change', {bubbles: true}));
+                });
+            });
+            select.insertAdjacentElement('afterend', button);
+        });
+    }
+
+    function swapPicture(img) {
+        var text = img.closest('[data-html]');
+        if (!text) {
+            swapBlockPicture(img.closest('.inline-block'));
+            return;
+        }
+        var at = Array.prototype.indexOf.call(text.querySelectorAll('img'), img);
+        choosePicture(img.getAttribute('src'), function (url) {
+            // By its place: the text may have been drawn again since.
+            var now = text.querySelectorAll('img')[at];
+            if (!now) {
+                return;
+            }
+            if (url) {
+                now.setAttribute('src', url);
+                now.removeAttribute('width');
+                now.removeAttribute('height');
+            } else {
+                now.parentNode.removeChild(now);
+            }
+            storeText(text);
+        });
+    }
+
+    function swapBlockPicture(block) {
+        choosePicture(block.dataset.pictureUrl, function (url) {
+            flushSettings().then(function () {
+                if (block.dataset.picture === 'image') {
+                    return post(block.dataset.fieldUrl, block.dataset.csrf, {
+                        block: block.dataset.blockId, field: 'image', locale: document.documentElement.lang, value: url
+                    });
+                }
+                // The settings are stored as a whole: the others as the form has them.
+                var form = openBlock() === block ? openSettings.settingsForm : block.querySelector('form.inline-settings-form');
+                var settings = settingsOf(form);
+                settings.media = url;
+                return post(block.dataset.pagePath + '/settings', block.dataset.csrf, {block: block.dataset.blockId, settings: settings});
+            }).then(function (result) {
+                if (!result.ok) {
+                    failed(result);
+                    return;
+                }
+                refreshStack().then(saySaved);
+            });
+        });
+    }
+
+    // ---- The draft on a phone, a tablet, a computer ----
+
+    var preview = document.getElementById('inline-preview');
+    if (preview && dock) {
+        var frame = preview.querySelector('iframe');
+        var previewLink = dock.querySelector('.inline-dock-preview');
+        previewLink.addEventListener('click', function (event) {
+            event.preventDefault();
+            flushSettings().then(function () {
+                preview.showModal();
+                frame.src = previewLink.href;
+            });
+        });
+        frame.addEventListener('load', function () {
+            // Only looked at: a link would leave the preview, a form would really send.
+            ['click', 'submit'].forEach(function (type) {
+                frame.contentDocument.addEventListener(type, function (event) {
+                    if (type === 'submit' || (event.target.closest && event.target.closest('a[href]:not([href^="#"])'))) {
+                        event.preventDefault();
+                    }
+                }, true);
+            });
+        });
+        preview.addEventListener('click', function (event) {
+            var size = event.target.closest('.inline-preview-sizes button');
+            if (size) {
+                preview.dataset.size = size.dataset.size;
+                Array.prototype.forEach.call(preview.querySelectorAll('.inline-preview-sizes button'), function (button) {
+                    button.setAttribute('aria-pressed', button === size ? 'true' : 'false');
+                });
+            } else if (event.target.closest('.inline-edit-dialog-close')) {
+                preview.close();
+            }
         });
     }
 

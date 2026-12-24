@@ -17,9 +17,13 @@
 {# A hero block already draws its own <h1>; showing the page's title too would duplicate it. #}
 {% set hasHero = blocks|filter(b => b.type == 'hero' and b.enabled)|length > 0 %}
 {# page.locale differs from the page's language when this language has no text of its own. #}
+{% set untranslated = page.locale != locale() %}
+{% if edit_mode('core.pages.manage') and untranslated %}
+    <p class="inline-untranslated">{{ trans('core.inline.untranslated', {language: locale_name(locale())}) }} <a href="{{ url('/admin/pages/' ~ page.id) }}">{{ trans('core.inline.page_settings') }}</a></p>
+{% endif %}
 {% if not hasHero %}
 <article lang="{{ page.locale }}"{% if edit_mode('core.pages.manage') %} class="inline-block" data-block-id="page-{{ page.id }}" data-field-url="{{ url('/admin/pages/' ~ page.id) }}/field" data-csrf="{{ csrf_token() }}"{% endif %}>
-    <h1{% if edit_mode('core.pages.manage') %} data-field="title"{% endif %}>{{ page.title }}</h1>
+    <h1{% if edit_mode('core.pages.manage') and not untranslated %} data-field="title"{% endif %}>{{ page.title }}</h1>
 </article>
 {% endif %}
 <div class="block-stack">

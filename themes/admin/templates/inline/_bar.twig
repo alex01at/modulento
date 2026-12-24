@@ -4,13 +4,22 @@
    page passes core.pages.manage) and settings_url (a link to that page's own settings,
    shown next to "done" - the home page has none, so it omits this). #}
 {% set permission = permission|default('core.settings.manage') %}
-{% if can(permission) %}
+{% if can(permission) and not preview_mode() %}
 {# Null on a page without drafts (the offer page): its changes are public at once. #}
 {% set draft = layout_draft(page_path) %}
 <div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-add-before="{{ trans('core.inline.add_before') }}" data-add-after="{{ trans('core.inline.add_after') }}" data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     {% if edit_mode(permission) %}
         <p><strong>{{ trans('core.inline.editing') }}</strong> <a href="{{ url(current_path()) }}">{{ trans('core.inline.done') }}</a>{% if settings_url is defined and settings_url %} · <a href="{{ settings_url }}">{{ trans('core.inline.page_settings') }}</a>{% endif %}</p>
         {% if draft is null %}<p><small>{{ trans('core.draft.none') }}</small></p>{% endif %}
+        {# Which language is edited, and what this account may do here. #}
+        {% set languages = locale_urls() %}
+        <div class="inline-context">
+            <p>{{ trans('core.inline.language') }} <strong lang="{{ locale() }}">{{ locale_name(locale()) }}</strong> <span class="inline-tag" title="{{ trans('core.inline.direction_' ~ locale_dir()) }}">{{ locale_dir()|upper }}</span>
+                {%- for language in languages %}{% if not language.current %} <a href="{{ language.url }}?edit=1" hreflang="{{ language.locale }}" lang="{{ language.locale }}">{{ language.name }}</a>{% endif %}{% endfor %}
+                {% if languages|length > 1 %}<small>{{ trans('core.inline.language_hint') }}</small>{% endif %}</p>
+            <p>{{ trans('core.inline.rights') }} <span class="inline-tag">✓ {{ trans('core.inline.right_edit') }}</span> <span class="inline-tag">✓ {{ trans('core.inline.right_publish') }}</span>
+                {% set upload = can('core.media.manage') %}<span class="inline-tag{{ upload ? '' : ' is-off' }}">{{ upload ? '✓' : '✕' }} {{ trans('core.inline.right_upload') }}</span></p>
+        </div>
         <form method="post" action="{{ url(page_path) }}" class="inline-add">
             {{ csrf_field() }}
             {% if draft %}<input type="hidden" name="version" value="{{ draft.version }}">{% endif %}
@@ -25,7 +34,7 @@
         </form>
         {% include '@admin/inline/_plus.twig' with {after: 'start', page_path: page_path, add_types: add_types, permission: permission} %}
         {% include '@admin/inline/_settings_panel.twig' %}
-        {% if draft %}{% include '@admin/inline/_draft.twig' with {page_path: page_path, draft: draft, return_path: current_path() ~ '?edit=1'} only %}{% endif %}
+        {% if draft %}{% include '@admin/inline/_draft.twig' with {page_path: page_path, draft: draft, return_path: current_path() ~ '?edit=1'} only %}{% include '@admin/inline/_preview.twig' only %}{% include '@admin/inline/_pictures.twig' only %}{% endif %}
         {# A theme loads these for the settings permission only, and not all of them; each runs once. #}
         <link rel="stylesheet" href="{{ admin_asset('block-settings.css') }}">
         <script src="{{ admin_asset('editor.js') }}" defer></script>

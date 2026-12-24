@@ -13,6 +13,7 @@
         {% if draft.dirty and draft.updated_name %}<small>{{ trans('core.draft.by', {name: draft.updated_name}) }}</small>{% endif %}
     </p>
     <div class="inline-dock-buttons">
+        <a href="{{ url(current_path()) }}?preview=1" target="_blank" class="inline-dock-preview">{{ trans('core.preview.open') }}</a>
         <button type="submit" name="action" value="undo" class="btn-outline btn-sm" title="{{ trans('core.draft.undo') }} (Ctrl+Z)" aria-label="{{ trans('core.draft.undo') }}"><span aria-hidden="true">↶</span></button>
         <button type="submit" name="action" value="redo" class="btn-outline btn-sm" title="{{ trans('core.draft.redo') }} (Ctrl+Y)" aria-label="{{ trans('core.draft.redo') }}"><span aria-hidden="true">↷</span></button>
         <button type="submit" name="action" value="discard" class="btn-outline btn-sm">{{ trans('core.draft.discard') }}</button>

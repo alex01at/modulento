@@ -56,6 +56,8 @@ CSS;
 @media (max-width: 40rem) {
     .block-stack > .block-col { flex-basis: 100%; }
 }
+/* No picture is wider than its block (on a phone, say); a theme's own rules win. */
+:where(.block-stack) img { max-width: 100%; }
 CSS;
 
     /** The look of the in-place editing tools and of the text editor, for every theme. */
@@ -179,6 +181,42 @@ body.inline-dragging .inline-grip { cursor: grabbing; }
 .inline-dock .inline-status button { margin-inline-start: .5rem; padding: .2rem .6rem; font-size: .85rem; }
 body.inline-has-dock { padding-bottom: 5rem; }
 body.inline-settings-open .inline-dock { inset-inline-start: var(--inline-settings-width); }
+/* Which language is edited, and with which rights. */
+.inline-context { flex-basis: 100%; order: 9; display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; font-size: .9rem; }
+.inline-context a { margin-inline-start: .5rem; }
+.inline-context small { margin-inline-start: .5rem; color: var(--muted, inherit); }
+.inline-tag { display: inline-block; padding: .05rem .5rem; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-weight: 400; }
+.inline-tag.is-off { opacity: .6; }
+.inline-untranslated { padding: .6rem 1rem; border: 1px dashed var(--accent); border-radius: .5rem; }
+/* The draft as visitors would see it, on a screen of another size. */
+.inline-dock-preview { display: inline-flex; align-items: center; padding: .35rem .8rem; font-size: .9rem; color: var(--accent); }
+.inline-preview { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: #6b7280; color: var(--text); }
+.inline-preview[open] { display: flex; flex-direction: column; }
+.inline-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 1rem; background: var(--ground); }
+.inline-preview-sizes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.inline-preview-sizes button { padding: .35rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: .9rem; box-shadow: none; cursor: pointer; }
+.inline-preview-sizes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.inline-preview-stage { flex: 1; min-height: 0; padding: 1rem; overflow: auto; }
+.inline-preview iframe { display: block; width: 100%; height: 100%; margin: 0 auto; border: 0; border-radius: .6rem; background: #fff; }
+.inline-preview[data-size="phone"] iframe { width: 390px; max-height: 844px; }
+.inline-preview[data-size="tablet"] iframe { width: 820px; max-height: 1180px; }
+.inline-preview[data-size="laptop"] iframe { width: 1180px; }
+/* Choosing a picture. */
+.inline-pictures { width: min(56rem, 100% - 2rem); max-height: 85vh; padding: 1.25rem; border: 0; border-radius: var(--radius); background: var(--ground); color: var(--text); box-shadow: var(--shadow); }
+.inline-pictures::backdrop { background: rgb(0 0 0 / .5); }
+.inline-picture-upload { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 0 0 1rem; }
+.inline-picture-problem { margin: 0 0 .8rem; color: var(--error); }
+.inline-picture-problem:empty { display: none; }
+.inline-picture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .6rem; }
+.inline-picture-grid button { display: block; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border: 2px solid var(--line); border-radius: .5rem; background: var(--surface); color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
+.inline-picture-grid button:hover, .inline-picture-grid button:focus-visible, .inline-picture-grid button[aria-pressed="true"] { border-color: var(--accent); }
+.inline-picture-grid img { width: 100%; height: 100%; margin: 0; border-radius: 0; object-fit: cover; }
+.inline-picture-choice { margin: .5rem 0; text-align: center; }
+.inline-picture-choice.is-empty { padding: 2.5rem 1rem; border: 2px dashed var(--accent); border-radius: .5rem; }
+.inline-picture-choice[hidden] { display: none; }
+img.inline-picture { cursor: pointer; }
+img.inline-picture:hover { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.inline-picture-pick { justify-self: start; margin-top: .3rem; padding: .3rem .8rem; font-size: .85rem; }
 /* In the panel everything goes into the draft by itself. */
 .inline-settings-panel .inline-settings-form > button[type="submit"] { display: none; }
 CSS;

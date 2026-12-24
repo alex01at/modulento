@@ -19,6 +19,9 @@ use Modulento\Core\Support\Session;
  */
 final class LayoutController extends Controller
 {
+    /** Settings that run through many values while they are chosen. */
+    private const SLIDING = ['background_color', 'background_color2', 'background_opacity', 'text_color', 'shape_color', 'shape_opacity', 'count'];
+
     /**
      * A form: the fields it has are put on the blocks, then its button's step is
      * done (add, insert, move, hide, copy, remove, publish, undo, ...). Answers
@@ -170,8 +173,13 @@ final class LayoutController extends Controller
                 return;
             }
             $settings = BlockSettings::clean($document['blocks'][$index]['type'], is_array($data['settings'] ?? null) ? $data['settings'] : []);
+            $before = $document['blocks'][$index]['settings'];
             $document['blocks'][$index]['settings'] = $settings;
-            $this->store($scope, $document, $data, 'settings:' . $data['block']);
+            $changed = array_values(array_filter(array_keys($settings + $before), fn (string $name): bool => ($settings[$name] ?? null) !== ($before[$name] ?? null)));
+            // Dragging through colours or numbers sends many values: together they are one step to
+            // undo. Anything chosen (a picture, a width) is a step of its own.
+            $sliding = count($changed) === 1 && in_array($changed[0], self::SLIDING, true);
+            $this->store($scope, $document, $data, $sliding ? 'settings:' . $data['block'] . ':' . $changed[0] : '');
             $this->answer($scope, ['settings' => $settings]);
         });
     }

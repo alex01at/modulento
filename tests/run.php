@@ -4895,8 +4895,15 @@ $r = $heroTitle('Anderer Weg');
 check('drafts: a change after an undo replaces what could be redone', $r['json']['draft']['can_redo'] === false);
 $postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#111111']]);
 $stepsNow = (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn();
-$postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#222222']]);
-check('drafts: dragging through a colour is one step', (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn() === $stepsNow);
+foreach (['#222222', '#333333', '#444444'] as $colour) {
+    $postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => $colour]]);
+}
+$stepsAfterColours = (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn();
+foreach (['half', 'third'] as $width) {
+    $postJson('/admin/home/settings', ['block' => 'default-hero', 'settings' => ['background_type' => 'color', 'background_color' => '#444444', 'width' => $width]]);
+}
+check('drafts: dragging through a colour is one step, two choices are two', $stepsAfterColours === $stepsNow
+    && (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn() === $stepsNow + 2);
 for ($i = 0; $i < 60; $i++) {
     $bootDesignApp()->drafts->write('home', ['blocks' => [['texts' => ['de' => ['title' => 'Schritt ' . $i]]] + $liveBefore[0]], 'titles' => []], null);
 }
@@ -4916,6 +4923,16 @@ $r = $step('publish');
 check('drafts: a published page changed elsewhere is not overwritten unasked', $r['ok'] === false && $r['code'] === 'core.draft.error.live_changed' && !str_contains($publicHome(), 'Konflikt')
     && $step('publish', ['force' => true])['ok'] === true && str_contains($publicHome(), 'Konflikt'));
 
+$heroTitle('Nur Vorschau');
+$previewPage = request($pdo, $config, 'GET', '/?preview=1', 3, [], $withTeaser)['body'];
+check('drafts: the preview shows the draft without any editing tools', str_contains($previewPage, 'Nur Vorschau') && !str_contains($previewPage, 'inline-bar') && !str_contains($previewPage, 'inline-dock') && !str_contains($previewPage, 'edit=1')
+    && !str_contains(request($pdo, $config, 'GET', '/?preview=1', 1, [], $withTeaser)['body'], 'Nur Vorschau'));
+check('security headers: only the preview may be framed, and only by the site itself', str_contains(Modulento\Core\Support\SecurityHeaders::contentPolicy(), "frame-ancestors 'none'")
+    && str_contains(Modulento\Core\Support\SecurityHeaders::contentPolicy(true), "frame-ancestors 'self'"));
+$edited = $editedHome();
+check('inline editor: the bar names the language and the permissions, and leads to the other languages in edit mode', str_contains($edited, 'Du bearbeitest:') && str_contains($edited, '>LTR<') && str_contains($edited, 'href="/en?edit=1"') && str_contains($edited, 'Bilder hochladen'));
+$step('discard');
+
 // A content page: its blocks and its title.
 $draftPage = $bootDesignApp()->pages->save(null, ['status' => 'published', 'role' => null, 'parent_id' => null, 'in_header' => false, 'in_footer' => false, 'in_home' => false, 'teaser_image' => null, 'position' => 0], ['de' => ['title' => 'Alter Titel', 'slug' => 'entwurfsseite', 'meta_description' => '', 'teaser' => '']])['id'];
 $postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => 'Neuer Titel']);
@@ -4924,6 +4941,7 @@ $pageBody = fn (string $query, ?int $as): string => request($pdo, $config, 'GET'
 check('drafts: title and blocks of a page wait too', str_contains($pageBody('?edit=1', 3), 'Neuer Titel') && !str_contains($pageBody('', null), 'Neuer Titel') && $bootDesignApp()->pages->blocksFor($draftPage, []) === []
     && $postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => ' '])['status'] === 422);
 $postJson("/admin/pages/$draftPage/blocks/draft", ['action' => 'publish']);
+check('inline editor: a page without a title in this language says so', str_contains(request($pdo, $config, 'GET', '/en/entwurfsseite?edit=1', 3)['body'], 'inline-untranslated') && !str_contains($pageBody('?edit=1', 3), 'inline-untranslated'));
 check('drafts: publishing a page publishes its title and blocks', str_contains($pageBody('', null), 'Neuer Titel') && count($bootDesignApp()->pages->blocksFor($draftPage, [])) === 1);
 $postJson("/admin/pages/$draftPage/field", ['field' => 'title', 'locale' => 'de', 'value' => 'Noch einer']);
 $post('/admin/pages/' . $draftPage . '/delete', [], 3);

@@ -27,10 +27,12 @@ final class Library
 
     /**
      * @param array{tmp_name?: string, error?: int} $upload one entry of $_FILES
+     * @param ?string $url where the new picture is served, set on success
      * @return string|null language key of the problem, null on success
      */
-    public function add(array $upload, string $title): ?string
+    public function add(array $upload, string $title, ?string &$url = null): ?string
     {
+        $url = null;
         if (!function_exists('imagecreatefromstring') || !function_exists('imagecreatetruecolor')) {
             return 'core.media.error.unavailable';
         }
@@ -86,6 +88,7 @@ final class Library
             'bytes' => (int) filesize($path),
             'created_at' => gmdate('Y-m-d H:i:s'),
         ]);
+        $url = self::url($name);
 
         return null;
     }
