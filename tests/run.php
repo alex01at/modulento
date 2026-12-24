@@ -4909,6 +4909,15 @@ for ($i = 0; $i < 60; $i++) {
 }
 check('drafts: the history is limited', (int) $pdo->query("SELECT COUNT(*) FROM layout_step WHERE scope = 'home'")->fetchColumn() === 51 && $draftState()['can_undo'] === true);
 $postTeaser('/admin/home', ['action' => 'discard']);
+$bootDesignApp()->drafts->discard('home');
+$numbered = fn (string $title): array => ['blocks' => [['texts' => ['de' => ['title' => $title]]] + $liveBefore[0]], 'titles' => []];
+$liveValue = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
+$bootDesignApp()->drafts->write('home', $numbered('10'), null);
+$bootDesignApp()->drafts->publish('home', null);
+$bootDesignApp()->drafts->write('home', $numbered('10.00'), null);
+check('drafts: "10" and "10.00" are different texts', $draftState()['dirty'] === true);
+$pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([$liveValue]);
+$postTeaser('/admin/home', ['action' => 'discard']);
 check('drafts: discarding (without scripts) leaves the published page and no draft', $storedHome() === $liveBefore && $draftState()['version'] === 0);
 
 $postTeaser('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['partial' => '1', 'texts' => ['de' => ['title' => 'Ohne Skript']]]]]);

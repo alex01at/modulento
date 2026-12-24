@@ -121,7 +121,8 @@ final class Drafts
             }
         }
 
-        return $draft['blocks'] == $live['blocks'];
+        // As text: for PHP's == the texts "10" and "10.00" would be the same.
+        return self::encode(['titles' => []] + $draft) === self::encode(['titles' => []] + $live);
     }
 
     /**
