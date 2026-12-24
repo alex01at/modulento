@@ -123,6 +123,10 @@ body.inline-settings-open { margin-inline-start: var(--inline-settings-width); t
    background of its own (see HomeLayout's background feature) in any
    colour, including one the accent itself would disappear against. */
 .inline-editable:hover::after { content: " ✎"; color: #fff; text-shadow: 0 0 2px #000, 0 0 4px #000; font-size: .6em; vertical-align: middle; }
+/* A text still empty: something to see and to click. */
+.inline-editable:empty { min-height: 1.4em; }
+.inline-editable:empty:not(.is-editing)::before { content: "✎ …"; opacity: .5; }
+.inline-editable:empty:hover::after { content: none; }
 .inline-editable.is-editing { outline: 2px solid var(--accent); background: var(--surface); }
 .inline-block { position: relative; }
 .inline-off { margin: .5rem 0; color: var(--muted); font-size: .9rem; }
