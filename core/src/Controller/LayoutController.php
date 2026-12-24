@@ -20,7 +20,8 @@ use Modulento\Core\Support\Session;
 final class LayoutController extends Controller
 {
     /** Settings that run through many values while they are chosen. */
-    private const SLIDING = ['background_color', 'background_color2', 'background_opacity', 'text_color', 'shape_color', 'shape_opacity', 'count'];
+    private const SLIDING = ['background_color', 'background_color2', 'background_opacity', 'text_color', 'shape_color', 'shape_opacity', 'count',
+        'background_position', 'overlay_color', 'overlay_opacity', 'shadow_color', 'shadow_x', 'shadow_y', 'shadow_blur', 'shadow_opacity', 'radius', 'anchor'];
 
     /**
      * A form: the fields it has are put on the blocks, then its button's step is
@@ -53,7 +54,7 @@ final class LayoutController extends Controller
                 $this->app->drafts->move($scope, $action === 'undo' ? -1 : 1, $version, $this->accountId());
                 $message = ['success', $action === 'undo' ? 'core.draft.undone' : 'core.draft.redone', []];
             } else {
-                $before = $document['blocks'] = $this->fromForm($document['blocks']);
+                $before = $document['blocks'] = BlockSettings::uniqueAnchors($this->fromForm($document['blocks']));
                 $document['blocks'] = $this->step($document['blocks'], $action, $message);
                 if (count($document['blocks']) > max(HomeLayout::MAX_BLOCKS, count($before))) {
                     $message = ['error', 'core.home.limit', ['max' => (string) HomeLayout::MAX_BLOCKS]];
@@ -175,6 +176,8 @@ final class LayoutController extends Controller
             $settings = BlockSettings::clean($document['blocks'][$index]['type'], is_array($data['settings'] ?? null) ? $data['settings'] : []);
             $before = $document['blocks'][$index]['settings'];
             $document['blocks'][$index]['settings'] = $settings;
+            $document['blocks'] = BlockSettings::uniqueAnchors($document['blocks'], $data['block']);
+            $settings = $document['blocks'][$index]['settings'];
             $changed = array_values(array_filter(array_keys($settings + $before), fn (string $name): bool => ($settings[$name] ?? null) !== ($before[$name] ?? null)));
             // Dragging through colours or numbers sends many values: together they are one step to
             // undo. Anything chosen (a picture, a width) is a step of its own.

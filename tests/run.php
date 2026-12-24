@@ -986,6 +986,7 @@ check('locales: prefix selects the language', $locales()->split('/en/login') ===
 check('locales: prefix alone is the home page', $locales()->split('/en')['path'] === '/' && $locales()->split('/en/')['path'] === '/');
 check('locales: default language with prefix redirects to the plain address', $locales()->split('/de/login')['redirect'] === '/login');
 check('locales: an unknown or disabled code is an ordinary path', $locales()->split('/fr/login')['path'] === '/fr/login');
+check('locales: prefix() of an anchor on the home page', $locales()->prefix('/#termine', 'en') === '/en#termine' && $locales()->prefix('/#termine', 'de') === '/#termine' && $locales()->prefix('/seite#termine', 'en') === '/en/seite#termine');
 check('locales: prefix()', $locales()->prefix('/login', 'en') === '/en/login' && $locales()->prefix('/', 'en') === '/en' && $locales()->prefix('/login', 'de') === '/login' && $locales()->prefix('/login', 'fr') === '/login');
 check('locales: the redirect to the plain address never leads to another site', $locales()->split('/de//evil.example/x')['redirect'] === '/evil.example/x'
     && $locales()->split('/de///evil.example')['redirect'] === '/evil.example' && $locales()->split('/de/\\evil.example')['redirect'] === '/evil.example');
@@ -4641,7 +4642,7 @@ $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabl
     'text_color_enabled' => '1', 'text_color' => '#ffee00', 'shadow' => '1',
 ], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 $heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] === 'default-hero'))[0];
-check('home editor: a text colour and shadow are saved for any block type', $heroBlock['settings']['text_color'] === '#ffee00' && $heroBlock['settings']['shadow'] === true);
+check('home editor: a text colour and shadow are saved for any block type', $heroBlock['settings']['text_color'] === '#ffee00' && $heroBlock['settings']['shadow'] === 'outline');
 $designCss = $get('/design/' . $app->design->fileName(), null)['body'];
 check('home: the design stylesheet carries the text colour on the block and every descendant (so headings/paragraphs pick it up over a theme\'s own element rules), plus the shadow - never an inline style attribute',
     str_contains($designCss, '[data-home-block="default-hero"], [data-home-block="default-hero"] *:not(.button):not(input):not(select):not(textarea) {') && str_contains($designCss, 'color: #ffee00 !important;') && str_contains($designCss, 'text-shadow: -1px -1px 2px rgb(0 0 0 / .8),') && str_contains($designCss, '0 4px 16px rgb(0 0 0 / .55) !important;')
@@ -4961,6 +4962,67 @@ $edges = fn (array $input): array => array_intersect_key(Modulento\Core\Content\
 check('BlockSettings::clean(): where the wave goes is one choice, the two separate values still work', $edges(['shape_edges' => 'both']) === ['shape_top' => true, 'shape_bottom' => true]
     && $edges(['shape_edges' => 'top']) === ['shape_top' => true, 'shape_bottom' => false] && $edges(['shape_edges' => 'none', 'shape_top' => '1']) === []
     && $edges(['shape_bottom' => '1']) === ['shape_top' => false, 'shape_bottom' => true]);
+
+// --- What a block's form shows is what is stored: saving it unchanged loses nothing ---
+$everything = [
+    'media' => '/media/library/' . str_repeat('a', 32) . '.png', 'background_type' => 'image', 'background_media' => '/media/library/' . str_repeat('b', 32) . '.png', 'background_opacity' => 80,
+    'background_position' => '20 70', 'background_fixed' => true, 'overlay_opacity' => 40, 'overlay_color' => '#102030', 'text_color' => '#ffeedd',
+    'shadow' => 'drop', 'shadow_x' => 0, 'shadow_y' => -4, 'shadow_blur' => 0, 'shadow_opacity' => 70, 'shadow_color' => '#ff0000',
+    'pad_top' => 'xl', 'pad_bottom' => 'none', 'pad_side' => 'md', 'gap_top' => 'lg', 'gap_bottom' => 'sm', 'radius' => 24, 'radius_corners' => 'top',
+    'hide_phone' => true, 'hide_desktop' => true, 'anchor' => 'termine', 'effect' => 'rise',
+    'shape_top' => true, 'shape_bottom' => true, 'shape_color' => '#00ff00', 'shape_style' => 'curve', 'shape_size' => 'lg', 'shape_opacity' => 50, 'width' => 'half',
+];
+$blockClean = fn (array $input): array => Modulento\Core\Content\BlockSettings::clean('image', $input);
+$sorted = function (array $values): array { ksort($values); return $values; };
+check('BlockSettings::clean(): keeps every setting as it is', $sorted($blockClean($everything + ['text_color_enabled' => '1'])) === $sorted($everything));
+$formValues = function (array $shown) use ($bootDesignApp): array {
+    $html = $bootDesignApp()->view()->render('@admin/_block_settings.twig', ['id' => 'x', 'prefix' => 'settings', 'type' => 'image', 's' => $shown, 'pictures' => []]);
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+    $values = [];
+    foreach ((new DOMXPath($dom))->query('//input[@name] | //select[@name]') as $field) {
+        preg_match('/\[(\w+)\]$/', $field->getAttribute('name'), $name);
+        if ($field->nodeName === 'select') {
+            foreach ($field->getElementsByTagName('option') as $i => $option) {
+                if ($i === 0 || $option->hasAttribute('selected')) {
+                    $values[$name[1]] = $option->getAttribute('value');
+                }
+            }
+        } elseif (!in_array($field->getAttribute('type'), ['checkbox', 'radio'], true) || $field->hasAttribute('checked')) {
+            $values[$name[1]] = $field->getAttribute('value');
+        }
+    }
+
+    return $values;
+};
+$viewOf = fn (array $settings): array => Modulento\Core\Content\BlockSettings::view($settings);
+check('block settings form: saved unchanged, everything stays (page, administration)', $sorted($blockClean($formValues($viewOf($everything)))) === $sorted($everything) && $sorted($blockClean($formValues($everything))) === $sorted($everything));
+check('block settings form: a block without settings gets none', $blockClean($formValues($viewOf([]))) === ['media' => ''] && $blockClean($formValues([])) === ['media' => '']);
+check('block settings form: the shadow of old blocks is the outline, and looks the same', $blockClean($formValues($viewOf(['shadow' => true])))['shadow'] === 'outline' && $blockClean($formValues(['shadow' => true]))['shadow'] === 'outline'
+    && Modulento\Core\Content\HomeLayout::textStyle(['shadow' => true]) === Modulento\Core\Content\HomeLayout::textStyle(['shadow' => 'outline']) && str_contains(Modulento\Core\Content\HomeLayout::textStyle(['shadow' => true]), '0 4px 16px'));
+
+$cssOf = fn (array $settings, string $type = 'text'): string => Modulento\Core\Content\HomeLayout::cssFor([['id' => 'x', 'type' => $type, 'settings' => $settings]]);
+check('block css: nothing for a block without settings, unchanged for a plain picture', $cssOf([]) === ''
+    && $cssOf(['background_type' => 'image', 'background_media' => $everything['media']]) === "[data-home-block=\"x\"] {\n    background-image: url({$everything['media']}); background-size: cover; background-position: center;\n}\n");
+$blockCss = $cssOf($everything, 'image');
+check('block css: distances, corners, overlay, focal point, fixed picture', str_contains($blockCss, 'padding-bottom: 0 !important') && str_contains($blockCss, 'border-radius: 24px 24px 0 0') && str_contains($blockCss, '"x"] img {')
+    && str_contains($blockCss, 'linear-gradient(rgb(16 32 48 / 40%), rgb(16 32 48 / 40%)), linear-gradient(color-mix') && str_contains($blockCss, 'background-position: 20% 70%') && str_contains($blockCss, 'background-attachment: fixed')
+    && str_contains($blockCss, 'text-shadow: 0px -4px 0px rgb(255 0 0 / 70%)'));
+check('block css: left out on the chosen screens only, never while editing', substr_count($blockCss, 'display: none') === 4 && str_contains($blockCss, '(max-width: 40rem)') && str_contains($blockCss, '(min-width: 64.01rem)') && !str_contains($blockCss, 'max-width: 64rem') && substr_count($blockCss, ':not(.inline-block)') === 4);
+$evil = $cssOf(['radius' => '5px;} body{', 'pad_top' => '1px;}', 'background_type' => 'image', 'background_media' => $everything['media'], 'background_position' => '1 1;}', 'overlay_opacity' => 900, 'overlay_color' => 'red;}', 'shadow' => 'drop', 'shadow_x' => [], 'shadow_color' => ';}']);
+check('block css: an imported value that is none is never written out', !str_contains($evil, 'body') && !str_contains($evil, 'red') && !str_contains($evil, 'padding') && str_contains($evil, 'rgb(0 0 0 / 100%)') && str_contains($evil, 'background-position: center'));
+
+$anchored = fn (string $id, string $anchor): array => ['id' => $id, 'type' => 'text', 'enabled' => true, 'texts' => [], 'settings' => ['anchor' => $anchor]];
+$anchors = fn (array $blocks, ?string $changed = null): array => array_map(fn (array $b) => $b['settings']['anchor'] ?? '', Modulento\Core\Content\BlockSettings::uniqueAnchors($blocks, $changed));
+check('anchors: cleaned, and each one used once', Modulento\Core\Content\BlockSettings::cleanAnchor(' #Über uns! ') === 'ueber-uns' && $anchors([$anchored('a', 'x'), $anchored('b', 'x'), $anchored('c', 'x-2')]) === ['x', 'x-2', 'x-2-2']
+    && $anchors([$anchored('a', 'x'), $anchored('b', 'x')], 'a') === ['x-2', 'x']);
+check('anchors: a copy of a block does not repeat it', !isset(Modulento\Core\Content\HomeLayout::duplicateAfter([$anchored('a', 'x')], 'a')[1]['settings']['anchor']));
+$blockHomeBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
+$pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([json_encode([['texts' => ['de' => ['heading' => 'Termine', 'body' => '']], 'settings' => ['anchor' => 'termine', 'effect' => 'fade']] + $anchored('aaaa', '')])]);
+$framed = request($pdo, $config, 'GET', '/', null)['body'];
+check('anchor and effect: a marker before the block, its own template inside, the script with it', str_contains($framed, '<span class="block-mark" id="termine" data-effect="fade"></span>') && str_contains($framed, 'data-home-block="aaaa"') && str_contains($framed, 'block-effects.js'));
+check('menu editor: suggests the anchors', str_contains(request($pdo, $config, 'GET', '/admin/menu', 3)['body'], '<option value="/#termine">'));
+$pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.home_layout'")->execute([$blockHomeBefore]);
 
 $full = $storedHome();
 while (count($full) < Modulento\Core\Content\HomeLayout::MAX_BLOCKS) {

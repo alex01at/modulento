@@ -21,6 +21,9 @@
                 <span class="inline-grip" title="{{ trans('core.inline.move') }}" aria-hidden="true">⠿</span>
                 <strong>{{ trans(label_key) }}</strong>
                 {% if not block.enabled %}<span class="badge badge-disabled">{{ trans('core.inline.hidden') }}</span>{% endif %}
+                {% set hidden_on = ['phone', 'tablet', 'desktop']|filter(device => block['hide_' ~ device] ?? false) %}
+                {% if hidden_on %}<span class="inline-tag inline-hidden-on">{{ trans('core.inline.hidden_on', {devices: hidden_on|map(device => trans('core.home.device.' ~ device))|join(', ')}) }}</span>{% endif %}
+                {% if block.anchor ?? '' %}<span class="inline-tag">#{{ block.anchor }}</span>{% endif %}
                 {% if borrowed %}<span class="inline-tag">{{ trans('core.inline.borrowed', {language: locale_name(default_locale())}) }}</span>{% endif %}
             </p>
 

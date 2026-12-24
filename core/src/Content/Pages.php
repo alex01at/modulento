@@ -200,7 +200,7 @@ final class Pages
                 $texts[$field] = $text;
             }
 
-            $view[] = [
+            $view[] = BlockSettings::framed([
                 'id' => $block['id'],
                 'type' => $block['type'],
                 'enabled' => $block['enabled'],
@@ -208,24 +208,8 @@ final class Pages
                 'label_key' => HomeLayout::typeLabels($extra)[$block['type']] ?? ('core.home.type.' . $block['type']),
                 'texts' => $texts,
                 'raw_texts' => $raw,
-                'count' => max(1, min(12, (int) ($block['settings']['count'] ?? 6))),
-                'media' => (string) ($block['settings']['media'] ?? ''),
                 'links' => HomeLayout::links($texts['items'] ?? ''),
-                'background_type' => (string) ($block['settings']['background_type'] ?? ''),
-                'background_color' => (string) ($block['settings']['background_color'] ?? ''),
-                'background_color2' => (string) ($block['settings']['background_color2'] ?? ''),
-                'background_media' => (string) ($block['settings']['background_media'] ?? ''),
-                'background_opacity' => max(0, min(100, (int) ($block['settings']['background_opacity'] ?? 100))),
-                'text_color' => (string) ($block['settings']['text_color'] ?? ''),
-                'shadow' => (bool) ($block['settings']['shadow'] ?? false),
-                'shape_top' => (bool) ($block['settings']['shape_top'] ?? false),
-                'shape_bottom' => (bool) ($block['settings']['shape_bottom'] ?? false),
-                'shape_color' => (string) ($block['settings']['shape_color'] ?? ''),
-                'shape_style' => (string) ($block['settings']['shape_style'] ?? 'wave'),
-                'shape_opacity' => max(0, min(100, (int) ($block['settings']['shape_opacity'] ?? 100))),
-                'shape_size' => (string) ($block['settings']['shape_size'] ?? 'md'),
-                'width' => (string) ($block['settings']['width'] ?? 'full'),
-            ];
+            ] + BlockSettings::view($block['settings']));
         }
 
         return $view;

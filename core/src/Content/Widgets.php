@@ -117,7 +117,8 @@ final class Widgets
             'name' => $name,
             'type' => $block['type'],
             'texts' => $block['texts'] ?? [],
-            'settings' => $block['settings'] ?? [],
+            // An address on one page; not something to repeat wherever the widget goes.
+            'settings' => array_diff_key($block['settings'] ?? [], ['anchor' => 1]),
         ];
         $this->store($own);
 
