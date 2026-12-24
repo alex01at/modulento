@@ -7,7 +7,7 @@
 {% if can(permission) and not preview_mode() %}
 {# Null on a page without drafts (the offer page): its changes are public at once. #}
 {% set draft = layout_draft(page_path) %}
-<div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-add-before="{{ trans('core.inline.add_before') }}" data-add-after="{{ trans('core.inline.add_after') }}" data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
+<div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-add-before="{{ trans('core.inline.add_before') }}" data-add-after="{{ trans('core.inline.add_after') }}" data-move-up="{{ trans('core.home.up') }}" data-move-down="{{ trans('core.home.down') }}" data-move-left="{{ trans('core.inline.move_left') }}" data-move-right="{{ trans('core.inline.move_right') }}" data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     {% if edit_mode(permission) %}
         <p><strong>{{ trans('core.inline.editing') }}</strong> <a href="{{ url(current_path()) }}">{{ trans('core.inline.done') }}</a>{% if settings_url is defined and settings_url %} · <a href="{{ settings_url }}">{{ trans('core.inline.page_settings') }}</a>{% endif %}</p>
         {% if draft is null %}<p><small>{{ trans('core.draft.none') }}</small></p>{% endif %}
