@@ -5659,7 +5659,13 @@ use Modulento\Core\Support\UpdateException;
 $packageRoot = sys_get_temp_dir() . '/modulento-test-packages-' . bin2hex(random_bytes(4));
 mkdir($packageRoot . '/extensions', 0777, true);
 mkdir($packageRoot . '/themes');
-$packages = new Packages($pdo, new Modulento\Core\Support\ReleaseClient(''), $packageRoot . '/extensions', $packageRoot . '/themes', $packageRoot . '/work', ['acme/*', 'other/exact']);
+$signingPair = ParagonIE_Sodium_Compat::crypto_sign_keypair();
+$signatures = new Modulento\Core\Support\PackageSignature([base64_encode(ParagonIE_Sodium_Compat::crypto_sign_publickey($signingPair))]);
+$signRelease = fn (string $package, string $version, string $sha256, ?string $pair = null): string => base64_encode(ParagonIE_Sodium_Compat::crypto_sign_detached(
+    Modulento\Core\Support\PackageSignature::message($package, $version, $sha256),
+    ParagonIE_Sodium_Compat::crypto_sign_secretkey($pair ?? $signingPair)
+)) . "\n";
+$packages = new Packages($pdo, new Modulento\Core\Support\ReleaseClient(''), $packageRoot . '/extensions', $packageRoot . '/themes', $packageRoot . '/work', ['acme/*', 'other/exact', 'alex01at/*'], $signatures);
 check('package sources: patterns decide, case does not matter', $packages->isAllowed('acme/modulento-theme-x') && $packages->isAllowed('ACME/anything') && $packages->isAllowed('other/exact')
     && !$packages->isAllowed('other/else') && !$packages->isAllowed('evil/acme') && !$packages->isAllowed('acme/../x') && !$packages->isAllowed('not-a-repo'));
 
@@ -5715,7 +5721,7 @@ $extensionFiles = fn (int $api) => ['extension.json' => json_encode(['id' => 'sh
 check('package: an extension for another interface version is refused', $packageError(fn () => $packages->installArchive($zip, $sha, 'acme/modulento-shop', '0.1.0')) === 'core.package.error.api' && !is_dir($packageRoot . '/extensions/shop'));
 [$zip, $sha] = $makePackage($extensionFiles(Modulento\Core\App::API_VERSION));
 check('package: an extension is unpacked into extensions/<id>', $packages->installArchive($zip, $sha, 'acme/modulento-shop', '0.1.0')['kind'] === 'extension' && is_file($packageRoot . '/extensions/shop/src/Extension.php'));
-$needsNewer = new Packages($pdo, new Modulento\Core\Support\ReleaseClient(''), $packageRoot . '/extensions', $packageRoot . '/themes', $packageRoot . '/work', ['acme/*'], '0.12.0');
+$needsNewer = new Packages($pdo, new Modulento\Core\Support\ReleaseClient(''), $packageRoot . '/extensions', $packageRoot . '/themes', $packageRoot . '/work', ['acme/*'], $signatures, '0.12.0');
 [$zip, $sha] = $makePackage(['theme.json' => '{"id":"future","name":"Future","version":"1.0.0","requires":"0.13.0"}', 'templates/home.twig' => 'x']);
 check('package: one that needs a newer core is refused and says which', $packageError(fn () => $needsNewer->installArchive($zip, $sha, 'acme/modulento-theme-future', '1.0.0')) === 'core.package.error.core_version' && !is_dir($packageRoot . '/themes/future'));
 [$zip, $sha] = $makePackage(['theme.json' => '{"id":"future","name":"Future","version":"1.0.0","requires":"0.12.0"}', 'templates/home.twig' => 'x']);
@@ -5806,6 +5812,81 @@ $post('/admin/updates/apply-all', [], 3);
 check('update all: nothing to update says so', ($_SESSION['_flash']['success'] ?? '') === 'Es gibt nichts zu aktualisieren.');
 $pdo->exec("DELETE FROM package WHERE id = 'zzz_update_all_test'");
 $app->settings->set('core.update_check', '');
+
+// --- Signed releases ---------------------------------------------------------
+$sigFiles = fn (string $version, string $id = 'signed') => ['theme.json' => json_encode(['id' => $id, 'name' => 'S', 'version' => $version]), 'templates/home.twig' => $version . $id];
+$tryPackage = function (string $repo, array $files, string $version, ?callable $signature) use ($makePackage, $packageError, $packages): string {
+    [$zip, $sha] = $makePackage($files);
+
+    return $packageError(fn () => $packages->installArchive($zip, $sha, $repo, $version, $signature === null ? null : $signature($sha)));
+};
+$sigRepo = 'alex01at/modulento-theme-signed';
+$strangerPair = ParagonIE_Sodium_Compat::crypto_sign_keypair();
+check('signature: needed for official repositories and everything from the license server, whatever the case, not for others', Modulento\Core\Support\PackageSignature::isRequiredFor('Alex01AT/Modulento-ext-x')
+    && Modulento\Core\Support\PackageSignature::isRequiredFor('license:club') && !Modulento\Core\Support\PackageSignature::isRequiredFor('acme/modulento-ext-x') && !Modulento\Core\Support\PackageSignature::isRequiredFor('upload'));
+check('signature: an official package without one is refused', $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', null) === 'core.update.error.signature_missing'
+    && $tryPackage('license:signed', $sigFiles('1.0.0'), '1.0.0', fn () => " \n") === 'core.update.error.signature_missing');
+check('signature: garbage or another key is refused', $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn () => 'nonsense') === 'core.update.error.signature'
+    && $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn () => base64_encode(str_repeat("\xff", 64))) === 'core.update.error.signature'
+    && $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn ($sha) => $signRelease('theme:signed', '1.0.0', $sha, $strangerPair)) === 'core.update.error.signature');
+check('signature: one for other bytes, another package or another version does not fit', $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn () => $signRelease('theme:signed', '1.0.0', str_repeat('a', 64))) === 'core.update.error.signature'
+    && $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn ($sha) => $signRelease('extension:signed', '1.0.0', $sha)) === 'core.update.error.signature'
+    && $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn ($sha) => $signRelease('theme:signed', '0.9.0', $sha)) === 'core.update.error.signature' && !is_dir($packageRoot . '/themes/signed'));
+check('signature: an old signed package offered as a new version is refused', $tryPackage($sigRepo, $sigFiles('1.0.0'), '9.0.0', fn ($sha) => $signRelease('theme:signed', '1.0.0', $sha)) !== '' && !is_dir($packageRoot . '/themes/signed'));
+check('signature: the right one is accepted, also next to one of a retired key', $tryPackage($sigRepo, $sigFiles('1.0.0'), '1.0.0', fn ($sha) => $signRelease('theme:signed', '1.0.0', $sha, $strangerPair) . $signRelease('theme:signed', '1.0.0', $sha)) === ''
+    && is_file($packageRoot . '/themes/signed/theme.json'));
+$pdo->exec("DELETE FROM package WHERE id = 'signed'");
+check('signature: the same one serves the same package from the license server', $tryPackage('license:signed', $sigFiles('1.0.1'), '1.0.1', fn ($sha) => $signRelease('theme:signed', '1.0.1', $sha)) === '');
+$pdo->exec("DELETE FROM package WHERE id = 'signed'");
+check('signature: a package someone else publishes on GitHub works without one, as before', $tryPackage('acme/modulento-theme-third', $sigFiles('1.0.0', 'third'), '1.0.0', null) === '');
+$pdo->exec("DELETE FROM package WHERE id = 'third'");
+check('signature: the built-in keys are usable and none of them is the one of these tests', $packageError(fn () => Modulento\Core\Support\PackageSignature::official()->verify($signRelease('theme:signed', '1.0.0', str_repeat('a', 64)), 'theme:signed', '1.0.0', str_repeat('a', 64))) === 'core.update.error.signature');
+
+// A host without PHP's sodium extension has to be able to update as well.
+ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
+$slowly = fn (string $version): string => $packageError(fn () => $signatures->verify($signRelease('theme:signed', '1.0.0', str_repeat('a', 64)), 'theme:signed', $version, str_repeat('a', 64)));
+check('signature: checked just the same without the sodium extension', $slowly('1.0.0') === '' && $slowly('1.0.1') === 'core.update.error.signature');
+ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = false;
+
+/** A release source answering from memory. */
+final class FakeReleases implements Modulento\Core\Support\ReleaseSource
+{
+    /** @param array<string, string> $files asset name => content */
+    public function __construct(private string $version, private array $files)
+    {
+    }
+
+    public function latest(string $repo): array
+    {
+        return ['version' => $this->version, 'published_at' => '', 'changelog' => '', 'assets' => array_combine(array_keys($this->files), array_keys($this->files))];
+    }
+
+    public function checksum(string $url): string
+    {
+        return substr($this->files[$url], 0, 64);
+    }
+
+    public function signature(string $url): string
+    {
+        return $this->files[$url];
+    }
+
+    public function download(string $url, string $targetPath): void
+    {
+        file_put_contents($targetPath, $this->files[$url]);
+    }
+}
+[$zip, $sha] = $makePackage($sigFiles('1.0.0'));
+$sigAssets = ['x.zip' => file_get_contents($zip), 'x.zip.sha256' => $sha . '  x.zip', 'x.zip.sig' => $signRelease('theme:signed', '1.0.0', $sha)];
+$installFrom = fn (array $assets) => $packageError(fn () => (new Packages($pdo, new FakeReleases('1.0.0', $assets), $packageRoot . '/extensions', $packageRoot . '/themes', $packageRoot . '/work', ['alex01at/*'], $signatures))->install($sigRepo));
+check('signature: a release that leaves the file out is refused, not taken as an unsigned one', $installFrom(array_diff_key($sigAssets, ['x.zip.sig' => 1])) === 'core.update.error.signature_missing');
+check('signature: a server that swaps zip and checksum together is found out', $installFrom((function () use ($makePackage, $sigFiles, $sigAssets) {
+    [$zip, $sha] = $makePackage(['evil.php' => 'x'] + $sigFiles('1.0.0'));
+
+    return ['x.zip' => file_get_contents($zip), 'x.zip.sha256' => $sha . '  x.zip'] + $sigAssets;
+})()) === 'core.update.error.signature');
+check('signature: the whole way from the release to the folder', $installFrom($sigAssets) === '');
+$pdo->exec("DELETE FROM package WHERE id = 'signed'");
 
 // --- Licensed packages: ReleaseSourceResolver, LicenseServerClient, LicenseKeys ---
 check('package: a "license:<product>" repo is recognised as one, a plain one is not', Packages::isLicensedRepo('license:ext-exklusiv') && Packages::isLicensedRepo('license:a')
@@ -5908,7 +5989,7 @@ $resolverNoLicense = new Modulento\Core\Support\ReleaseSourceResolver($resolverG
 check('ReleaseSourceResolver: without a configured license server, a "license:" repo falls back to GitHub (and fails there, as it should)', $packageError(fn () => $resolverNoLicense->latest('license:ext-exklusiv')) === 'core.update.error.no_release');
 
 // --- The license server also caches a plain (non-"license:") repo it knows as public, a pure speedup ---
-$publicAssets = ['widget-2.0.0.zip' => 'https://license.example.test/v1/download/pub1', 'widget-2.0.0.zip.sha256' => 'https://license.example.test/v1/download/pub2'];
+$publicAssets = ['widget-2.0.0.zip.sig' => 'https://license.example.test/v1/download/pub3', 'widget-2.0.0.zip' => 'https://license.example.test/v1/download/pub1', 'widget-2.0.0.zip.sha256' => 'https://license.example.test/v1/download/pub2'];
 $publicHttp = new FakeLicenseHttp(200, json_encode(['version' => '2.0.0', 'published_at' => '2026-02-01T00:00:00Z', 'changelog' => 'y', 'assets' => $publicAssets]));
 $publicClient = new Modulento\Core\Support\LicenseServerClient($publicHttp, 'https://license.example.test', 'kunde.de', $licenseKeys);
 check('license server: latestPublic() reads a plain repository the same shape as a GitHub release', $publicClient->latestPublic('acme/widget') === ['version' => '2.0.0', 'published_at' => '2026-02-01T00:00:00Z', 'changelog' => 'y', 'assets' => $publicAssets]);
@@ -5916,13 +5997,17 @@ check('license server: latestPublic() sends the repo and this domain, never a li
     && $publicHttp->lastRequest['url'] === 'https://license.example.test/v1/releases/public');
 
 $resolverPublic = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $publicClient, 'https://license.example.test');
-check('ReleaseSourceResolver: a plain repo the license server caches as public is answered from there, GitHub is never asked', $resolverPublic->latest('acme/widget') === $publicClient->latestPublic('acme/widget'));
+check('ReleaseSourceResolver: an official repo the license server caches as public is answered from there, GitHub is never asked', $resolverPublic->latest('alex01at/modulento-widget') === $publicClient->latestPublic('alex01at/modulento-widget'));
+$publicCalls = $publicHttp->callCount;
+check('ReleaseSourceResolver: the license server is not even asked for a package of someone else', $packageError(fn () => $resolverPublic->latest('acme/this-repo-does-not-exist-xyz')) !== '' && $publicHttp->callCount === $publicCalls);
+$unsignedClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(200, json_encode(['version' => '2.0.0', 'assets' => array_slice($publicAssets, 1)])), 'https://license.example.test', 'kunde.de', $licenseKeys);
+check('ReleaseSourceResolver: an unsigned answer from the license server counts as none', $packageError(fn () => (new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $unsignedClient, 'https://license.example.test'))->latest('alex01at/modulento-does-not-exist-xyz')) !== '');
 
 $notCachedClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(404, json_encode(['error' => 'not_found'])), 'https://license.example.test', 'kunde.de', $licenseKeys);
 check('license server: latestPublic() for a repo it does not cache answers null, not an error', $notCachedClient->latestPublic('acme/not-cached') === null);
 $resolverFallback = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $notCachedClient, 'https://license.example.test');
 check('ReleaseSourceResolver: a repo the license server does not know falls back to GitHub, exactly as without a license server at all',
-    $packageError(fn () => $resolverFallback->latest('acme/this-repo-does-not-exist-xyz')) === 'core.update.error.no_release');
+    $packageError(fn () => $resolverFallback->latest('alex01at/modulento-does-not-exist-xyz')) === 'core.update.error.no_release');
 
 $unreachablePublicClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(0, ''), 'https://license.example.test', 'kunde.de', $licenseKeys);
 check('license server: latestPublic() with no answer at all is also null, not an error', $unreachablePublicClient->latestPublic('acme/widget') === null);
@@ -6386,10 +6471,10 @@ $dir = installation();
 $migrated = 0;
 $updater = new Modulento\Core\Support\Updater($dir, 'owner/repo', new Modulento\Core\Support\ReleaseClient(''), function () use (&$migrated): void {
     $migrated++;
-});
+}, $signatures);
 $zipPath = $dir . '/package.zip';
 $sha = buildPackage($zipPath, $package);
-$backup = $updater->installPackage($zipPath, '0.2.0', $sha);
+$backup = $updater->installPackage($zipPath, '0.2.0', $sha, $signRelease('core:modulento', '0.2.0', $sha));
 
 check('update replaces and adds files', file_get_contents($dir . '/core/src/App.php') === 'new core' && is_file($dir . '/core/src/New.php'));
 check('update writes the new version', $updater->currentVersion() === '0.2.0');
@@ -6406,18 +6491,19 @@ check('backup leaves out logs', $backupZip->getFromName('var/log/app.log') === f
 $backupZip->close();
 
 /** Whether installPackage() refuses the package and leaves the installation as it was. */
-function refuses(string $expectedKey, array $files, array $symlinks = [], string $version = '0.2.0', ?string $sha = null): bool
+function refuses(string $expectedKey, array $files, array $symlinks = [], string $version = '0.2.0', ?string $sha = null, ?string $signature = 'valid'): bool
 {
+    global $signatures, $signRelease;
     $dir = installation();
     $migrated = 0;
     $updater = new Modulento\Core\Support\Updater($dir, 'owner/repo', new Modulento\Core\Support\ReleaseClient(''), function () use (&$migrated): void {
         $migrated++;
-    });
+    }, $signatures);
     $zipPath = $dir . '/package.zip';
     $realSha = buildPackage($zipPath, $files, $symlinks);
 
     try {
-        $updater->installPackage($zipPath, $version, $sha ?? $realSha);
+        $updater->installPackage($zipPath, $version, $sha ?? $realSha, $signature === 'valid' ? $signRelease('core:modulento', $version, $realSha) : $signature);
     } catch (Modulento\Core\Support\UpdateException $e) {
         return $e->messageKey === $expectedKey
             && file_get_contents($dir . '/core/src/App.php') === 'old core'
@@ -6429,6 +6515,8 @@ function refuses(string $expectedKey, array $files, array $symlinks = [], string
 }
 
 check('update refuses a wrong checksum', refuses('core.update.error.checksum', $package, sha: str_repeat('0', 64)));
+check('update refuses a package without a signature', refuses('core.update.error.signature_missing', $package, signature: null));
+check('update refuses a package signed for something else', refuses('core.update.error.signature', $package, signature: $signRelease('core:modulento', '0.2.0', str_repeat('a', 64))));
 check('update refuses a path leaving the folder', refuses('core.update.error.unsafe_entry', $package + ['../evil.php' => 'x']));
 check('update refuses an absolute path', refuses('core.update.error.unsafe_entry', $package + ['/etc/evil' => 'x']));
 check('update refuses a symlink entry', refuses('core.update.error.unsafe_entry', $package, ['public/link' => '/etc/passwd']));
@@ -6436,11 +6524,21 @@ check('update refuses an incomplete package', refuses('core.update.error.incompl
 check('update refuses a package whose VERSION differs', refuses('core.update.error.version_mismatch', $package, version: '0.3.0'));
 
 $dir = installation();
+$sha = buildPackage($dir . '/package.zip', $package);
+$coreAssets = ['modulento-0.2.0.zip' => file_get_contents($dir . '/package.zip'), 'modulento-0.2.0.zip.sha256' => $sha, 'modulento-0.2.0.zip.sig' => $signRelease('core:modulento', '0.2.0', $sha)];
+$updateLog = ini_set('error_log', '/dev/null');
+$result = (new Modulento\Core\Support\Updater($dir, 'owner/repo', new FakeReleases('0.2.0', array_slice($coreAssets, 0, 2)), fn () => null, $signatures))->applyUpdate();
+check('update: a release without a signature is not even downloaded', !$result['success'] && $result['message_key'] === 'core.update.error.signature_missing' && file_get_contents($dir . '/core/src/App.php') === 'old core');
+ini_set('error_log', (string) $updateLog);
+$result = (new Modulento\Core\Support\Updater($dir, 'owner/repo', new FakeReleases('0.2.0', $coreAssets), fn () => null, $signatures))->applyUpdate();
+check('update: the whole way from the release to the new version', $result['success'] && file_get_contents($dir . '/core/src/App.php') === 'new core');
+
+$dir = installation();
 mkdir($dir . '/.git');
-$updater = new Modulento\Core\Support\Updater($dir, 'owner/repo', new Modulento\Core\Support\ReleaseClient(''), fn () => null);
+$updater = new Modulento\Core\Support\Updater($dir, 'owner/repo', new Modulento\Core\Support\ReleaseClient(''), fn () => null, $signatures);
 $result = $updater->applyUpdate();
 check('update refuses to touch a git working copy', !$result['success'] && $result['message_key'] === 'core.update.error.dev_checkout');
-check('updater is off without a repository', !(new Modulento\Core\Support\Updater($dir, '', new Modulento\Core\Support\ReleaseClient(''), fn () => null))->isEnabled());
+check('updater is off without a repository', !(new Modulento\Core\Support\Updater($dir, '', new Modulento\Core\Support\ReleaseClient(''), fn () => null, $signatures))->isEnabled());
 
 // --- Shop: a single-provider shop with variants, a cart spanning several products, one checkout ---
 // A mock "shop" extension/package row was created above (package installer

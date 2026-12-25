@@ -7,7 +7,8 @@ namespace Modulento\Core\Support;
 /**
  * Reads the releases of a GitHub repository and downloads their assets -
  * for the core's own updates and for packages (extensions and themes).
- * A release is a tag "v<version>" with a zip and the matching ".sha256".
+ * A release is a tag "v<version>" with a zip and the matching ".sha256",
+ * an official one also with a ".sig" (PackageSignature).
  */
 final class ReleaseClient implements ReleaseSource
 {
@@ -69,6 +70,16 @@ final class ReleaseClient implements ReleaseSource
         }
 
         return strtolower($matches[1]);
+    }
+
+    public function signature(string $url): string
+    {
+        [$status, $body] = $this->get($url, 'application/octet-stream');
+        if ($status !== 200) {
+            throw new UpdateException('core.update.error.download', ['reason' => 'sig, HTTP ' . $status]);
+        }
+
+        return $body;
     }
 
     /** Downloads an asset to $targetPath. */

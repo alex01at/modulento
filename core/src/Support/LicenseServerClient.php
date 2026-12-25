@@ -123,6 +123,16 @@ final class LicenseServerClient implements ReleaseSource
         return strtolower($matches[1]);
     }
 
+    public function signature(string $url): string
+    {
+        $response = $this->http->request('GET', $url, ['Accept' => 'text/plain']);
+        if ($response['status'] !== 200) {
+            throw new UpdateException('core.update.error.download', ['reason' => 'sig, HTTP ' . $response['status']]);
+        }
+
+        return $response['body'];
+    }
+
     public function download(string $url, string $targetPath): void
     {
         $response = $this->http->request('GET', $url, ['Accept' => 'application/octet-stream']);

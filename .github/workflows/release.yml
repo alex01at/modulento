@@ -86,12 +86,14 @@ jobs:
       - name: Build release package
         run: bash .github/scripts/build_release.sh "${{ steps.version.outputs.version }}"
 
-      - name: Publish GitHub Release
+      - name: Create the GitHub Release as a draft
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          # A draft until it is signed: see .github/scripts/release-sign.php in the core repository.
           gh release create "$GITHUB_REF_NAME" \
+            --draft \
             "dist/modulento-$VERSION.zip" \
             "dist/modulento-$VERSION.zip.sha256" \
             --title "Modulento $VERSION" \
