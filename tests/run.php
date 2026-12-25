@@ -1040,6 +1040,7 @@ check('sanitizer: scripts and handlers are removed', HtmlSanitizer::clean('<p on
 check('sanitizer: javascript: link loses its target', HtmlSanitizer::clean("<a href=\"java\tscript:alert(1)\">x</a>") === '<a>x</a>');
 check('sanitizer: protocol-relative link loses its target', HtmlSanitizer::clean('<a href="//evil.test">x</a>') === '<a>x</a>');
 check('sanitizer: external link is kept and marked', HtmlSanitizer::clean('<a href="https://a.test/?x=1&y=2" target="_blank">y</a>') === '<a href="https://a.test/?x=1&amp;y=2" rel="noopener noreferrer">y</a>');
+check('sanitizer: no angle brackets survive in an attribute', HtmlSanitizer::clean('<a href="/x" title="a<!-- <b> -->c">y</a>') === '<a href="/x" title="a!-- b --c">y</a>');
 check('sanitizer: unknown elements keep their text', HtmlSanitizer::clean('<div><span style="x">Text</span><img src=x onerror=alert(1)></div><iframe src=x></iframe>') === 'Text');
 check('sanitizer: tables and headings survive, h1 does not', HtmlSanitizer::clean('<h1>T</h1><h2>U</h2><table><tr><td colspan="2" style="a">1</td></tr></table>') === 'T<h2>U</h2><table><tr><td colspan="2">1</td></tr></table>');
 check('sanitizer: a span keeps an allowed class and a valid colour', HtmlSanitizer::clean('<p><span class="text-font-serif text-size-lg" style="color: #112233">x</span></p>') === '<p><span class="text-font-serif text-size-lg" style="color: #112233">x</span></p>');

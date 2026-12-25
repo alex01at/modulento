@@ -91,7 +91,9 @@
     }
 
     function cleanPastedHtml(html) {
-        var holder = document.createElement('div');
+        // A document of its own: nothing in the pasted text loads or runs
+        // before it has been cleaned.
+        var holder = document.implementation.createHTMLDocument('').createElement('div');
         holder.innerHTML = html;
         cleanPastedNode(holder);
         return holder.innerHTML;

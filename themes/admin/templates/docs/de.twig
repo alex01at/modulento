@@ -130,6 +130,7 @@ final class Extension implements ExtensionContract
             </tbody>
         </table>
     </div>
+    <p>Eingebettete Handler wie <code>onsubmit</code> und <code>onchange</code> blockiert die Content-Security-Policy. Stattdessen: <code>data-confirm="Frage?"</code> am Formular oder an seinem Absende-Knopf fragt vorher nach, <code>data-autosubmit</code> an einem Feld sendet das Formular bei einer Änderung ab. Die Administration lädt das Skript dafür selbst; auf öffentlichen Seiten <code>theme_asset('form-actions.js')</code> selbst einbinden.</p>
 
     <h3>Katalog &amp; Bestellungen</h3>
     <div class="table-wrap">
