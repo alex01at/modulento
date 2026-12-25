@@ -1423,6 +1423,8 @@ return [
     'core.admin.shop.error.already_installed' => 'This product is already installed.',
     'core.admin.shop.error.no_master' => 'No master license on file.',
     'core.admin.shop.install' => 'Install',
+    'core.admin.shop.free' => 'Free',
+    'core.admin.shop.install_free' => 'Install for free',
     'core.admin.shop.master_title' => 'Master license',
     'core.admin.shop.master_intro' => 'A license key valid for every product in the shop - everything then shows "Install" instead of "Buy", no Stripe involved.',
     'core.admin.shop.master_current' => 'On file: {masked}',

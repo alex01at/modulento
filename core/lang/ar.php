@@ -1357,6 +1357,8 @@ return [
     'core.admin.shop.error.already_installed' => 'هذا المنتج مثبَّت بالفعل.',
     'core.admin.shop.error.no_master' => 'لا يوجد ترخيص رئيسي محفوظ.',
     'core.admin.shop.install' => 'تثبيت',
+    'core.admin.shop.free' => 'مجاني',
+    'core.admin.shop.install_free' => 'تثبيت مجانًا',
     'core.admin.shop.master_title' => 'الترخيص الرئيسي',
     'core.admin.shop.master_intro' => 'مفتاح ترخيص واحد صالح لكل منتج في المتجر - يظهر كل شيء بعدها بزر "تثبيت" بدل "شراء"، دون Stripe.',
     'core.admin.shop.master_current' => 'محفوظ: {masked}',

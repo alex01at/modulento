@@ -58,11 +58,11 @@
                     {% endif %}
                     <h3>{{ product.name }}</h3>
                     {% if product.description %}<p>{{ product.description }}</p>{% endif %}
-                    <p><strong>{{ money(product.price_cents, product.currency) }}</strong></p>
-                    {% if master_license %}
+                    <p><strong>{{ product.repo ? trans('core.admin.shop.free') : money(product.price_cents, product.currency) }}</strong></p>
+                    {% if product.repo or master_license %}
                         <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/install') }}">
                             {{ csrf_field() }}
-                            <button type="submit">{{ trans('core.admin.shop.install') }}</button>
+                            <button type="submit">{{ trans(product.repo ? 'core.admin.shop.install_free' : 'core.admin.shop.install') }}</button>
                         </form>
                     {% else %}
                         <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}">

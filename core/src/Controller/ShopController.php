@@ -79,8 +79,9 @@ final class ShopController extends Controller
     }
 
     /**
-     * Installs a product straight from the master license, no Stripe
-     * involved: copies the master key under this product's own id (so it
+     * Installs a product without Stripe. A free one comes from its own
+     * repository and needs no key at all. Any other needs the master
+     * license: copies the master key under this product's own id (so it
      * shows up and keeps working under Administration -> Extensions and
      * themes exactly like one entered by hand) and installs
      * "license:<id>" the same way PackageController::install() does.
@@ -96,17 +97,21 @@ final class ShopController extends Controller
             return;
         }
 
-        $masterKey = $app->licenseKeys->findMaster();
-        if ($masterKey === null) {
-            Session::flash('error', $this->trans('core.admin.shop.error.no_master'));
-            $this->redirect('/admin/shop');
-            return;
+        $repo = $this->catalog()->freeRepo($productId);
+        if ($repo === null) {
+            $masterKey = $app->licenseKeys->findMaster();
+            if ($masterKey === null) {
+                Session::flash('error', $this->trans('core.admin.shop.error.no_master'));
+                $this->redirect('/admin/shop');
+                return;
+            }
+            $app->licenseKeys->save($productId, $masterKey);
+            $repo = 'license:' . $productId;
         }
-        $app->licenseKeys->save($productId, $masterKey);
 
         @set_time_limit(0);
         try {
-            $result = $app->packages->install('license:' . $productId);
+            $result = $app->packages->install($repo);
             if ($result['kind'] === 'extension') {
                 Migrator::runAll($app->db, $app->config['app']['root']);
             }

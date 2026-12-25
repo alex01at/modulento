@@ -14,7 +14,7 @@ use RuntimeException;
  * fails loudly: no license server configured, or one that is unreachable,
  * just means an empty catalog, not a broken page.
  *
- * @phpstan-type CatalogProduct array{id: string, name: string, description: string, price_cents: int, currency: string, screenshot_url: ?string}
+ * @phpstan-type CatalogProduct array{id: string, name: string, description: string, price_cents: int, currency: string, screenshot_url: ?string, repo: ?string}
  */
 final class ShopCatalog
 {
@@ -49,6 +49,7 @@ final class ShopCatalog
                     'price_cents' => $product['price_cents'],
                     'currency' => $product['currency'],
                     'screenshot_url' => is_string($product['screenshot_url'] ?? null) ? $product['screenshot_url'] : null,
+                    'repo' => $product['price_cents'] === 0 ? $product['repo'] : null,
                 ];
             }
         }
@@ -63,8 +64,31 @@ final class ShopCatalog
             && is_string($product['id'] ?? null) && preg_match('/^[a-z][a-z0-9-]{0,63}$/', $product['id']) === 1
             && is_string($product['name'] ?? null) && $product['name'] !== ''
             && is_string($product['description'] ?? null)
-            && is_int($product['price_cents'] ?? null) && $product['price_cents'] > 0
+            && is_int($product['price_cents'] ?? null)
+            && ($product['price_cents'] > 0 || ($product['price_cents'] === 0 && self::isFreeRepo($product['repo'] ?? null)))
             && is_string($product['currency'] ?? null) && preg_match('/^[A-Z]{3}$/', $product['currency']) === 1;
+    }
+
+    /**
+     * A free product is installed straight from its repository, without a
+     * purchase or a key. Only official ones: those are signed, so the
+     * catalog alone cannot make a site run anyone else's code.
+     */
+    private static function isFreeRepo(mixed $repo): bool
+    {
+        return is_string($repo) && ReleaseClient::isRepository($repo) && PackageSignature::isRequiredFor($repo);
+    }
+
+    /** The repository of a product that is offered for free right now, null for any other. */
+    public function freeRepo(string $productId): ?string
+    {
+        foreach ($this->fetch() as $product) {
+            if ($product['id'] === $productId) {
+                return $product['repo'];
+            }
+        }
+
+        return null;
     }
 
     /**
