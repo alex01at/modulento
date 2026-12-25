@@ -331,6 +331,7 @@ final class Kernel
             $router->get('/media/avatars/{file}', [MediaController::class, 'avatar'], Router::PUBLIC);
         $router->get('/media/branding/{file}', [MediaController::class, 'branding'], Router::PUBLIC);
         $router->get('/media/library/{file}', [MediaController::class, 'library'], Router::PUBLIC);
+        $router->get('/design/text/{file}', [DesignController::class, 'textColours'], Router::PUBLIC);
         $router->get('/design/{file}', [DesignController::class, 'stylesheet'], Router::PUBLIC);
             $router->post('/account/avatar', [AccountController::class, 'setAvatar']);
             $router->post('/account/avatar/delete', [AccountController::class, 'deleteAvatar']);

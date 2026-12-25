@@ -1044,6 +1044,9 @@ check('sanitizer: no angle brackets survive in an attribute', HtmlSanitizer::cle
 check('sanitizer: unknown elements keep their text', HtmlSanitizer::clean('<div><span style="x">Text</span><img src=x onerror=alert(1)></div><iframe src=x></iframe>') === 'Text');
 check('sanitizer: tables and headings survive, h1 does not', HtmlSanitizer::clean('<h1>T</h1><h2>U</h2><table><tr><td colspan="2" style="a">1</td></tr></table>') === 'T<h2>U</h2><table><tr><td colspan="2">1</td></tr></table>');
 check('sanitizer: a span keeps an allowed class and a valid colour', HtmlSanitizer::clean('<p><span class="text-font-serif text-size-lg" style="color: #112233">x</span></p>') === '<p><span class="text-font-serif text-size-lg" style="color: #112233">x</span></p>');
+$coloured = '<html><head></head><body>' . HtmlSanitizer::clean('<p><span style="color: #AABBCC">x</span><span class="text-size-lg" style="color: #112233">y</span></p>') . '</body></html>';
+check('text colours: a page with coloured text links their stylesheet', str_contains(Modulento\Core\Support\View::withTextColours($coloured), '<link rel="stylesheet" href="/design/text/112233-aabbcc.css">' . "\n" . '</head>'));
+check('text colours: escaped text and pages without colours stay as they are', array_reduce(['<head></head><p>x</p>', '<head></head>' . htmlspecialchars('<span style="color: #112233">')], fn (bool $ok, string $h) => $ok && Modulento\Core\Support\View::withTextColours($h) === $h, true));
 check('sanitizer: an unknown class and any other style property are dropped, the valid parts kept', HtmlSanitizer::clean('<span class="text-font-serif evil" style="color: #112233; position: fixed">x</span>') === '<span class="text-font-serif" style="color: #112233">x</span>');
 check('sanitizer: a span left with neither a known class nor a colour is unwrapped, its text stays', HtmlSanitizer::clean('<p><span class="nope" style="background: red">x</span></p>') === '<p>x</p>');
 check('sanitizer: an invalid colour value is refused', HtmlSanitizer::clean('<span style="color: red">x</span>') === 'x');
@@ -4628,6 +4631,8 @@ $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabl
 ], 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 $heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] === 'default-hero'))[0];
 check('home editor: a picture background is saved, from the media library only', $heroBlock['settings']['background_type'] === 'image' && $heroBlock['settings']['background_media'] === $heroImage);
+check('text colours: the stylesheet holds the colours of its address', $get('/design/text/112233-aabbcc.css', null)['body'] === "span[style=\"color: #112233\"] { color: #112233; }\nspan[style=\"color: #aabbcc\"] { color: #aabbcc; }\n");
+check('text colours: anything but colours in the address is refused', $get('/design/text/112233}x.css', null)['status'] === 404);
 $designCss = $get('/design/' . $app->design->fileName(), null)['body'];
 check('home: the design stylesheet carries the block\'s picture background, as a cover image, never inline', str_contains($designCss, '[data-home-block="default-hero"] {')
     && str_contains($designCss, 'background-image: url(' . $heroImage . '); background-size: cover; background-position: center;') && !str_contains($get('/', null)['body'], 'style="'));
@@ -6999,14 +7004,14 @@ $post('/account/card', [
     'booking_mode' => 'request', 'booking_url' => '',
 ], 30);
 $coloredCard = $get('/card/' . $cardSlug, null);
-check('card: custom colours actually render as an inline override, scoped to beat the design\'s own default', str_contains($coloredCard['body'], 'body[data-design]')
-    && str_contains($coloredCard['body'], '--card-accent: #b45309;') && str_contains($coloredCard['body'], '--card-bg: #fdf2e9;'));
+check('card: custom colours are linked as a stylesheet that beats the design\'s own default', str_contains($coloredCard['body'], '/card-colours/fdf2e9-1f2430-b45309-b45309.css')
+    && str_starts_with($get('/card-colours/fdf2e9-1f2430-b45309-b45309.css', null)['body'], 'body[data-design] { --card-bg: #fdf2e9; --card-text: #1f2430; --card-accent: #b45309;'));
 check('card: without "use custom colours", no override style is rendered at all', (function () use ($post, $get, $cardCatId, $cardSlug) {
     // The checkbox is omitted entirely, exactly as an unchecked HTML checkbox
     // never appears in the POST body at all - Cards::validate() reads it
     // with isset(), not by its value.
     $post('/account/card', ['company' => 'Fischer Tischlerei', 'category_id' => (string) $cardCatId, 'design' => 'classic'], 30);
-    return !str_contains($get('/card/' . $cardSlug, null)['body'], 'body[data-design]');
+    return !str_contains($get('/card/' . $cardSlug, null)['body'], '/card-colours/');
 })());
 
 // --- Firma/team: a Pro owner founds an organisation, invites a member, branding resolves live ---
@@ -7035,7 +7040,7 @@ check('card: the owner\'s branding form saves the design and the curated colour 
 
 $ownerPublicCard = $get('/card/' . $cardSlug, null);
 check('card: the owner\'s own public card reflects the organisation\'s branding - company, design and preset colours', str_contains($ownerPublicCard['body'], 'data-design="professional"')
-    && str_contains($ownerPublicCard['body'], 'Fischer Gruppe') && str_contains($ownerPublicCard['body'], '--card-accent: #334155;'));
+    && str_contains($ownerPublicCard['body'], 'Fischer Gruppe') && str_contains($ownerPublicCard['body'], '-334155-334155.css'));
 
 $http->reset();
 $post('/account/team/invite', ['email' => 'not-an-email'], 30);
@@ -7071,7 +7076,7 @@ check('card: a member\'s own logo-upload attempt is refused, not silently accept
 $memberSlug = $pdo->query("SELECT slug FROM provider WHERE id = {$memberProviderId}")->fetchColumn();
 $memberPublicCard = $get('/card/' . $memberSlug, null);
 check('card: the member\'s own public card shows the organisation\'s branding, not a blank one', str_contains($memberPublicCard['body'], 'data-design="professional"')
-    && str_contains($memberPublicCard['body'], 'Fischer Gruppe') && str_contains($memberPublicCard['body'], '--card-accent: #334155;'));
+    && str_contains($memberPublicCard['body'], 'Fischer Gruppe') && str_contains($memberPublicCard['body'], '-334155-334155.css'));
 check('card: without an address of its own, the member\'s card falls back to the owner\'s address, prefixed by the member\'s own workplace', str_contains($memberPublicCard['body'], 'Niederlassung München')
     && str_contains($memberPublicCard['body'], 'Werkstattweg 3'));
 
