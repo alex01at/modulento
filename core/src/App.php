@@ -88,6 +88,10 @@ final class App
      */
     public const API_VERSION = 1;
 
+    /** Offers per type without a billing addon: for an approved provider, and before the approval. */
+    private const MAX_OFFERS = 100;
+    private const MAX_OFFERS_UNAPPROVED = 3;
+
     public readonly Events $events;
     public readonly Scheduler $scheduler;
     public readonly Router $router;
@@ -543,6 +547,49 @@ final class App
         }
 
         return $total;
+    }
+
+    /**
+     * How many offers of this type the provider's account may have. Without
+     * a billing addon installed, the old approval-status default applies,
+     * as it always has; with one, the active plan decides alone - including
+     * when that plan simply never set a number for this type, which means
+     * no limit (unlike having no plan at all, which means none allowed).
+     * Either way, Registrar::additionalOfferQuota() can add a one-off
+     * amount on top (a purchased posting credit, say) - never in place of
+     * the number above, and never once that number is already unlimited.
+     */
+    public function offerQuota(array $provider, string $typeId): ?int
+    {
+        $accountId = (int) $provider['account_id'];
+        $extra = $this->additionalOfferQuota($accountId, $typeId);
+
+        if (!$this->subscriptions->hasProvider()) {
+            return ($provider['status'] === 'approved' ? self::MAX_OFFERS : self::MAX_OFFERS_UNAPPROVED) + $extra;
+        }
+
+        $base = $this->subscriptions->offerLimit($accountId, $typeId);
+
+        return $base === null ? null : $base + $extra;
+    }
+
+    /**
+     * Which wording fits the quota offerQuota() just computed: the
+     * "approval" reason only applies without a billing addon installed -
+     * once one is, the limit comes entirely from the account's plan, and
+     * provider approval has nothing to do with it.
+     */
+    public function offerQuotaErrorKey(): string
+    {
+        return $this->subscriptions->hasProvider() ? 'core.offer.error.too_many_plan' : 'core.offer.error.too_many';
+    }
+
+    /** How many more offers of this type the provider may add - for an extension that creates offers itself, e.g. an import; null means no limit. */
+    public function offerQuotaLeft(array $provider, string $typeId): ?int
+    {
+        $max = $this->offerQuota($provider, $typeId);
+
+        return $max === null ? null : max(0, $max - $this->offers->listAll((int) $provider['id'], null, 1, 1, $typeId)['total']);
     }
 
     /** @return array<int, array{count: int, label_key: string, link: string}> every notice the current admin may see and that has something to show right now */

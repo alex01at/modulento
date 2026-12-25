@@ -100,7 +100,7 @@ final class Extension implements ExtensionContract
                 <tr><th scope="row"><code>adminMenu()</code></th><td>An entry in the administration's menu, under one of its groups (<code>content</code>, <code>marketplace</code>, <code>moderation</code>, <code>people</code>, <code>system</code>, <code>help</code>, otherwise "More"). Optionally its own icon (the inside of an <code>&lt;svg&gt;</code>, the same shape core's own icons use in <code>_icons.twig</code>) - left out, the entry gets the neutral default icon.</td></tr>
                 <tr><th scope="row"><code>adminMenuGroupLabel()</code></th><td>App only: renames one of the menu's fixed groups, e.g. "Marketplace" to "Job board" - to match what this app actually calls it.</td></tr>
                 <tr><th scope="row"><code>task()</code></th><td>Run something regularly through cron.</td></tr>
-                <tr><th scope="row"><code>listen()</code></th><td>React to one of the core's own events, e.g. a data export, a login or an account's deletion.</td></tr>
+                <tr><th scope="row"><code>listen()</code></th><td>React to one of the core's own events, e.g. a data export, a login or an account's deletion. <code>AccountDeleting</code> comes before the deletion, while all its data still exists - the moment to remove the account's own files; <code>AccountDeleted</code> comes afterwards.</td></tr>
             </tbody>
         </table>
     </div>
@@ -136,12 +136,12 @@ final class Extension implements ExtensionContract
         <table>
             <thead><tr><th scope="col">Registrar</th><th scope="col">What for</th></tr></thead>
             <tbody>
-                <tr><th scope="row"><code>offerType()</code></th><td>A kind of offer of its own in the catalogue.</td></tr>
+                <tr><th scope="row"><code>offerType()</code></th><td>A kind of offer of its own in the catalogue. A type that also implements <code>GuardedOfferType</code> can use <code>deleteProblem()</code> to refuse the deletion of an offer others rely on at the moment (e.g. an auction with bids).</td></tr>
                 <tr><th scope="row"><code>orderFlow()</code></th><td>The order flow for an offer type of its own.</td></tr>
                 <tr><th scope="row"><code>paymentMethod()</code></th><td>A payment method of its own.</td></tr>
                 <tr><th scope="row"><code>orderDiscount()</code></th><td>Adjusts an order's line items before they are totalled - e.g. a coupon code.</td></tr>
                 <tr><th scope="row"><code>demoOffers()</code></th><td>How this offer type creates a sample offer under Administration → Demo data.</td></tr>
-                <tr><th scope="row"><code>additionalOfferQuota()</code></th><td>Extra offers of a type an account may post beyond what its plan already allows - e.g. a posting credit bought on its own. Added to the plan's own number, never in place of it, and has no effect once that number is already unlimited.</td></tr>
+                <tr><th scope="row"><code>additionalOfferQuota()</code></th><td>Extra offers of a type an account may post beyond what its plan already allows - e.g. a posting credit bought on its own. Added to the plan's own number, never in place of it, and has no effect once that number is already unlimited. An extension that creates offers itself (e.g. an import) asks <code>App::offerQuotaLeft()</code> for the remaining number first.</td></tr>
             </tbody>
         </table>
     </div>
