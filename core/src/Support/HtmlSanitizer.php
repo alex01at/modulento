@@ -109,6 +109,12 @@ final class HtmlSanitizer
             foreach (iterator_to_array($child->attributes) as $attribute) {
                 if (!in_array(strtolower($attribute->nodeName), self::ALLOWED[$name], true)) {
                     $child->removeAttributeNode($attribute);
+                    continue;
+                }
+                // libxml writes "<!-- … -->" inside an attribute unescaped.
+                // No kept attribute needs angle brackets, so none survives.
+                if (strpbrk($attribute->value, '<>') !== false) {
+                    $child->setAttribute($attribute->nodeName, str_replace(['<', '>'], '', $attribute->value));
                 }
             }
 
