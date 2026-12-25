@@ -3203,7 +3203,10 @@ $r = $get('/account/requests/' . $requestId . '/applications/' . $appBId . '/acc
 check('request: the confirmation page shows the provider, the price and a terms checkbox', str_contains($r['body'], '500,00') && str_contains($r['body'], 'name="accept_terms"'));
 $post('/account/requests/' . $requestId . '/applications/' . $appBId . '/accept', [], 8);
 check('request: terms must be accepted to go through', $lastOrder() === $ordersBefore && $requestRow()['status'] === 'published');
-$post('/account/requests/' . $requestId . '/applications/' . $appBId . '/accept', ['accept_terms' => '1'], 8);
+$post('/account/requests/' . $requestId . '/applications/' . $appBId . '/accept', ['accept_terms' => '1', 'price' => '1'], 8);
+check('request: a price other than the one shown is not agreed to', $lastOrder() === $ordersBefore && $requestRow()['status'] === 'published');
+preg_match('/name="price" value="([^"]*)"/', $r['body'], $shownPrice);
+$post('/account/requests/' . $requestId . '/applications/' . $appBId . '/accept', ['accept_terms' => '1', 'price' => $shownPrice[1] ?? ''], 8);
 $orderId = $lastOrder();
 $order = $orderRow($orderId);
 check('request: accepting creates one real order at the application\'s own price, with the one available payment method chosen automatically', $orderId > $ordersBefore
@@ -4053,6 +4056,16 @@ $hook = function (string $body, string $signature) use ($payApp): int {
 
     return $app->payments->handleStripeWebhook($app, $body, $signature);
 };
+$heard = [];
+$listenerApp = $payApp();
+$listenerApp->payments->onStripeEvent(function (array $event) use (&$heard): void {
+    $heard[] = $event['id'] ?? null;
+});
+foreach ([['id' => 'evt_connected', 'account' => 'acct_other'], ['id' => 'evt_own']] as $listenerEvent) {
+    $body = (string) json_encode($listenerEvent + ['type' => 'invoice.paid', 'data' => ['object' => []]]);
+    $listenerApp->payments->handleStripeWebhook($listenerApp, $body, $sign($body, $webhookSecret));
+}
+check('webhook: extensions hear only events of the platform\'s own account', $heard === ['evt_own']);
 $body = $event('cs_test_B2', 11900);
 check('webhook: without a valid signature the answer is 400 and nothing happens', $hook($body, '') === 400 && $hook($body, 't=' . time() . ',v1=' . str_repeat('ab', 32)) === 400 && $hook($body, $sign($body, 'whsec_someone_else')) === 400
     && $hook($body, $sign($body, $webhookSecret, time() - 600)) === 400 && $hook($event('cs_test_B2', 1), $sign($body, $webhookSecret)) === 400 && $orderRow($hookOrder)['payment_state'] === 'unpaid');
@@ -4829,6 +4842,10 @@ $exportApp = $bootDesignApp();
 $withTeaser($exportApp);
 $exportedHome = ($exportApp->exportables()['core.home']['export'])($exportApp);
 ($exportApp->exportables()['core.home']['import'])($exportedHome, $exportApp);
+$homeKept = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
+$imported = Modulento\Core\Content\HomeLayout::cleanImported([['id' => '"><b>', 'type' => 'text', 'enabled' => true, 'texts' => ['de' => ['body' => '<p>Gut<script>x</script></p>', 'fremd' => 'x'], 'x"y' => ['body' => 'z']], 'settings' => ['background_color' => 'red;}x', 'width' => 'half']]]);
+check('import: ids, languages, texts and settings from a file are cleaned like those from the editor', preg_match('/^[a-f0-9]{8}$/', $imported[0]['id']) === 1 && array_keys($imported[0]['texts']) === ['de']
+    && array_keys($imported[0]['texts']['de']) === ['body'] && !str_contains($imported[0]['texts']['de']['body'], '<script') && !str_contains(json_encode($imported[0]['settings']), 'red;') && $imported[0]['settings']['width'] === 'half');
 check('export/import: the home page keeps the blocks of extensions', in_array('example.teaser', array_column($exportedHome, 'type'), true) && in_array('example.teaser', $typesOf(), true));
 
 $postTeaser('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['partial' => '1', 'settings' => ['width' => 'half', 'background_type' => 'color', 'background_color' => '#123456']]]]);
@@ -5317,6 +5334,57 @@ check('sign-in as: the address and the account cannot be changed or deleted', $p
 $post('/account/stop-impersonating', [], false);
 check('sign-in as: back to the administrator\'s own account, and the end is logged', ($_SESSION['account_id'] ?? null) === 3 && !isset($_SESSION['impersonator'])
     && $pdo->query("SELECT COUNT(*) FROM admin_log WHERE action = 'end_impersonation' AND target_id = $neuId")->fetchColumn() == 1);
+$post('/admin/accounts/' . $neuId . '/impersonate', [], 3);
+$adminHash = $pdo->query('SELECT password_hash FROM account WHERE id = 3')->fetchColumn();
+$pdo->exec("UPDATE account SET password_hash = 'changed' WHERE id = 3");
+check('sign-in as: ends when the administrator\'s password changes', $get('/members', false)['called'] === false);
+$pdo->prepare('UPDATE account SET password_hash = ? WHERE id = 3')->execute([$adminHash]);
+unset($_SESSION['impersonator'], $_SESSION['impersonator_stamp']);
+$post('/admin/accounts/' . $neuId . '/impersonate', [], 3);
+$authApp = new Modulento\Core\App($config, $pdo);
+$authApp->auth->login(1);
+check('sign-in as: a login of someone else leaves no way back to the administrator', !isset($_SESSION['impersonator'], $_SESSION['impersonator_stamp']) && $_SESSION['account_id'] === 1);
+
+// Staff with fewer rights: nothing beyond what they may do themselves.
+$pdo->exec("INSERT INTO role (name) VALUES ('Teilrechte'), ('Mehr Rechte')");
+[$partRole, $moreRole] = [(int) $pdo->query("SELECT id FROM role WHERE name = 'Teilrechte'")->fetchColumn(), (int) $pdo->query("SELECT id FROM role WHERE name = 'Mehr Rechte'")->fetchColumn()];
+foreach (['core.admin.access', 'core.roles.manage', 'core.accounts.manage', 'core.backup.manage'] as $permission) {
+    $pdo->prepare('INSERT INTO role_permission (role_id, permission) VALUES (?, ?)')->execute([$partRole, $permission]);
+}
+$pdo->prepare('INSERT INTO role_permission (role_id, permission) VALUES (?, ?)')->execute([$moreRole, 'core.settings.manage']);
+$staffId = (int) $pdo->query("SELECT id FROM account WHERE email = 'mit@example.test'")->fetchColumn();
+$pdo->exec("UPDATE account SET email_verified_at = '2026-01-01 00:00:00' WHERE id = {$staffId}");
+$pdo->exec("INSERT INTO account_role (account_id, role_id) VALUES ({$staffId}, {$partRole})");
+$rolesOf = fn (int $id): array => array_map('intval', $pdo->query("SELECT role_id FROM account_role WHERE account_id = {$id} ORDER BY role_id")->fetchAll(PDO::FETCH_COLUMN));
+$allAdminRole = (int) $pdo->query("SELECT role_id FROM role_permission WHERE permission = '*'")->fetchColumn();
+$post('/admin/accounts/' . $staffId . '/roles', ['roles' => [$partRole, $allAdminRole]], $staffId);
+$post('/admin/accounts/' . $neuId . '/roles', ['roles' => [$moreRole]], $staffId);
+check('roles: nobody hands out a role that may do more than they do', $rolesOf($staffId) === [$partRole] && $rolesOf($neuId) === []);
+$post('/admin/accounts/' . $neuId . '/roles', ['roles' => [$partRole]], $staffId);
+check('roles: a role within their own rights they can hand out', $rolesOf($neuId) === [$partRole]);
+$post('/admin/accounts/' . $neuId . '/roles', ['roles' => []], $staffId);
+$post('/admin/roles/' . $partRole, ['name' => 'Teilrechte', 'permissions' => ['core.admin.access', 'core.roles.manage', 'core.settings.manage']], $staffId);
+$post('/admin/roles/' . $moreRole, ['name' => 'Mehr Rechte', 'permissions' => []], $staffId);
+$post('/admin/roles/' . $moreRole . '/delete', [], $staffId);
+check('roles: nor change or delete one beyond their own rights', (int) $pdo->query("SELECT COUNT(*) FROM role_permission WHERE role_id = {$partRole} AND permission = 'core.settings.manage'")->fetchColumn() === 0
+    && (int) $pdo->query("SELECT COUNT(*) FROM role_permission WHERE role_id = {$moreRole}")->fetchColumn() === 1);
+$pdo->exec("INSERT INTO account_role (account_id, role_id) VALUES ({$neuId}, {$moreRole})");
+$post('/admin/accounts/' . $neuId . '/impersonate', [], $staffId);
+$post('/admin/accounts/3/block', [], $staffId);
+$post('/admin/accounts/' . $neuId . '/block', [], $staffId);
+check('roles: nor act against an account with more rights', !isset($_SESSION['impersonator']) && $pdo->query("SELECT COUNT(*) FROM account WHERE id IN (3, {$neuId}) AND status = 'active'")->fetchColumn() == 2);
+$backupName = 'modulento-test.zip';
+$get('/admin/backup/' . $backupName . '/download', $staffId);
+check('backup: downloading one takes the full rights', str_contains($_SESSION['_flash']['error'] ?? '', 'Passwörter'));
+check('backup: earlier backups are not packed into the next', in_array('var/backups/', (new ReflectionClassConstant(Modulento\Core\Support\Updater::class, 'BACKUP_EXCLUDE_PREFIXES'))->getValue(), true));
+$pdo->exec("DELETE FROM account_role WHERE account_id IN ({$staffId}, {$neuId})");
+$pdo->exec("DELETE FROM role_permission WHERE role_id IN ({$partRole}, {$moreRole})");
+$pdo->exec("DELETE FROM role WHERE id IN ({$partRole}, {$moreRole})");
+
+// Registering an address someone else has opened an account with, without confirming it.
+$post('/register', ['email' => 'besetzt@example.test', 'password' => $pw, 'password_repeat' => $pw, 'accept_terms' => '1'], null);
+$post('/register', ['email' => 'besetzt@example.test', 'password' => $pw . '2', 'password_repeat' => $pw . '2', 'accept_terms' => '1'], null);
+check('register again unconfirmed: the owner of the mailbox gets to set the password', str_starts_with((string) (lastMail($mailLog, 'besetzt@example.test')['link'] ?? ''), '/reset-password/'));
 $start = $pdo->query("SELECT COUNT(*) FROM admin_log WHERE action = 'impersonate' AND target_id = $neuId")->fetchColumn();
 check('sign-in as: every sign-in is logged, and the account page shows the log', $start >= 1 && str_contains($get('/admin/accounts/' . $neuId, 3)['body'], 'Als Benutzer angemeldet')
     && str_contains($get('/admin/accounts/' . $neuId, 3)['body'], 'Konto angelegt'));
@@ -5510,6 +5578,17 @@ check('show password: the setup page loads its own copy of the same script', fil
 ob_start();
 (new Modulento\Core\Install\Installer($root))->handle('GET', '/password-toggle.js');
 check('show password: the setup page serves the script', str_contains((string) ob_get_clean(), 'aria-pressed'));
+$usedRoot = sys_get_temp_dir() . '/modulento-test-used-' . bin2hex(random_bytes(4));
+mkdir($usedRoot . '/var', 0700, true);
+touch($usedRoot . '/var/installed');
+ob_start();
+(new Modulento\Core\Install\Installer($usedRoot))->handle('GET', '/');
+$usedBody = (string) ob_get_clean();
+check('setup: an installation that was in use is not offered to the next visitor when .env is missing', http_response_code() === 503 && str_contains($usedBody, 'Restore .env') && !str_contains($usedBody, '<form'));
+http_response_code(200);
+unlink($usedRoot . '/var/installed');
+rmdir($usedRoot . '/var');
+rmdir($usedRoot);
 $inline = [];
 foreach ([...glob($root . '/themes/*/templates/{,*/,*/*/}*.twig', GLOB_BRACE), ...glob($root . '/core/install/*.twig')] as $file) {
     if (preg_match('/<script(?![^>]*\ssrc=)|\sstyle="|\son[a-z]+="/', (string) file_get_contents($file)) === 1) {
@@ -5594,6 +5673,9 @@ check('package: a theme is unpacked into themes/<id> and remembered with its sou
 file_put_contents($packageRoot . '/themes/ocean/local-change.txt', 'x');
 [$zip, $sha] = $makePackage($themeFiles('1.1.0', 'b'));
 $result = $packages->installArchive($zip, $sha, 'acme/modulento-theme-ocean', '1.1.0');
+[$olderZip, $olderSha] = $makePackage($themeFiles('1.0.0'));
+check('package: an older release never replaces a newer version', $packageError(fn () => $packages->installArchive($olderZip, $olderSha, 'acme/modulento-theme-ocean', '1.0.0')) === 'core.package.error.older'
+    && $packages->find('theme', 'ocean')['version'] === '1.1.0');
 check('package: an update replaces the folder and keeps the old one as a backup', $result['updated'] && file_get_contents($packageRoot . '/themes/ocean/assets/theme.css') === 'b'
     && !is_file($packageRoot . '/themes/ocean/local-change.txt') && count(glob($packageRoot . '/work/backups/packages/theme-ocean-*/local-change.txt')) === 1 && $packages->find('theme', 'ocean')['version'] === '1.1.0');
 [$zip, $sha] = $makePackage($themeFiles('2.0.0', 'evil'));
@@ -7268,7 +7350,8 @@ check('api: login needs no CSRF token and answers with a token, the account and 
 check('api: the answer never carries the password hash', !str_contains($r['body'], 'password'));
 $apiRow = $pdo->query('SELECT * FROM account_api_token WHERE account_id = ' . $apiUserId)->fetch();
 check('api: only the hash of the secret is stored, with the device name cleaned', $apiRow['token_hash'] === hash('sha256', explode('.', $userToken)[1])
-    && !str_contains(implode('|', array_map('strval', $apiRow)), explode('.', $userToken)[1]) && $apiRow['name'] === 'Pixel 8' && $apiRow['expires_at'] === null);
+    && !str_contains(implode('|', array_map('strval', $apiRow)), explode('.', $userToken)[1]) && $apiRow['name'] === 'Pixel 8');
+check('api: a device nobody uses logs in again after half a year', abs(strtotime($apiRow['expires_at'] . ' UTC') - time() - 180 * 86400) < 10);
 check('api: a successful login leaves no counted attempt of its own behind', (int) $pdo->query("SELECT COUNT(*) FROM rate_limit_attempt WHERE action = 'login-pair'")->fetchColumn() === 1);
 
 $r = $api('GET', '/api/v1/meta', $userToken);
@@ -7355,27 +7438,26 @@ $userToken = (string) $r['json']['data']['token'];
 check('api: a handoff code needs a token', $api('POST', '/api/v1/auth/webview-handoff', null)['status'] === 403);
 $r = $api('POST', '/api/v1/auth/webview-handoff', $userToken, ['path' => '/account/settings']);
 $code = (string) ($r['json']['data']['code'] ?? '');
-check('api: a handoff code is made without a database row', $r['status'] === 200 && $code !== '' && str_ends_with((string) $r['json']['data']['url'], '/webview/session?code=' . $code)
+check('api: a handoff code is made for an app with a token', $r['status'] === 200 && $code !== '' && str_ends_with((string) $r['json']['data']['url'], '/webview/session?code=' . $code)
     && $r['json']['data']['expires_in'] === Modulento\Core\Support\WebviewHandoff::TTL_SECONDS);
-$handoff = new Modulento\Core\Support\WebviewHandoff($apiApp()->secrets);
-check('api: the code names the account and the page', $handoff->verify($code) === ['account_id' => $apiUserId, 'path' => '/account/settings']);
-check('api: the code is void after a minute', $handoff->verify($code, time() + 61) === null && $handoff->verify($handoff->issue($apiUserId, null, time() - 61)) === null);
-[$payload, $signature] = explode('.', $code);
-$forged = rtrim(strtr(base64_encode((string) json_encode(['a' => $apiAdminId, 'e' => time() + 60, 'p' => null])), '+/', '-_'), '=');
-check('api: a changed code is refused', $handoff->verify($forged . '.' . $signature) === null && $handoff->verify($payload . '.' . str_repeat('0', 64)) === null
-    && $handoff->verify($payload) === null && $handoff->verify(['x']) === null);
-check('api: another installation\'s key makes no valid code', (new Modulento\Core\Support\WebviewHandoff(new Modulento\Core\Support\Secrets(dirname($apiConfig['app']['secret_key']) . '/other.key')))->verify($code) === null);
-check('api: a page outside this site is never the target', $handoff->verify($handoff->issue($apiUserId, '//evil.example/x'))['path'] === null
-    && $handoff->verify($handoff->issue($apiUserId, 'https://evil.example/'))['path'] === null);
+$handoff = new Modulento\Core\Support\WebviewHandoff($apiApp()->tokens);
+check('api: only the hash of a handoff code is stored', (int) $pdo->query("SELECT COUNT(*) FROM account_token WHERE token_hash = '{$code}'")->fetchColumn() === 0);
+check('api: a page outside this site is never the target', $handoff->redeem($handoff->issue($apiUserId, '//evil.example/x'))['path'] === null
+    && $handoff->redeem($handoff->issue($apiUserId, 'https://evil.example/'))['path'] === null);
+check('api: a page too long to store is left out, the code still works', $handoff->redeem($handoff->issue($apiUserId, '/' . str_repeat('a', 300))) === ['account_id' => $apiUserId, 'path' => null]);
+check('api: something that is no code is refused', $handoff->redeem('x.y') === null && $handoff->redeem(['x']) === null && $handoff->redeem(str_repeat('0', 64)) === null);
 
-$r = $api('GET', '/webview/session?code=' . $forged . '.' . $signature, null);
-check('webview: a forged code is refused and logs nobody in', $r['status'] === 403 && !isset($_SESSION['account_id']) && !request($pdo, $apiConfig, 'GET', '/members', false)['called']);
-$r = $api('GET', '/webview/session?code=' . $handoff->issue($apiUserId, null, time() - 61), null);
+$r = $api('GET', '/webview/session?code=' . str_repeat('0', 64), null);
+check('webview: a made-up code is refused and logs nobody in', $r['status'] === 403 && !isset($_SESSION['account_id']) && !request($pdo, $apiConfig, 'GET', '/members', false)['called']);
+$r = $api('GET', '/webview/session?code=' . $handoff->issue($apiUserId, null, -1), null);
 check('webview: an expired code is refused', $r['status'] === 403 && !isset($_SESSION['account_id']));
+$code = $handoff->issue($apiUserId, '/account/settings');
 $r = $api('GET', '/webview/session?code=' . $code, null);
 check('webview: a valid code starts a session for the account', ($_SESSION['account_id'] ?? null) === $apiUserId && $r['body'] === '');
 $r = request($pdo, $apiConfig, 'GET', '/members', false);
 check('webview: the next request of that browser is logged in, without a token', $r['called']);
+unset($_SESSION['account_id'], $_SESSION['auth_stamp']);
+check('webview: a code works only once', $api('GET', '/webview/session?code=' . $code, null)['status'] === 403 && !isset($_SESSION['account_id']));
 $pdo->exec("UPDATE account SET status = 'blocked' WHERE id = {$apiUserId}");
 $r = $api('GET', '/webview/session?code=' . $handoff->issue($apiUserId), null);
 check('webview: a code of a blocked account is refused', $r['status'] === 403 && !isset($_SESSION['account_id']));

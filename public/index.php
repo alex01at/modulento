@@ -52,6 +52,10 @@ try {
     if ($app->config['app']['env'] === 'dev') {
         ini_set('display_errors', '1');
     }
+    // The mark that keeps the setup page shut should .env ever go missing.
+    if (!is_file($root . '/var/installed')) {
+        @touch($root . '/var/installed');
+    }
     $redirect = $app->redirect;
     if ($redirect !== null) {
         header('Location: ' . $redirect, true, 301);

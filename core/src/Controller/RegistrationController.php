@@ -151,7 +151,14 @@ final class RegistrationController extends Controller
         }
 
         if ($existing['email_verified_at'] === null) {
-            AuthController::sendVerification($this->app, (int) $existing['id'], $email);
+            // The account may have been opened by someone who does not own
+            // the address, with a password only they know. Whoever receives
+            // this mail chooses their own; that also confirms the address.
+            $token = $this->app->tokens->create((int) $existing['id'], Tokens::RESET_PASSWORD, self::RESET_TTL_SECONDS);
+            $this->app->mailer->send($email, 'emails/reset_password.txt.twig', [
+                'link' => $this->app->url('/reset-password/' . $token, absolute: true),
+                'minutes' => intdiv(self::RESET_TTL_SECONDS, 60),
+            ]);
         } else {
             $this->app->mailer->send($email, 'emails/already_registered.txt.twig', [
                 'login_link' => $this->app->url('/login', absolute: true),
@@ -229,6 +236,7 @@ final class RegistrationController extends Controller
         // rows nobody can use have no reason to stay.
         $this->app->loginTokens->revokeAll($data['account_id']);
         $this->app->apiTokens->revokeAll($data['account_id']);
+        $this->app->tokens->revoke($data['account_id'], Tokens::CHANGE_EMAIL);
         $this->app->accounts->markVerified($data['account_id']);
 
         // The owner is back in control: attempts by others no longer count.

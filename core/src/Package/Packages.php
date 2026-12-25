@@ -236,6 +236,12 @@ final class Packages
                 throw new UpdateException('core.package.error.other_source', ['id' => $id, 'repo' => $existing['repo']]);
             }
 
+            // Never quietly back to a version whose holes are known. Someone
+            // who really wants an older one uploads its zip.
+            if ($existing !== null && $repo !== self::UPLOAD_SOURCE && version_compare($version, $existing['version'], '<')) {
+                throw new UpdateException('core.package.error.older', ['id' => $id, 'version' => $version, 'installed' => $existing['version']]);
+            }
+
             $this->swap($extractDir, ($kind === 'extension' ? $this->extensionsDir : $this->themesDir) . '/' . $id, $kind . '-' . $id);
         } finally {
             @unlink($zipPath);

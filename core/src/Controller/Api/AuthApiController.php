@@ -8,7 +8,6 @@ use Modulento\Core\Account\ApiTokens;
 use Modulento\Core\Account\Credentials;
 use Modulento\Core\App;
 use Modulento\Core\Support\WebviewHandoff;
-use RuntimeException;
 
 final class AuthApiController extends ApiController
 {
@@ -62,15 +61,15 @@ final class AuthApiController extends ApiController
      */
     public function webviewHandoff(array $params): void
     {
-        try {
-            $code = (new WebviewHandoff($this->app->secrets))->issue(
-                (int) $this->app->auth->account()['id'],
-                $this->input('path')
-            );
-        } catch (RuntimeException) {
-            $this->fail('unavailable', 'core.api.error.unavailable', 503);
+        // For an app with its own token. A browser that is logged in needs
+        // no code, and one that is logged in on behalf of someone else would
+        // get a session here that no longer says so.
+        if (ApiTokens::parseHeader($_SERVER['HTTP_AUTHORIZATION'] ?? null) === null || $this->app->auth->impersonator() !== null) {
+            $this->fail('invalid_token', 'core.api.error.invalid_token', 403);
             return;
         }
+
+        $code = (new WebviewHandoff($this->app->tokens))->issue((int) $this->app->auth->account()['id'], $this->input('path'));
 
         $this->data([
             'code' => $code,

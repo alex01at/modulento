@@ -8,6 +8,7 @@
 /var/backups/
 # The key API keys of payment services are encrypted with; never leaves the server.
 /var/secret.key
+/var/installed
 /VERSION
 .env
 .DS_Store

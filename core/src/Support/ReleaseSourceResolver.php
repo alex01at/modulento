@@ -49,6 +49,6 @@ final class ReleaseSourceResolver implements ReleaseSource
     /** The source for a URL latest() itself returned - its own assets, never one a request could claim. */
     private function forUrl(string $url): ReleaseSource
     {
-        return $this->license !== null && $this->licenseServerUrl !== '' && str_starts_with($url, $this->licenseServerUrl) ? $this->license : $this->github;
+        return $this->license !== null && $this->licenseServerUrl !== '' && str_starts_with($url, rtrim($this->licenseServerUrl, '/') . '/') ? $this->license : $this->github;
     }
 }

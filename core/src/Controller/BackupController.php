@@ -32,6 +32,15 @@ final class BackupController extends Controller
 
     public function download(array $params): void
     {
+        // The database, .env and the key file in one zip: whoever holds it
+        // holds the whole site, whatever their role says.
+        if (!$this->app->auth->can('*')) {
+            Session::flash('error', $this->trans('core.backup.error.admin_only'));
+            $this->redirect('/admin/backup');
+
+            return;
+        }
+
         $path = $this->app->backups->path((string) $params['name']);
         if ($path === null) {
             $this->notFound();

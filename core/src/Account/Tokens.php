@@ -17,6 +17,7 @@ final class Tokens
     public const VERIFY_EMAIL = 'verify_email';
     public const RESET_PASSWORD = 'reset_password';
     public const CHANGE_EMAIL = 'change_email';
+    public const WEBVIEW = 'webview';
 
     public function __construct(private PDO $db)
     {

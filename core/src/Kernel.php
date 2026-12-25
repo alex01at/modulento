@@ -10,6 +10,7 @@ use Modulento\Core\Controller\AccountController;
 use Modulento\Core\Controller\Api\AuthApiController;
 use Modulento\Core\Controller\Api\MetaController;
 use Modulento\Core\Controller\WebviewController;
+use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Controller\AdminAccountController;
 use Modulento\Core\Controller\AdminCatalogueController;
 use Modulento\Core\Controller\AdminCustomFieldController;
@@ -698,7 +699,7 @@ final class Kernel
             });
         $app->addExportable('core.home', 'core.export.home', static fn (App $app): array => $app->homeLayout->blocks($app->pageBlockTypes()),
             static function ($data, App $app): void {
-                $app->homeLayout->save(is_array($data) ? $data : [], $app->pageBlockTypes());
+                $app->homeLayout->save(HomeLayout::cleanImported(is_array($data) ? $data : [], $app->pageBlockTypes()), $app->pageBlockTypes());
                 $app->drafts->discard('home');
             });
         $app->addExportable('core.menu', 'core.export.menu', static fn (App $app): array => $app->customMenu->storedItems(),

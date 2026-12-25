@@ -27,6 +27,10 @@ final class Auth
         Session::regenerate();
         Session::set('account_id', $accountId);
         Session::set('auth_stamp', self::stamp((string) $stmt->fetchColumn()));
+        // Whoever logs in now has nothing to do with an administrator who
+        // used this browser as someone else before.
+        Session::remove('impersonator');
+        Session::remove('impersonator_stamp');
         $this->accountLoaded = false;
         $this->permissions = null;
 
@@ -65,6 +69,8 @@ final class Auth
         Session::set('account_id', $accountId);
         Session::set('auth_stamp', self::stamp((string) $stmt->fetchColumn()));
         Session::set('impersonator', $administrator);
+        $stmt->execute(['id' => $administrator]);
+        Session::set('impersonator_stamp', self::stamp((string) $stmt->fetchColumn()));
         $this->accountLoaded = false;
         $this->permissions = null;
     }
@@ -85,16 +91,57 @@ final class Auth
             return null;
         }
 
+        // The stamp from when it began, not a fresh one: a password the
+        // administrator changed meanwhile has ended this session too.
+        $stamp = (string) Session::get('impersonator_stamp', '');
         Session::regenerate();
         Session::remove('impersonator');
+        Session::remove('impersonator_stamp');
         Session::set('account_id', $administrator);
-        $stmt = $this->db->prepare('SELECT password_hash FROM account WHERE id = :id');
-        $stmt->execute(['id' => $administrator]);
-        Session::set('auth_stamp', self::stamp((string) $stmt->fetchColumn()));
+        Session::set('auth_stamp', $stamp);
         $this->accountLoaded = false;
         $this->permissions = null;
 
         return $administrator;
+    }
+
+    /** Whether the administrator behind an impersonation could still use a session of their own. */
+    private function impersonatorStillValid(): bool
+    {
+        $stmt = $this->db->prepare("SELECT password_hash FROM account WHERE id = :id AND status = 'active'");
+        $stmt->execute(['id' => $this->impersonator()]);
+        $hash = $stmt->fetchColumn();
+
+        return is_string($hash) && hash_equals(self::stamp($hash), (string) Session::get('impersonator_stamp', ''));
+    }
+
+    /** @return string[] every permission an account holds through its roles ("*" for all) */
+    public function permissionsOf(int $accountId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT DISTINCT rp.permission FROM account_role ar JOIN role_permission rp ON rp.role_id = ar.role_id WHERE ar.account_id = :id'
+        );
+        $stmt->execute(['id' => $accountId]);
+
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Whether the logged-in account holds all of these permissions itself -
+     * the rule for handing them out, taking them away, and acting against
+     * someone who has them. "*" is only covered by "*".
+     *
+     * @param string[] $permissions
+     */
+    public function covers(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if (!$this->can($permission)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Whether an account holds a permission, through its roles ("*" holds all). */
@@ -160,6 +207,10 @@ final class Auth
             Session::set('auth_stamp', self::stamp($row['password_hash']));
         }
         if (!hash_equals(self::stamp($row['password_hash']), (string) Session::get('auth_stamp'))) {
+            return null;
+        }
+
+        if ($this->impersonator() !== null && !$this->impersonatorStillValid()) {
             return null;
         }
 

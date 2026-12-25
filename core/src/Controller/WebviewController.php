@@ -15,7 +15,7 @@ final class WebviewController extends Controller
 {
     public function session(array $params): void
     {
-        $handoff = (new WebviewHandoff($this->app->secrets))->verify($_GET['code'] ?? null);
+        $handoff = (new WebviewHandoff($this->app->tokens))->redeem($_GET['code'] ?? null);
         $account = $handoff !== null ? $this->app->accounts->findById($handoff['account_id']) : null;
 
         if ($handoff === null || $account === null || $account['status'] !== 'active') {

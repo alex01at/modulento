@@ -95,7 +95,8 @@ final class AdminAccountController extends Controller
         $target = $app->accounts->findById((int) $params['id']);
         $me = (int) $app->auth->account()['id'];
 
-        if ($target === null || (int) $target['id'] === $me || $target['status'] !== 'active' || $app->auth->accountCan((int) $target['id'], 'core.admin.access')) {
+        if ($target === null || (int) $target['id'] === $me || $target['status'] !== 'active' || $app->auth->accountCan((int) $target['id'], 'core.admin.access')
+            || !$app->auth->covers($app->auth->permissionsOf((int) $target['id']))) {
             Session::flash('error', $this->trans('core.admin.accounts.impersonate_refused'));
             $this->redirect($target === null ? '/admin/accounts' : '/admin/accounts/' . $target['id']);
             return;
@@ -159,9 +160,8 @@ final class AdminAccountController extends Controller
 
     public function unblock(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return;
         }
 
@@ -187,9 +187,8 @@ final class AdminAccountController extends Controller
 
     public function disableDemoMode(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return;
         }
 
@@ -199,15 +198,14 @@ final class AdminAccountController extends Controller
 
     public function verify(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
-        if ($account !== null) {
-            $this->app->accounts->markVerified((int) $account['id']);
-            $this->app->tokens->revoke((int) $account['id'], Tokens::VERIFY_EMAIL);
-            $this->back($account, 'success', 'core.admin.accounts.verified');
+        $account = $this->manageable($params);
+        if ($account === null) {
             return;
         }
 
-        $this->redirect('/admin/accounts');
+        $this->app->accounts->markVerified((int) $account['id']);
+        $this->app->tokens->revoke((int) $account['id'], Tokens::VERIFY_EMAIL);
+        $this->back($account, 'success', 'core.admin.accounts.verified');
     }
 
     public function identityFile(array $params): void
@@ -223,9 +221,8 @@ final class AdminAccountController extends Controller
 
     public function decideIdentity(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return;
         }
 
@@ -253,9 +250,8 @@ final class AdminAccountController extends Controller
     /** An administrator never sets or sees a password; the owner gets a link to choose one. */
     public function sendReset(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return;
         }
 
@@ -272,9 +268,8 @@ final class AdminAccountController extends Controller
     /** Needs the right to manage roles as well: handing out roles is handing out permissions. */
     public function setRoles(array $params): void
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return;
         }
 
@@ -284,6 +279,16 @@ final class AdminAccountController extends Controller
         if ($this->app->accounts->isLastAdmin((int) $account['id']) && !in_array($adminRoleId, $roleIds, true)) {
             $this->back($account, 'error', 'core.admin.accounts.error.last_admin');
             return;
+        }
+
+        // Nobody hands out, or takes away, more than they may do themselves.
+        $roles = $this->app->roles->all();
+        $current = $this->app->roles->idsOfAccount((int) $account['id']);
+        foreach (array_merge(array_diff($roleIds, $current), array_diff($current, $roleIds)) as $roleId) {
+            if (isset($roles[$roleId]) && !$this->app->auth->covers($roles[$roleId]['permissions'])) {
+                $this->back($account, 'error', 'core.admin.roles.error.beyond_own');
+                return;
+            }
         }
 
         $this->app->roles->setForAccount((int) $account['id'], $roleIds);
@@ -316,9 +321,8 @@ final class AdminAccountController extends Controller
      */
     private function target(array $params): ?array
     {
-        $account = $this->app->accounts->findById((int) $params['id']);
+        $account = $this->manageable($params);
         if ($account === null) {
-            $this->redirect('/admin/accounts');
             return null;
         }
 
@@ -327,9 +331,22 @@ final class AdminAccountController extends Controller
             return null;
         }
 
-        // Only someone who may do everything acts against someone who may.
-        if ($this->app->accounts->isAdmin((int) $account['id']) && !$this->app->auth->can('core.roles.manage')) {
-            $this->back($account, 'error', 'core.admin.accounts.error.protected');
+        return $account;
+    }
+
+    /**
+     * The account, unless it may do something the logged-in administrator
+     * may not: staff with fewer rights never act against staff with more.
+     */
+    private function manageable(array $params): ?array
+    {
+        $account = $this->app->accounts->findById((int) $params['id']);
+        if ($account === null) {
+            $this->redirect('/admin/accounts');
+            return null;
+        }
+        if (!$this->app->auth->covers($this->app->auth->permissionsOf((int) $account['id']))) {
+            $this->back($account, 'error', 'core.admin.accounts.error.more_rights');
             return null;
         }
 
@@ -396,7 +413,10 @@ final class AdminAccountController extends Controller
         $name = (string) ($_POST['name'] ?? '');
         $permissions = array_map('strval', is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : []);
 
-        $problem = $this->app->roles->save($id, $name, $permissions, array_keys($this->app->permissions()));
+        $existing = $id !== null ? ($this->app->roles->find($id)['permissions'] ?? []) : [];
+        $problem = !$this->app->auth->covers(array_merge($existing, array_intersect($permissions, array_keys($this->app->permissions()))))
+            ? 'core.admin.roles.error.beyond_own'
+            : $this->app->roles->save($id, $name, $permissions, array_keys($this->app->permissions()));
 
         if ($problem !== null) {
             $this->renderRole(['id' => $id, 'name' => $name, 'permissions' => $permissions], $this->trans($problem));
@@ -409,7 +429,10 @@ final class AdminAccountController extends Controller
 
     public function deleteRole(array $params): void
     {
-        if ($this->app->roles->delete((int) $params['id'])) {
+        $role = $this->app->roles->find((int) $params['id']);
+        if ($role !== null && !$this->app->auth->covers($role['permissions'])) {
+            Session::flash('error', $this->trans('core.admin.roles.error.beyond_own'));
+        } elseif ($this->app->roles->delete((int) $params['id'])) {
             Session::flash('success', $this->trans('core.admin.roles.deleted'));
         }
 

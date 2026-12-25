@@ -8,6 +8,7 @@
 <section class="card-box">
     <p>{{ trans('core.backup.intro') }}</p>
     <p><small>{{ trans('core.backup.contents') }}</small></p>
+    {% if not can('*') %}<p><small>{{ trans('core.backup.error.admin_only') }}</small></p>{% endif %}
 
     <form method="post" action="{{ url('/admin/backup/create') }}" class="inline-form">
         {{ csrf_field() }}
@@ -35,7 +36,7 @@
                             <td>{{ backup.created_at }}</td>
                             <td>{{ (backup.size / 1048576)|round(1) }} MB</td>
                             <td>
-                                <a class="btn-sm" href="{{ url('/admin/backup/' ~ backup.name ~ '/download') }}">{{ trans('core.backup.download') }}</a>
+                                {% if can('*') %}<a class="btn-sm" href="{{ url('/admin/backup/' ~ backup.name ~ '/download') }}">{{ trans('core.backup.download') }}</a>{% endif %}
                                 <form method="post" action="{{ url('/admin/backup/' ~ backup.name ~ '/delete') }}" class="inline-form">
                                     {{ csrf_field() }}
                                     <button type="submit" class="btn-sm danger">{{ trans('core.backup.delete') }}</button>

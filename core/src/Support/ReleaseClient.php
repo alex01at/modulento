@@ -80,7 +80,7 @@ final class ReleaseClient implements ReleaseSource
         }
 
         $ch = curl_init($url);
-        curl_setopt_array($ch, $this->curlOptions('application/octet-stream', 300) + [CURLOPT_FILE => $fh]);
+        curl_setopt_array($ch, $this->curlOptions($url, 'application/octet-stream', 300) + [CURLOPT_FILE => $fh]);
         $ok = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
@@ -97,7 +97,7 @@ final class ReleaseClient implements ReleaseSource
     private function get(string $url, string $accept): array
     {
         $ch = curl_init($url);
-        curl_setopt_array($ch, $this->curlOptions($accept, 20) + [CURLOPT_RETURNTRANSFER => true]);
+        curl_setopt_array($ch, $this->curlOptions($url, $accept, 20) + [CURLOPT_RETURNTRANSFER => true]);
         $body = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
@@ -106,7 +106,7 @@ final class ReleaseClient implements ReleaseSource
     }
 
     /** @return array<int, mixed> curl options shared by every request */
-    private function curlOptions(string $accept, int $timeout): array
+    private function curlOptions(string $url, string $accept, int $timeout): array
     {
         $headers = [
             'Accept: ' . $accept,
@@ -114,8 +114,9 @@ final class ReleaseClient implements ReleaseSource
             'X-GitHub-Api-Version: 2022-11-28',
         ];
         // Only needed for a private repository: a fine-grained token
-        // with read-only "Contents" access to it.
-        if ($this->token !== '') {
+        // with read-only "Contents" access to it. Only for GitHub's own
+        // API, wherever else an asset's address may point.
+        if ($this->token !== '' && str_starts_with($url, self::API . '/')) {
             $headers[] = 'Authorization: Bearer ' . $this->token;
         }
 

@@ -238,6 +238,13 @@ final class PaymentSettingsController extends Controller
             $this->redirect('/account/provider');
             return null;
         }
+        // Where a provider's money goes is theirs to decide, never an
+        // administrator's who is signed in as them.
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $this->app->auth->impersonator() !== null) {
+            Session::flash('error', $this->trans('core.impersonation.blocked'));
+            $this->redirect(self::PATH);
+            return null;
+        }
         if ($method !== null && !$this->app->payments->isEnabled($method)) {
             $this->redirect(self::PATH);
             return null;

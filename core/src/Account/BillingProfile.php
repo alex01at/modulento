@@ -50,7 +50,7 @@ final class BillingProfile
                 break;
             }
         }
-        if ($values['website'] !== '' && filter_var($values['website'], FILTER_VALIDATE_URL) === false) {
+        if ($values['website'] !== '' && (filter_var($values['website'], FILTER_VALIDATE_URL) === false || preg_match('#^https?://#i', $values['website']) !== 1)) {
             $errors[] = 'core.account.billing.error.website';
         }
         if ($values['vat_id'] !== '' && preg_match('/^[A-Z]{2}[A-Z0-9]{2,13}$/', $values['vat_id']) !== 1) {
