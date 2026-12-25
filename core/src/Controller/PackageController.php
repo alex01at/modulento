@@ -187,7 +187,7 @@ final class PackageController extends Controller
         }
 
         try {
-            if ($this->app->packages->latestVersion($package['repo']) === $package['version']) {
+            if (version_compare($this->app->packages->latestVersion($package['repo']), $package['version'], '<=')) {
                 Session::flash('success', $this->trans('core.package.is_current', ['id' => $package['id'], 'version' => $package['version']]));
                 $this->redirect('/admin/extensions');
                 return;

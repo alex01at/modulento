@@ -264,7 +264,7 @@ final class Extension implements ExtensionContract
             </tbody>
         </table>
     </div>
-    <p>The code for the WebView is valid for 60 seconds and needs no database row: it is signed with a key from this installation's key file. Only paths of this website can be the target, never another site's address.</p>
+    <p>The code for the WebView is valid for 60 seconds and works only once; only its hash is stored. A new code replaces the last one. Only paths of this website can be the target, never another site's address.</p>
 
     <h3><code>GET /api/v1/meta</code></h3>
     <div class="table-wrap">

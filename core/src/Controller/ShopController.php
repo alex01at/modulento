@@ -26,6 +26,8 @@ use RuntimeException;
  */
 final class ShopController extends Controller
 {
+    private const STARTED = 'core.shop.started_purchases';
+
     public function index(array $params): void
     {
         $app = $this->app;
@@ -34,7 +36,11 @@ final class ShopController extends Controller
         $purchase = null;
         $reference = (string) ($_GET['purchase'] ?? '');
         if ($reference !== '') {
-            $status = $catalog->checkStatus($reference);
+            // Only a purchase that was started here: a link with someone
+            // else's reference must not replace a stored license key.
+            $status = in_array($reference, $this->startedPurchases(), true)
+                ? $catalog->checkStatus($reference)
+                : ['status' => 'not_found', 'product' => null, 'license_key' => null];
             if ($status['status'] === 'completed' && $status['license_key'] !== null && $status['product'] !== null) {
                 $app->licenseKeys->save($status['product'], $status['license_key']);
             }
@@ -157,7 +163,17 @@ final class ShopController extends Controller
             return;
         }
 
+        $app->settings->set(self::STARTED, (string) json_encode(array_slice([...$this->startedPurchases(), $result['reference']], -20)));
+
         header('Location: ' . $result['checkout_url']);
+    }
+
+    /** @return list<string> the references of the last purchases started on this site */
+    private function startedPurchases(): array
+    {
+        $stored = json_decode($this->app->settings->get(self::STARTED), true);
+
+        return is_array($stored) ? array_values(array_filter($stored, is_string(...))) : [];
     }
 
     private function catalog(): ShopCatalog

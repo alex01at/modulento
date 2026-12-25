@@ -64,6 +64,21 @@ final class Installer
             return;
         }
 
+        // This installation was in use before: its settings file is gone or
+        // damaged, which is for whoever has access to the files to put
+        // right - not for the first visitor to set up as their own.
+        foreach (['var/installed', 'var/secret.key'] as $trace) {
+            if (is_file($this->root . '/' . $trace)) {
+                http_response_code(503);
+                header('Content-Type: text/plain; charset=utf-8');
+                header('Cache-Control: no-store');
+                echo "Modulento: the settings file .env is missing or damaged.\n\n"
+                    . "Restore .env from a backup. To set this site up from scratch instead, delete\n"
+                    . "var/installed and var/secret.key first.\n";
+                return;
+            }
+        }
+
         Session::start();
         $available = Translator::localesIn($this->root . '/core/lang');
         $chosen = $_POST['locale'] ?? $_GET['locale'] ?? null;

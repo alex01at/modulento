@@ -24,6 +24,8 @@ final class ApiTokens
 
     /** How long a revoked or expired row is kept before the cleanup removes it. */
     private const KEEP_SECONDS = 30 * 86400;
+    /** A device nobody used for this long logs in again. */
+    private const IDLE_SECONDS = 180 * 86400;
 
     public function __construct(private PDO $db)
     {
@@ -44,8 +46,8 @@ final class ApiTokens
         $selector = bin2hex(random_bytes(12));
         $secret = bin2hex(random_bytes(32));
         $stmt = $this->db->prepare(
-            'INSERT INTO account_api_token (account_id, selector, token_hash, name, auth_stamp, created_at, last_used_at)
-             VALUES (:account_id, :selector, :hash, :name, :stamp, :created_at, :last_used_at)'
+            'INSERT INTO account_api_token (account_id, selector, token_hash, name, auth_stamp, created_at, last_used_at, expires_at)
+             VALUES (:account_id, :selector, :hash, :name, :stamp, :created_at, :last_used_at, :expires_at)'
         );
         $stmt->execute([
             'account_id' => $accountId,
@@ -55,6 +57,7 @@ final class ApiTokens
             'stamp' => $stamp,
             'created_at' => Clock::now(),
             'last_used_at' => Clock::now(),
+            'expires_at' => Clock::now(self::IDLE_SECONDS),
         ]);
 
         return ['id' => (int) $this->db->lastInsertId(), 'selector' => $selector, 'secret' => $secret];
@@ -85,8 +88,8 @@ final class ApiTokens
             return null;
         }
 
-        $stmt = $this->db->prepare('UPDATE account_api_token SET last_used_at = :now WHERE id = :id');
-        $stmt->execute(['now' => Clock::now(), 'id' => (int) $row['id']]);
+        $stmt = $this->db->prepare('UPDATE account_api_token SET last_used_at = :now, expires_at = :expires WHERE id = :id');
+        $stmt->execute(['now' => Clock::now(), 'expires' => Clock::now(self::IDLE_SECONDS), 'id' => (int) $row['id']]);
 
         return (int) $row['account_id'];
     }

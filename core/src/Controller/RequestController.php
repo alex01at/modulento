@@ -247,6 +247,11 @@ final class RequestController extends Controller
         if ($mustAccept && !isset($_POST['accept_terms'])) {
             $errors[] = 'core.register.error.terms';
         }
+        // What was on the page is what is agreed to; the provider may have
+        // changed the price since.
+        if ((string) ($_POST['price'] ?? '') !== (string) $application['price']) {
+            $errors[] = 'core.request.accept.error.price_changed';
+        }
 
         if ($errors !== []) {
             $this->render('account/request_accept.twig', [

@@ -28,7 +28,7 @@ final class Updater
 {
     private const COPY_EXCLUDE_PREFIXES = ['var/'];
     private const COPY_EXCLUDE_FILES = ['.env', 'VERSION'];
-    private const BACKUP_EXCLUDE_PREFIXES = ['var/cache/', 'var/updates/', 'var/uploads/', 'var/log/', '.git/'];
+    private const BACKUP_EXCLUDE_PREFIXES = ['var/cache/', 'var/updates/', 'var/backups/', 'var/uploads/', 'var/log/', '.git/'];
     private const BACKUP_RETENTION = 5;
     private const REQUIRED_PACKAGE_ENTRIES = ['public/index.php', 'core/src', 'themes/default/theme.json', 'themes/admin/theme.json', 'vendor/autoload.php', 'composer.json', 'VERSION'];
 

@@ -198,7 +198,42 @@ final class HomeLayout
     }
 
     /**
-     * Saves the blocks in this order. Each block is cleaned on the way in.
+     * Blocks from a file someone uploaded, brought to what the editor itself
+     * would have stored: known types, ids and languages in their form, every
+     * text and setting cleaned.
+     *
+     * @param array<mixed> $data
+     * @param array<string, array{label_key: string, text_fields: string[], template: string}> $extra App::pageBlockTypes()
+     * @return list<array<string, mixed>>
+     */
+    public static function cleanImported(array $data, array $extra = []): array
+    {
+        $blocks = [];
+        foreach (self::normalise($data, $extra) as $block) {
+            if (preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $block['id']) !== 1) {
+                $block['id'] = bin2hex(random_bytes(4));
+            }
+            $texts = [];
+            foreach ($block['texts'] as $locale => $fields) {
+                if (!is_array($fields) || preg_match('/^[a-z]{2}$/D', (string) $locale) !== 1) {
+                    continue;
+                }
+                foreach (self::textFields($extra)[$block['type']] as $field) {
+                    if (is_string($fields[$field] ?? null)) {
+                        $texts[$locale][$field] = self::clean($block['type'], $field, $fields[$field]);
+                    }
+                }
+            }
+            $block['texts'] = $texts;
+            $block['settings'] = BlockSettings::clean($block['type'], $block['settings']);
+            $blocks[] = $block;
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Saves the blocks in this order. The caller has cleaned them already.
      *
      * @param list<array<string, mixed>> $blocks
      * @param array<string, array{label_key: string, text_fields: string[], template: string}> $extra App::pageBlockTypes()

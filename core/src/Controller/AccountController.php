@@ -274,6 +274,7 @@ final class AccountController extends Controller
         $account = $this->app->auth->account();
         $this->app->accounts->setPassword($this->accountId(), $password);
         $this->app->tokens->revoke($this->accountId(), Tokens::RESET_PASSWORD);
+        $this->app->tokens->revoke($this->accountId(), Tokens::CHANGE_EMAIL);
         $this->app->auth->refreshStamp();
         $this->app->loginTokens->renew($this->accountId());
         // An app logs in again with the new password.
@@ -340,6 +341,8 @@ final class AccountController extends Controller
             return;
         }
 
+        // A link still waiting in the old mailbox must not open the account.
+        $this->app->tokens->revoke($this->accountId(), Tokens::RESET_PASSWORD);
         // Whoever was remembered under the old address logs in again.
         $this->app->loginTokens->renew($this->accountId());
         $this->back('success', 'core.account.email.saved');

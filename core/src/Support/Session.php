@@ -16,6 +16,8 @@ final class Session
             return;
         }
 
+        // Never adopts a session id the server did not hand out itself.
+        ini_set('session.use_strict_mode', '1');
         session_name(self::COOKIE_NAME);
         session_set_cookie_params([
             'path' => '/',

@@ -145,7 +145,7 @@ final class Accounts
             "SELECT DISTINCT a.id FROM account a
              JOIN account_role ar ON ar.account_id = a.id
              JOIN role_permission rp ON rp.role_id = ar.role_id
-             WHERE rp.permission = '*' AND a.status = 'active'"
+             WHERE rp.permission = '*' AND a.status = 'active' AND a.demo_mode = 0"
         )->fetchAll(PDO::FETCH_COLUMN);
 
         return array_map('intval', $admins) === [$id];

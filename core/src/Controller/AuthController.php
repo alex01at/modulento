@@ -116,6 +116,14 @@ final class AuthController extends Controller
 
         $existing = $app->accounts->findByEmail($identity['email']);
         if ($existing !== null) {
+            if ($existing['email_verified_at'] === null) {
+                // Opened by someone who never showed that the address is
+                // theirs: their password must not stay valid.
+                $app->accounts->setPassword((int) $existing['id'], bin2hex(random_bytes(32)));
+                $app->tokens->revoke((int) $existing['id'], Tokens::VERIFY_EMAIL);
+                $app->loginTokens->revokeAll((int) $existing['id']);
+                $app->accounts->markVerified((int) $existing['id']);
+            }
             $app->accountIdentities->link((int) $existing['id'], 'google', $identity['subject']);
 
             return $existing;

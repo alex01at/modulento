@@ -434,7 +434,11 @@ final class Payments
             $paypal = $this->paypal($order['provider_id']);
             $state = $paypal->order($reference);
             // Approved by the buyer, not taken yet: only now does money move.
+            // Not for an order that was paid another way or ended meanwhile.
             if ($state['status'] === 'APPROVED') {
+                if (!$this->orders->isPayable($order)) {
+                    return false;
+                }
                 $state = $paypal->capture($reference);
             }
 
@@ -461,9 +465,14 @@ final class Payments
             return 400;
         }
 
-        // Other parts of the site (subscriptions) act on the same verified events.
-        foreach ($this->stripeListeners as $listener) {
-            $listener($event);
+        // Other parts of the site (subscriptions) act on the same verified
+        // events - but only on those of the platform's own account. An event
+        // of a connected account names it, and that account belongs to a
+        // provider, who decides what their own checkouts say.
+        if (!isset($event['account'])) {
+            foreach ($this->stripeListeners as $listener) {
+                $listener($event);
+            }
         }
 
         // The second one reports payments that complete later (a bank debit).
