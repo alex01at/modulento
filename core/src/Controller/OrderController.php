@@ -45,16 +45,6 @@ final class OrderController extends Controller
         $built = $flow->build($offer, $_POST, $locale, $app);
         $errors = $built['errors'];
 
-        if ($errors === [] && $built['items'] !== []) {
-            try {
-                foreach ($app->orderDiscounts() as $modifier) {
-                    $built['items'] = $modifier($built['items'], $offer, $_POST, $app);
-                }
-            } catch (RuntimeException $e) {
-                $errors[] = $e->getMessage();
-            }
-        }
-
         $note = trim(str_replace("\r\n", "\n", (string) ($_POST['note'] ?? '')));
         if (mb_strlen($note) > 5000) {
             $errors[] = 'core.order.error.note_too_long';
@@ -90,6 +80,18 @@ final class OrderController extends Controller
         }
         if ($errors === [] && (new RateLimiter($app->db))->hit('order-place', (string) $app->auth->account()['id'], 20, 3600)) {
             $errors[] = 'core.error.too_many_requests';
+        }
+
+        // Last, once nothing else can refuse the order: a modifier may use
+        // up a code, which must not happen for an order that never comes.
+        if ($errors === [] && $built['items'] !== []) {
+            try {
+                foreach ($app->orderDiscounts() as $modifier) {
+                    $built['items'] = $modifier($built['items'], $offer, $_POST, $app);
+                }
+            } catch (RuntimeException $e) {
+                $errors[] = $e->getMessage();
+            }
         }
 
         if ($errors !== [] || $built['items'] === []) {

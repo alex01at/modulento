@@ -100,7 +100,7 @@ final class Extension implements ExtensionContract
                 <tr><th scope="row"><code>adminMenu()</code></th><td>Eintrag im Menü der Administration, einer Gruppe zugeordnet (<code>content</code>, <code>marketplace</code>, <code>moderation</code>, <code>people</code>, <code>system</code>, <code>help</code>, sonst „Mehr"). Optional ein eigenes Icon (Inhalt eines <code>&lt;svg&gt;</code>, dieselbe Form wie core's eigene Icon-Shapes in <code>_icons.twig</code>) - ohne Angabe das neutrale Default-Icon.</td></tr>
                 <tr><th scope="row"><code>adminMenuGroupLabel()</code></th><td>Nur für eine App: benennt eine der festen Menü-Gruppen um, z. B. „Marktplatz" zu „Jobbörse" - passend dazu, wie die eigene App das nennt.</td></tr>
                 <tr><th scope="row"><code>task()</code></th><td>Etwas regelmäßig über den Cron ausführen.</td></tr>
-                <tr><th scope="row"><code>listen()</code></th><td>Auf ein Ereignis des Kerns reagieren, z. B. Datenexport, Login oder Löschung eines Kontos.</td></tr>
+                <tr><th scope="row"><code>listen()</code></th><td>Auf ein Ereignis des Kerns reagieren, z. B. Datenexport, Login oder Löschung eines Kontos. <code>AccountDeleting</code> kommt vor dem Löschen, solange alle Daten noch da sind - der Moment, um eigene Dateien des Kontos zu entfernen; <code>AccountDeleted</code> kommt danach.</td></tr>
             </tbody>
         </table>
     </div>
@@ -136,12 +136,12 @@ final class Extension implements ExtensionContract
         <table>
             <thead><tr><th scope="col">Registrar</th><th scope="col">Wofür</th></tr></thead>
             <tbody>
-                <tr><th scope="row"><code>offerType()</code></th><td>Eine eigene Art von Angebot im Katalog.</td></tr>
+                <tr><th scope="row"><code>offerType()</code></th><td>Eine eigene Art von Angebot im Katalog. Implementiert der Typ zusätzlich <code>GuardedOfferType</code>, kann er mit <code>deleteProblem()</code> verhindern, dass ein Angebot gelöscht wird, auf das sich gerade andere verlassen (z. B. eine Auktion mit Geboten).</td></tr>
                 <tr><th scope="row"><code>orderFlow()</code></th><td>Der Bestellablauf für eine eigene Angebotsart.</td></tr>
                 <tr><th scope="row"><code>paymentMethod()</code></th><td>Eine eigene Zahlungsart.</td></tr>
                 <tr><th scope="row"><code>orderDiscount()</code></th><td>Passt die Positionen einer Bestellung an, bevor sie summiert werden - z. B. ein Gutschein-Code.</td></tr>
                 <tr><th scope="row"><code>demoOffers()</code></th><td>Wie die eigene Angebotsart unter Administration → Demodaten ein Beispiel-Angebot erzeugt.</td></tr>
-                <tr><th scope="row"><code>additionalOfferQuota()</code></th><td>Zusätzliche Angebote einer Art, die ein Konto über sein Abo hinaus anlegen darf - z. B. eine einzeln gekaufte Inserats-Credit. Wird zur Zahl des Abo-Plans addiert, nie an deren Stelle, und wirkt nicht mehr, sobald diese Zahl schon unbegrenzt ist.</td></tr>
+                <tr><th scope="row"><code>additionalOfferQuota()</code></th><td>Zusätzliche Angebote einer Art, die ein Konto über sein Abo hinaus anlegen darf - z. B. eine einzeln gekaufte Inserats-Credit. Wird zur Zahl des Abo-Plans addiert, nie an deren Stelle, und wirkt nicht mehr, sobald diese Zahl schon unbegrenzt ist. Wer selbst Angebote anlegt (z. B. ein Import), fragt vorher <code>App::offerQuotaLeft()</code> nach der verbleibenden Zahl.</td></tr>
             </tbody>
         </table>
     </div>

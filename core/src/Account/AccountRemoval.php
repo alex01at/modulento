@@ -6,6 +6,7 @@ namespace Modulento\Core\Account;
 
 use Modulento\Core\App;
 use Modulento\Core\Event\AccountDeleted;
+use Modulento\Core\Event\AccountDeleting;
 
 /**
  * Deleting an account, whoever asks for it. The database removes every
@@ -16,6 +17,8 @@ final class AccountRemoval
 {
     public static function run(App $app, int $accountId, string $email): void
     {
+        $app->events->dispatch(new AccountDeleting($accountId, $email));
+
         $provider = $app->providers->findByAccount($accountId);
         if ($provider !== null) {
             foreach ($app->offers->listAll((int) $provider['id'], null, 1, 100000)['rows'] as $offer) {

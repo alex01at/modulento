@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modulento\Core\Controller;
 
 use Modulento\Core\Catalogue\FilterableOfferType;
+use Modulento\Core\Catalogue\GuardedOfferType;
 use Modulento\Core\Catalogue\OfferImages;
 use Modulento\Core\Catalogue\OfferType;
 use Modulento\Core\Catalogue\Offers;
@@ -20,8 +21,6 @@ use Modulento\Core\Support\Session;
 final class OfferController extends Controller
 {
     private const PER_PAGE = 24;
-    private const MAX_OFFERS = 100;
-    private const MAX_OFFERS_UNAPPROVED = 3;
 
     // --- Visitors ----------------------------------------------------------
 
@@ -402,9 +401,9 @@ final class OfferController extends Controller
                     // Offers take room and an administrator's time - checked
                     // here, not at the final save, since the row exists from
                     // now on.
-                    $max = $this->offerQuota($provider, $type->id());
+                    $max = $app->offerQuota($provider, $type->id());
                     if ($max !== null && $app->offers->listAll((int) $provider['id'], null, 1, 1, $type->id())['total'] >= $max) {
-                        Session::flash('error', $this->trans($this->offerQuotaErrorKey(), ['max' => $max]));
+                        Session::flash('error', $this->trans($app->offerQuotaErrorKey(), ['max' => $max]));
                         $this->redirect('/account/offers');
                         return;
                     }
@@ -481,9 +480,9 @@ final class OfferController extends Controller
         }
 
         // Offers take room and an administrator's time.
-        $max = $this->offerQuota($provider, $typeId);
+        $max = $app->offerQuota($provider, $typeId);
         $problem = match (true) {
-            $offer === null && $max !== null && $app->offers->listAll((int) $provider['id'], null, 1, 1, $typeId)['total'] >= $max => $this->trans($this->offerQuotaErrorKey(), ['max' => $max]),
+            $offer === null && $max !== null && $app->offers->listAll((int) $provider['id'], null, 1, 1, $typeId)['total'] >= $max => $this->trans($app->offerQuotaErrorKey(), ['max' => $max]),
             (new RateLimiter($app->db))->hit('offer-save', (string) $provider['account_id'], 60, 3600) => $this->trans('core.error.too_many_requests'),
             default => null,
         };
@@ -569,6 +568,14 @@ final class OfferController extends Controller
             return;
         }
 
+        $type = $this->app->offers->type($offer['type']);
+        $problem = $type instanceof GuardedOfferType ? $type->deleteProblem((int) $offer['id'], $this->app) : null;
+        if ($problem !== null) {
+            Session::flash('error', $this->trans($problem));
+            $this->redirect('/account/offers/' . $offer['id']);
+            return;
+        }
+
         $this->app->offerImages->deleteAll($offer['id']);
         $this->app->offers->delete($offer['id']);
         $this->app->events->dispatch(new OfferStatusChanged($offer['id'], $offer['provider_id'], $offer['status'], null));
@@ -626,41 +633,6 @@ final class OfferController extends Controller
         }
 
         return $provider;
-    }
-
-    /**
-     * How many offers of this type the provider's account may have. Without
-     * a billing addon installed, the old approval-status default applies,
-     * as it always has; with one, the active plan decides alone - including
-     * when that plan simply never set a number for this type, which means
-     * no limit (unlike having no plan at all, which means none allowed).
-     * Either way, Registrar::additionalOfferQuota() can add a one-off
-     * amount on top (a purchased posting credit, say) - never in place of
-     * the number above, and never once that number is already unlimited.
-     */
-    private function offerQuota(array $provider, string $typeId): ?int
-    {
-        $accountId = (int) $provider['account_id'];
-        $extra = $this->app->additionalOfferQuota($accountId, $typeId);
-
-        if (!$this->app->subscriptions->hasProvider()) {
-            return ($provider['status'] === 'approved' ? self::MAX_OFFERS : self::MAX_OFFERS_UNAPPROVED) + $extra;
-        }
-
-        $base = $this->app->subscriptions->offerLimit($accountId, $typeId);
-
-        return $base === null ? null : $base + $extra;
-    }
-
-    /**
-     * Which wording fits the quota offerQuota() just computed: the
-     * "approval" reason only applies without a billing addon installed -
-     * once one is, the limit comes entirely from the account's plan, and
-     * provider approval has nothing to do with it.
-     */
-    private function offerQuotaErrorKey(): string
-    {
-        return $this->app->subscriptions->hasProvider() ? 'core.offer.error.too_many_plan' : 'core.offer.error.too_many';
     }
 
     /** Same idea as offerQuota(), for pictures per offer. */

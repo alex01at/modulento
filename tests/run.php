@@ -2627,6 +2627,9 @@ $beforeDiscount = $lastOrder();
 $r = $post($orderPath, ['package' => '1', 'example_discount_code' => 'nope'], 2);
 check('orderDiscount(): an invalid code refuses the order, with the extension\'s own message', $lastOrder() === $beforeDiscount && str_contains($r['body'], 'Dieser Rabattcode ist ungültig.'));
 
+$r = $post($orderPath, ['package' => '1', 'example_discount_code' => 'nope', 'payment_method' => 'not.a.method'], 2);
+check('orderDiscount(): not even asked while something else refuses the order, so no code is used up', $lastOrder() === $beforeDiscount && !str_contains($r['body'], 'Dieser Rabattcode ist ungültig.'));
+
 $post($orderPath, ['package' => '1'], 2);
 $withoutCode = $lastOrder();
 check('orderDiscount(): no code, the price is untouched', (int) $orderRow($withoutCode)['total'] === 4990);
@@ -3032,6 +3035,10 @@ $pdo->exec("UPDATE offer SET price_from = 1400 WHERE id = {$lotId}");
 $post('/account/offers/' . $lotId, ['start_price' => '1', 'step' => '50', 'duration_days' => '14'] + $lotForm, 1);
 check('auction: a running lot keeps its terms when the offer is edited', (int) $lot()['start_price'] === 1000 && (int) $lot()['step'] === 100 && (int) $lot()['duration_days'] === 3 && $lot()['status'] === 'open'
     && (int) $lot()['bid_count'] === 3 && (int) $offerRow("id = {$lotId}")['price_from'] === 1400);
+$post('/account/offers/' . $lotId, ['text' => ['de' => ['title' => 'Kaputte Kamera', 'summary' => '', 'description' => '']]] + $lotForm, 1);
+check('auction: with bids on it, its words stay as they were', $pdo->query("SELECT title FROM offer_translation WHERE offer_id = {$lotId} AND locale = 'de'")->fetchColumn() === 'Alte Kamera');
+$post('/account/offers/' . $lotId . '/delete', [], 1);
+check('auction: with bids on it, the provider cannot delete it', $offerRow("id = {$lotId}") !== false && $lot()['status'] === 'open');
 check('auction: the form says why', str_contains($get('/account/offers/' . $lotId, 1)['body'], 'lassen sich jetzt nicht mehr ändern') && !str_contains($get('/account/offers/' . $lotId, 1)['body'], 'name="start_price"'));
 
 // A bid in the last minutes keeps the lot open for an answer.
