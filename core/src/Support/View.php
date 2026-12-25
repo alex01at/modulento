@@ -9,6 +9,7 @@ use Modulento\Core\App;
 use Modulento\Core\Catalogue\OfferView;
 use Modulento\Core\Content\Shortcodes;
 use Modulento\Core\Controller\AssetController;
+use Modulento\Core\Controller\DesignController;
 use Modulento\Core\Provider\ProviderView;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
@@ -441,7 +442,25 @@ final class View
 
     public function render(string $template, array $data = []): string
     {
-        return $this->twig->render($template, $data);
+        return self::withTextColours($this->twig->render($template, $data));
+    }
+
+    /**
+     * Adds the stylesheet that makes coloured text (HtmlSanitizer keeps
+     * "color: #rrggbb" on a span) show its colour: the Content-Security-Policy
+     * blocks style attributes themselves. Done on the finished page, so it
+     * covers every theme and extension.
+     */
+    public static function withTextColours(string $html): string
+    {
+        if (!str_contains($html, ' style="color: #') || ($head = stripos($html, '</head>')) === false
+            || preg_match_all('/<span\b[^>]* style="color: #([0-9a-f]{6})"/', $html, $matches) < 1) {
+            return $html;
+        }
+        $colours = array_slice(array_values(array_unique($matches[1])), 0, DesignController::MAX_TEXT_COLOURS);
+        sort($colours);
+
+        return substr_replace($html, '<link rel="stylesheet" href="/design/text/' . implode('-', $colours) . ".css\">\n", $head, 0);
     }
 
     /** @param array<string, mixed> $data */

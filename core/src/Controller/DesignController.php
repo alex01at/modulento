@@ -11,6 +11,25 @@ use Modulento\Core\Support\Session;
 /** The design values: the stylesheet they make, and their form in the administration. */
 final class DesignController extends Controller
 {
+    /** How many text colours one page can use; they are all in the stylesheet's address. */
+    public const MAX_TEXT_COLOURS = 100;
+
+    /** The rules for the text colours named in the address, see View::withTextColours(). */
+    public function textColours(array $params): void
+    {
+        if (preg_match('/^[0-9a-f]{6}(?:-[0-9a-f]{6}){0,' . (self::MAX_TEXT_COLOURS - 1) . '}\.css$/D', $params['file']) !== 1) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo '404';
+            return;
+        }
+        header('Content-Type: text/css; charset=utf-8');
+        header('Cache-Control: public, max-age=31536000, immutable');
+        foreach (explode('-', substr($params['file'], 0, -4)) as $colour) {
+            echo "span[style=\"color: #{$colour}\"] { color: #{$colour}; }\n";
+        }
+    }
+
     /** The stylesheet of the current values. Its name changes with the values, so caches follow. */
     public function stylesheet(array $params): void
     {
