@@ -176,11 +176,16 @@ Migration `migrations/001_<name>.sql`, `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`.
 - `.github/workflows/release.yml` — feuert nur auf Tags `v*.*.*`, prüft den
   Tag gegen die Version in `extension.json` (bzw. im Kern gegen den Tag
   selbst), baut ein ZIP per `git archive` (gesteuert über `.gitattributes`
-  `export-ignore`), erzeugt eine `.sha256`-Datei, veröffentlicht per
-  `gh release create`.
+  `export-ignore`), erzeugt eine `.sha256`-Datei und legt das Release
+  als **Entwurf** an. Installationen sehen einen Entwurf nicht.
 - Ablauf für einen Release: Code fertig + getestet → committen → `git push
-  origin main` → `git tag vX.Y.Z && git push origin vX.Y.Z` → Workflow prüfen
-  (GitHub API, da hier kein `gh`-CLI installiert ist:
+  origin main` → `git tag vX.Y.Z && git push origin vX.Y.Z` → Workflow prüfen → im Kern-Repo
+  `php .github/scripts/release-sign.php sign <Ordner des Repos> vX.Y.Z`:
+  vergleicht das Zip mit dem Tag, signiert es und veröffentlicht den Entwurf.
+  Der private Schlüssel liegt nur auf dem Rechner des Maintainers
+  (`~/.config/modulento-release/`), nie in einem Repo, in CI oder auf dem
+  Lizenzserver.
+  (Workflow-Stand über die GitHub API, da hier kein `gh`-CLI installiert ist:
   `curl -s https://api.github.com/repos/alex01at/<repo>/actions/runs?per_page=1`).
 
 ## Geschwister-Repos

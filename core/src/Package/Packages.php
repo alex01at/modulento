@@ -6,6 +6,7 @@ namespace Modulento\Core\Package;
 
 use Modulento\Core\App;
 use Modulento\Core\Support\Clock;
+use Modulento\Core\Support\PackageSignature;
 use Modulento\Core\Support\ReleaseClient;
 use Modulento\Core\Support\ReleaseSource;
 use Modulento\Core\Support\SafeArchive;
@@ -16,7 +17,9 @@ use PDO;
  * Installs and updates extensions and themes from the releases of their
  * own GitHub repositories. A package is a release whose zip contains the
  * extension's or theme's folder content (extension.json or theme.json at
- * the top) together with a ".sha256" file.
+ * the top) together with a ".sha256" file - and, for official packages and
+ * everything from the license server, the publisher's ".sig" file
+ * (Support\PackageSignature).
  *
  * Installing a package means running someone else's code on this server.
  * Only repositories matching PACKAGE_SOURCES can be installed from, a
@@ -50,6 +53,7 @@ final class Packages
         private string $themesDir,
         private string $workDir,
         private array $allowedSources,
+        private PackageSignature $signatures,
         private string $coreVersion = '0.0.0'
     ) {
     }
@@ -146,18 +150,23 @@ final class Packages
             throw new UpdateException('core.package.error.upload');
         }
 
-        return $this->installArchive($zipPath, (string) hash_file('sha256', $zipPath), self::UPLOAD_SOURCE, self::manifestVersion($zipPath));
+        return $this->installArchive($zipPath, (string) hash_file('sha256', $zipPath), self::UPLOAD_SOURCE, self::manifestOf($zipPath)['version']);
     }
 
-    /** The version the manifest of an uploaded package names, which must be a package at all. @throws UpdateException */
-    private static function manifestVersion(string $zipPath): string
+    /**
+     * What the manifest inside a zip says, which must be a package at all.
+     *
+     * @return array{package: string, version: string} package: "extension:<id>" or "theme:<id>"
+     * @throws UpdateException
+     */
+    private static function manifestOf(string $zipPath): array
     {
         $zip = new \ZipArchive();
         if ($zip->open($zipPath) !== true) {
             throw new UpdateException('core.package.error.upload');
         }
-        foreach (['extension.json', 'theme.json'] as $name) {
-            $json = $zip->getFromName($name);
+        foreach (['extension', 'theme'] as $kind) {
+            $json = $zip->getFromName($kind . '.json');
             if ($json === false) {
                 continue;
             }
@@ -167,7 +176,10 @@ final class Packages
                 throw new UpdateException('core.package.error.manifest');
             }
 
-            return $manifest['version'];
+            return [
+                'package' => $kind . ':' . (is_string($manifest['id'] ?? null) ? $manifest['id'] : ''),
+                'version' => $manifest['version'],
+            ];
         }
         $zip->close();
 
@@ -204,24 +216,40 @@ final class Packages
         $this->ensureDir($this->workDir . '/staging');
         $zipPath = $this->workDir . '/staging/package-' . bin2hex(random_bytes(6)) . '.zip';
 
+        $signature = null;
+        if (PackageSignature::isRequiredFor($repo)) {
+            if (!isset($release['assets'][$zipName . '.sig'])) {
+                throw new UpdateException('core.update.error.signature_missing', ['version' => $release['version']]);
+            }
+            $signature = $this->releases->signature($release['assets'][$zipName . '.sig']);
+        }
         $sha256 = $this->releases->checksum($release['assets'][$zipName . '.sha256']);
         $this->releases->download($release['assets'][$zipName], $zipPath);
 
-        return $this->installArchive($zipPath, $sha256, $repo, $release['version']);
+        return $this->installArchive($zipPath, $sha256, $repo, $release['version'], $signature);
     }
 
     /**
-     * Verifies and installs an already downloaded package.
+     * Verifies and installs an already downloaded package. One from an
+     * official source needs its signature, see PackageSignature.
      *
      * @return array{kind: string, id: string, version: string, updated: bool}
      * @throws UpdateException
      */
-    public function installArchive(string $zipPath, string $sha256, string $repo, string $version): array
+    public function installArchive(string $zipPath, string $sha256, string $repo, string $version, ?string $signature = null): array
     {
         $actual = hash_file('sha256', $zipPath);
         if ($actual === false || !hash_equals(strtolower($sha256), $actual)) {
             @unlink($zipPath);
             throw new UpdateException('core.update.error.checksum');
+        }
+        if (PackageSignature::isRequiredFor($repo)) {
+            try {
+                $this->signatures->verify($signature, self::manifestOf($zipPath)['package'], $version, $actual);
+            } catch (UpdateException $e) {
+                @unlink($zipPath);
+                throw $e;
+            }
         }
 
         $extractDir = $this->workDir . '/extract/package-' . bin2hex(random_bytes(6));

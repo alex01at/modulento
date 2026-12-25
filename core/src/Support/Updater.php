@@ -18,7 +18,8 @@ use ZipArchive;
  * Downloads, verifies and applies a release from the GitHub Releases of the
  * configured repository (UPDATE_REPO). A release is built and published by
  * .github/workflows/release.yml when a version tag is pushed; it carries
- * two assets, modulento-<version>.zip and the matching .sha256 file.
+ * three assets, modulento-<version>.zip and the matching .sha256 and .sig
+ * files. Without a valid signature (PackageSignature) nothing is installed.
  *
  * An update only ever adds and overwrites files that are in the package.
  * It never deletes anything, so third-party extensions, themes, .env and
@@ -45,7 +46,8 @@ final class Updater
         private string $root,
         private string $repo,
         private ReleaseSource $releases,
-        private Closure $migrate
+        private Closure $migrate,
+        private PackageSignature $signatures
     ) {
         $this->root = rtrim($this->root, '/');
     }
@@ -104,7 +106,7 @@ final class Updater
     }
 
     /**
-     * @return array{version: string, published_at: string, changelog: string, zip_url: string, sha256_url: string}|null
+     * @return array{version: string, published_at: string, changelog: string, zip_url: string, sha256_url: string, sig_url: string}|null
      *         null means already up to date
      * @throws UpdateException
      */
@@ -126,6 +128,9 @@ final class Updater
         if (!isset($urls[$zipName], $urls[$zipName . '.sha256'])) {
             throw new UpdateException('core.update.error.assets_missing', ['version' => $version]);
         }
+        if (!isset($urls[$zipName . '.sig'])) {
+            throw new UpdateException('core.update.error.signature_missing', ['version' => $version]);
+        }
 
         return [
             'version' => $version,
@@ -133,6 +138,7 @@ final class Updater
             'changelog' => $release['changelog'],
             'zip_url' => $urls[$zipName],
             'sha256_url' => $urls[$zipName . '.sha256'],
+            'sig_url' => $urls[$zipName . '.sig'],
         ];
     }
 
@@ -185,9 +191,10 @@ final class Updater
             $stage = 'downloading';
             $this->writeLockInfo($lockPath, $stage, $version);
             $sha256 = $this->releases->checksum($meta['sha256_url']);
+            $signature = $this->releases->signature($meta['sig_url']);
             $zipPath = $this->download($meta['zip_url'], $version);
 
-            $backupPath = $this->installPackage($zipPath, $version, $sha256, function (string $next) use (&$stage, $lockPath, $version): void {
+            $backupPath = $this->installPackage($zipPath, $version, $sha256, $signature, function (string $next) use (&$stage, $lockPath, $version): void {
                 $stage = $next;
                 $this->writeLockInfo($lockPath, $next, $version);
             });
@@ -219,7 +226,7 @@ final class Updater
      * @return string path of the backup taken before any file was replaced
      * @throws UpdateException
      */
-    public function installPackage(string $zipPath, string $version, string $sha256, ?Closure $onStage = null): string
+    public function installPackage(string $zipPath, string $version, string $sha256, ?string $signature, ?Closure $onStage = null): string
     {
         $onStage ??= static function (string $stage): void {
         };
@@ -229,6 +236,12 @@ final class Updater
         if ($actual === false || !hash_equals(strtolower($sha256), $actual)) {
             @unlink($zipPath);
             throw new UpdateException('core.update.error.checksum');
+        }
+        try {
+            $this->signatures->verify($signature, PackageSignature::CORE, $version, $actual);
+        } catch (UpdateException $e) {
+            @unlink($zipPath);
+            throw $e;
         }
 
         $onStage('extracting');

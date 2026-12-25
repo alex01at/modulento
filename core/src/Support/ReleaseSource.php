@@ -27,6 +27,9 @@ interface ReleaseSource
     /** The SHA-256 a ".sha256" asset states ("sha256sum" format: the hash, then the file name). @throws UpdateException */
     public function checksum(string $url): string;
 
+    /** The content of a ".sig" asset, see PackageSignature. @throws UpdateException */
+    public function signature(string $url): string;
+
     /** Downloads an asset to $targetPath. @throws UpdateException */
     public function download(string $url, string $targetPath): void;
 }

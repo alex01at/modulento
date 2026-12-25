@@ -62,6 +62,7 @@ use Modulento\Core\Support\Events;
 use Modulento\Core\Support\HttpClient;
 use Modulento\Core\Support\Locales;
 use Modulento\Core\Support\Mailer;
+use Modulento\Core\Support\PackageSignature;
 use Modulento\Core\Support\ReleaseClient;
 use Modulento\Core\Support\ReleaseSource;
 use Modulento\Core\Support\ReleaseSourceResolver;
@@ -163,6 +164,7 @@ final class App
      * place that decides this, not one per caller.
      */
     public readonly ReleaseSource $releaseSource;
+    public readonly PackageSignature $packageSignature;
     private HttpClient $socialLoginHttp;
 
     /** The request path without its language prefix - what routes are matched against. */
@@ -304,6 +306,7 @@ final class App
             ) : null,
             $licenseServerUrl
         );
+        $this->packageSignature = PackageSignature::official();
         $this->packages = new Packages(
             $db,
             $this->releaseSource,
@@ -311,6 +314,7 @@ final class App
             $themesDir,
             $config['app']['work'] ?? $root . '/var/updates',
             $config['packages']['sources'] ?? [],
+            $this->packageSignature,
             // VERSION only exists inside a release package.
             is_file($root . '/VERSION') ? (trim((string) file_get_contents($root . '/VERSION')) ?: '0.0.0') : '0.0.0'
         );

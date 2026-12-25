@@ -155,7 +155,8 @@ final class UpdateChecks
             $this->app->releaseSource,
             static function () use ($db, $root): void {
                 Migrator::runAll($db, $root);
-            }
+            },
+            $this->app->packageSignature
         );
     }
 }
