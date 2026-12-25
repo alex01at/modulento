@@ -6119,6 +6119,31 @@ $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (master removed): back to "Kaufen" for everything, the input form shows again', str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && str_contains($r['body'], 'id="license_key"'));
 $app->licenseKeys->remove('ext-exklusiv');
 
+// --- Shop: a free product is installed from its repository, without a key ---
+$freeProduct = ['id' => 'ext-frei', 'name' => 'Freie Suche', 'description' => '', 'price_cents' => 0, 'currency' => 'EUR', 'screenshot_url' => null, 'repo' => 'alex01at/modulento-ext-frei'];
+$freeHttp = fn (array $change = []) => new FakeLicenseHttp(200, json_encode(['products' => [
+    array_diff_key($change + $freeProduct, array_filter($change, is_null(...))),
+    ['id' => 'ext-exklusiv', 'name' => 'Exklusiv', 'description' => '', 'price_cents' => 4990, 'currency' => 'EUR', 'repo' => 'alex01at/modulento-ext-exklusiv'],
+]]));
+$r = request($pdo, $shopConfig($freeHttp()), 'GET', '/admin/shop', 3);
+check('shop (free): offers to install it for free, the paid one next to it is still bought', str_contains($r['body'], 'Freie Suche') && str_contains($r['body'], 'Kostenlos installieren')
+    && str_contains($r['body'], '/admin/shop/ext-frei/install') && !str_contains($r['body'], '/admin/shop/ext-frei/buy')
+    && str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && !str_contains($r['body'], '/admin/shop/ext-exklusiv/install'));
+foreach (['no repository' => null, 'a repository of someone else' => 'acme/modulento-ext-frei', 'a license as repository' => 'license:ext-frei', 'something that is no text' => ['x']] as $what => $repo) {
+    check("shop (free): with {$what} it is left out", !str_contains(request($pdo, $shopConfig($freeHttp(['repo' => $repo])), 'GET', '/admin/shop', 3)['body'], 'Freie Suche'));
+}
+check('shop (free): a negative price is left out', !str_contains(request($pdo, $shopConfig($freeHttp(['price_cents' => -1])), 'GET', '/admin/shop', 3)['body'], 'Freie Suche'));
+$freeCatalog = new Modulento\Core\Support\ShopCatalog($freeHttp(), 'https://license.example.test');
+check('shop (free): only the free product has a repository to install from', $freeCatalog->freeRepo('ext-frei') === 'alex01at/modulento-ext-frei'
+    && $freeCatalog->freeRepo('ext-exklusiv') === null && $freeCatalog->freeRepo('ext-unbekannt') === null);
+$_SESSION = [];
+request($pdo, $shopConfig($freeHttp()), 'POST', '/admin/shop/ext-exklusiv/install', 3, []);
+check('shop (free): a paid product still needs the master license', str_contains($_SESSION['_flash']['error'] ?? '', 'Keine Masterlizenz'));
+$_SESSION = [];
+$r = request($pdo, $shopConfig($freeHttp()), 'POST', '/admin/shop/ext-frei/install', 3, []);
+check('shop (free): installing needs no master license and stores no key', $r['status'] === 302 && ($_SESSION['_flash']['error'] ?? '') !== ''
+    && !str_contains($_SESSION['_flash']['error'], 'Keine Masterlizenz') && $app->licenseKeys->find('ext-frei') === null);
+
 // --- Shop: buying a product through Stripe Checkout (phase 2) --------------
 $buyOkHttp = new FakeLicenseHttp(200, json_encode(['reference' => 'pur_test123', 'checkout_url' => 'https://checkout.stripe.com/fake/pur_test123']));
 $r = request($pdo, $shopConfig($buyOkHttp), 'POST', '/admin/shop/ext-exklusiv/buy', 3, []);

@@ -1423,6 +1423,8 @@ return [
     'core.admin.shop.error.already_installed' => 'Dieses Produkt ist bereits installiert.',
     'core.admin.shop.error.no_master' => 'Keine Masterlizenz hinterlegt.',
     'core.admin.shop.install' => 'Installieren',
+    'core.admin.shop.free' => 'Kostenlos',
+    'core.admin.shop.install_free' => 'Kostenlos installieren',
     'core.admin.shop.master_title' => 'Masterlizenz',
     'core.admin.shop.master_intro' => 'Ein Lizenzschlüssel, der für jedes Produkt im Shop gilt - alles erscheint dann statt mit „Kaufen“ mit „Installieren“, ohne Stripe.',
     'core.admin.shop.master_current' => 'Hinterlegt: {masked}',
