@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Support;
 
+use Closure;
 use PDO;
+use Throwable;
 
 final class Auth
 {
@@ -14,6 +16,8 @@ final class Auth
     private ?array $account = null;
     /** @var string[]|null */
     private ?array $permissions = null;
+    /** @var list<Closure(int, string[]): string[]> */
+    private array $permissionProviders = [];
 
     public function __construct(private PDO $db)
     {
@@ -115,15 +119,46 @@ final class Auth
         return is_string($hash) && hash_equals(self::stamp($hash), (string) Session::get('impersonator_stamp', ''));
     }
 
-    /** @return string[] every permission an account holds through its roles ("*" for all) */
+    /**
+     * Permissions an account holds for a reason of the provider's own, on
+     * top of its roles (Extension\Registrar::permissionProvider()).
+     *
+     * @param Closure(int $accountId, string[] $rolePermissions): string[] $provider
+     */
+    public function addPermissionProvider(Closure $provider): void
+    {
+        $this->permissionProviders[] = $provider;
+        $this->permissions = null;
+    }
+
+    /**
+     * Every permission an account holds ("*" for all): through its roles,
+     * and what extensions add to them. The one place this is worked out, so
+     * that using a permission, handing it out and acting against someone who
+     * has it always follow the same answer.
+     *
+     * @return string[]
+     */
     public function permissionsOf(int $accountId): array
     {
         $stmt = $this->db->prepare(
             'SELECT DISTINCT rp.permission FROM account_role ar JOIN role_permission rp ON rp.role_id = ar.role_id WHERE ar.account_id = :id'
         );
         $stmt->execute(['id' => $accountId]);
+        $byRole = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $all = $byRole;
+        foreach ($this->permissionProviders as $provider) {
+            try {
+                array_push($all, ...array_values($provider($accountId, $byRole)));
+            } catch (Throwable $e) {
+                // A broken extension adds nothing, but must not lock the
+                // administrator out of the page that disables it.
+                error_log('Permission provider failed: ' . $e);
+            }
+        }
+
+        return array_values(array_unique($all));
     }
 
     /**
@@ -144,16 +179,12 @@ final class Auth
         return true;
     }
 
-    /** Whether an account holds a permission, through its roles ("*" holds all). */
+    /** Whether an account holds a permission ("*" holds all). */
     public function accountCan(int $accountId, string $permission): bool
     {
-        $stmt = $this->db->prepare(
-            "SELECT COUNT(*) FROM account_role ar JOIN role_permission rp ON rp.role_id = ar.role_id
-             WHERE ar.account_id = :id AND rp.permission IN (:permission, '*')"
-        );
-        $stmt->execute(['id' => $accountId, 'permission' => $permission]);
+        $permissions = $this->permissionsOf($accountId);
 
-        return (int) $stmt->fetchColumn() > 0;
+        return in_array(self::WILDCARD, $permissions, true) || in_array($permission, $permissions, true);
     }
 
     public function logout(): void
@@ -229,16 +260,7 @@ final class Auth
             return false;
         }
 
-        if ($this->permissions === null) {
-            $stmt = $this->db->prepare(
-                'SELECT DISTINCT rp.permission
-                 FROM account_role ar
-                 JOIN role_permission rp ON rp.role_id = ar.role_id
-                 WHERE ar.account_id = :id'
-            );
-            $stmt->execute(['id' => $account['id']]);
-            $this->permissions = $stmt->fetchAll(PDO::FETCH_COLUMN);
-        }
+        $this->permissions ??= $this->permissionsOf((int) $account['id']);
 
         return in_array(self::WILDCARD, $this->permissions, true)
             || in_array($permission, $this->permissions, true);

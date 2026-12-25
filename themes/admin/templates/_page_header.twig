@@ -8,7 +8,7 @@
     </div>
     <nav aria-label="{{ trans('core.admin.layout.breadcrumb') }}">
         <ol class="breadcrumb">
-            <li><a href="{{ url('/admin') }}">{{ trans('core.admin.title') }}</a></li>
+            <li>{% if can('core.admin.access') %}<a href="{{ url('/admin') }}">{{ trans('core.admin.title') }}</a>{% else %}<a href="{{ url('/account') }}">{{ trans('core.nav.dashboard') }}</a>{% endif %}</li>
             {% for crumb in crumbs ?? [] %}
                 <li><a href="{{ url(crumb.path) }}">{{ crumb.label }}</a></li>
             {% endfor %}

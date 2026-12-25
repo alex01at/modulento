@@ -2,10 +2,14 @@
    and the account's menu (picture, settings, colour scheme, log out). #}
 {% import '@admin/_icons.twig' as icons %}
 <nav class="topbar-nav" aria-label="{{ trans('core.nav.home') }}">
+    {# An account can hold the permission for single pages of an extension without
+       access to the administration as such: nothing here may lead it to a refusal. #}
+    {% if can('core.admin.access') %}
     <form method="get" action="{{ url('/admin/search') }}" class="topbar-search" role="search">
         <label for="admin-search-q" class="visually-hidden">{{ trans('core.admin.search.title') }}</label>
         <input id="admin-search-q" type="search" name="q" value="{{ query is defined ? query : '' }}" placeholder="{{ trans('core.admin.search.placeholder') }}">
     </form>
+    {% endif %}
     {% for language in locale_urls() %}
         {% if not language.current %}
             <a class="topbar-link" href="{{ language.url }}" hreflang="{{ language.locale }}" lang="{{ language.locale }}">{{ icons.icon('globe') }}<span>{{ language.name }}</span></a>
@@ -17,6 +21,7 @@
            whatever an extension adds through Registrar::adminNotice() - the
            badge is filled in by unread.js, the panel by dropdown.js, both
            already loaded for the site's own header further down this file. #}
+        {% if can('core.admin.access') %}
         <div class="dropdown" data-dropdown>
             <a class="topbar-link notice-link" href="{{ url('/admin/notices') }}" data-dropdown-toggle aria-haspopup="true" aria-expanded="false" aria-label="{{ trans('core.admin.notice.title') }}">
                 {{ icons.icon('bell') }}
@@ -24,6 +29,7 @@
             </a>
             <div class="dropdown-panel" hidden data-dropdown-panel data-dropdown-url="{{ url('/admin/notices/preview') }}"></div>
         </div>
+        {% endif %}
         {# The same menu as on the site: picture, settings, colour scheme, log out. #}
         {% include 'layout/_account_menu.twig' %}
     {% endif %}

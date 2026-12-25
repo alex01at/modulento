@@ -7493,6 +7493,40 @@ $pdo->exec('DELETE FROM account WHERE id IN (' . $apiUserId . ', ' . $apiAdminId
 check('api: the tokens go with the account', (int) $pdo->query('SELECT COUNT(*) FROM account_api_token')->fetchColumn() === 0);
 $pdo->exec('DELETE FROM rate_limit_attempt');
 
+// --- Permissions an extension adds on top of the roles ---
+$extDir = sys_get_temp_dir() . '/modulento-perm-' . bin2hex(random_bytes(4)) . '/permdemo';
+mkdir($extDir . '/src', 0777, true);
+file_put_contents($extDir . '/extension.json', json_encode(['id' => 'permdemo', 'name' => 'Perm', 'version' => '1.0.0', 'api' => Modulento\Core\App::API_VERSION, 'namespace' => 'PermDemo\\', 'type' => 'addon']));
+file_put_contents($extDir . '/src/Extension.php', '<?php');
+$permManifest = Modulento\Core\Extension\Manifest::fromDir($extDir);
+$pdo->exec("INSERT INTO account (email, password_hash, status, locale, created_at) VALUES ('perm@example.test', 'x', 'active', 'de', '2026-01-01 00:00:00')");
+$permId = (int) $pdo->lastInsertId();
+$permApp = new Modulento\Core\App($config, $pdo);
+$_SESSION = ['account_id' => $permId, 'auth_stamp' => Modulento\Core\Support\Auth::stamp('x')];
+check('permission provider: without one, nothing beyond the roles', !$permApp->auth->can('permdemo.a') && $permApp->auth->permissionsOf($permId) === []);
+$permAsked = 0;
+(new Modulento\Core\Extension\Registrar($permApp, $permManifest))->permissionProvider(function (int $id, array $byRole) use ($permId, &$permAsked): array {
+    $permAsked++;
+
+    return $id === $permId && $byRole === [] ? ['permdemo.a', 'core.settings.manage', '*', 'permdemox', 7] : [];
+});
+check('permission provider: takes effect even after the permissions were asked for', $permApp->auth->can('permdemo.a'));
+check('permission provider: only the extension\'s own names count, never the core\'s or "*"', $permApp->auth->permissionsOf($permId) === ['permdemo.a']
+    && !$permApp->auth->can('core.settings.manage') && !$permApp->auth->can('permdemo.b'));
+check('permission provider: can(), accountCan() and covers() agree', $permApp->auth->accountCan($permId, 'permdemo.a') && !$permApp->auth->accountCan($permId, 'permdemo.b')
+    && $permApp->auth->covers(['permdemo.a']) && !$permApp->auth->covers(['permdemo.a', 'permdemo.b']) && !$permApp->auth->accountCan(1, 'permdemo.a'));
+$permBefore = $permAsked;
+$permApp->auth->can('permdemo.a');
+$permApp->auth->can('permdemo.b');
+check('permission provider: asked once per request for the logged-in account', $permAsked === $permBefore);
+$permLog = ini_set('error_log', '/dev/null');
+$permApp->auth->addPermissionProvider(fn (): array => throw new RuntimeException('broken'));
+check('permission provider: a failing one adds nothing and breaks nothing', $permApp->auth->can('permdemo.a') && !$permApp->auth->can('permdemo.b'));
+ini_set('error_log', (string) $permLog);
+$_SESSION = [];
+$pdo->exec("DELETE FROM account WHERE id = {$permId}");
+exec('rm -rf ' . escapeshellarg(dirname($extDir)));
+
 foreach ($GLOBALS['failed'] ?? [] as $label) {
     echo "FAIL  {$label}\n";
 }
