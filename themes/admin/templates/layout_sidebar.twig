@@ -4,7 +4,7 @@
 {% block frame %}
 <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-        <a class="brand" href="{{ url('/admin') }}">
+        <a class="brand" href="{{ url(can('core.admin.access') ? '/admin' : '/account') }}">
             <span class="brand-mark">{{ icons.icon('brand') }}</span>
             <span class="brand-name">{{ site_name }}</span>
         </a>
@@ -15,7 +15,9 @@
     </div>
     <nav class="admin-menu" aria-label="{{ trans('core.nav.admin') }}">
         {% set here = current_path() %}
+        {% if can('core.admin.access') %}
         <a href="{{ url('/admin') }}" {{ here == '/admin' ? 'aria-current="page"' }}>{{ icons.menu('/admin') }}<span>{{ trans('core.admin.dashboard.title') }}</span></a>
+        {% endif %}
         {# A section's own items only show once its heading is clicked - a plain
            <details>, so this needs no script and still works without one; the
            section the current page belongs to starts open. #}

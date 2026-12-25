@@ -56,6 +56,28 @@ final class Registrar
         $this->app->addPermission($this->prefixed($name, 'Permission'), $labelKey);
     }
 
+    /**
+     * Permissions of this extension that an account holds for a reason of
+     * the extension's own, e.g. an office in a club, on top of what its
+     * roles in the administration say. Asked at most once per request for
+     * the logged-in account. $rolePermissions is what the roles say ("*" for
+     * all); do not ask $app->auth->can() here, this is part of its answer.
+     *
+     * Only names starting with the extension's id count, everything else is
+     * dropped: an extension cannot hand out a permission of the core.
+     *
+     * @param Closure(int $accountId, string[] $rolePermissions, App $app): string[] $provider
+     */
+    public function permissionProvider(Closure $provider): void
+    {
+        $app = $this->app;
+        $prefix = $this->manifest->id . '.';
+        $app->auth->addPermissionProvider(static fn (int $accountId, array $rolePermissions): array => array_filter(
+            $provider($accountId, $rolePermissions, $app),
+            static fn (mixed $name): bool => is_string($name) && str_starts_with($name, $prefix)
+        ));
+    }
+
     /** A kind of offer this extension adds to the catalogue. Its id starts with the extension id. */
     public function offerType(OfferType $type): void
     {
