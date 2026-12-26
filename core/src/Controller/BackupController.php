@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Site\Sites;
 use Modulento\Core\Support\BackupException;
 use Modulento\Core\Support\Session;
 
@@ -13,6 +14,8 @@ final class BackupController extends Controller
     {
         $this->render('@admin/backup.twig', [
             'backups' => $this->app->backups->list(),
+            'main_site' => $this->app->site->isMain(),
+            'several_sites' => (new Sites($this->app->config['app']['root']))->active(),
         ]);
     }
 

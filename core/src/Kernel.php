@@ -60,14 +60,18 @@ use Modulento\Core\Controller\ReportController;
 use Modulento\Core\Controller\WithdrawalController;
 use Modulento\Core\Controller\ExportController;
 use Modulento\Core\Event\AccountLoggedIn;
+use Modulento\Core\Site\Site;
+use Modulento\Core\Site\SiteUnavailableException;
 use Modulento\Core\Support\ClientIp;
 use Modulento\Core\Support\CoreDashboard;
 use Modulento\Core\Support\Database;
+use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\RateLimiter;
 use Modulento\Core\Support\SupportNotices;
 use Modulento\Core\Support\RememberCookie;
 use Modulento\Core\Support\Router;
 use Modulento\Core\Support\Session;
+use Modulento\Core\Support\Updater;
 
 /**
  * The single bootstrap used by public/index.php, bin/cron.php and the other
@@ -76,15 +80,42 @@ use Modulento\Core\Support\Session;
  */
 final class Kernel
 {
-    public static function boot(string $root, bool $web): App
+    /** The settings of one site; the main one unless another is named. */
+    public static function config(string $root, ?Site $site = null): array
     {
-        $config = require $root . '/config/config.php';
+        $site ??= Site::main($root);
+
+        return require $root . '/config/config.php';
+    }
+
+    /** @throws NotConfiguredException|SiteUnavailableException */
+    public static function boot(string $root, bool $web, ?Site $site = null): App
+    {
+        $site ??= Site::main($root);
+        if ($site->locked) {
+            throw new SiteUnavailableException("Site \"{$site->id}\" is locked");
+        }
+
+        $config = self::config($root, $site);
 
         if ($config['db']['name'] === '' || $config['db']['user'] === '') {
+            // The setup page is for the main site only: on any other one
+            // the first visitor could make the site their own.
+            if (!$site->isMain()) {
+                throw new SiteUnavailableException("Site \"{$site->id}\" has no database settings");
+            }
             throw new NotConfiguredException('Database is not configured - copy .env.example to .env and fill in DB_*');
         }
 
         $db = Database::connect($config['db']);
+
+        // New code is there for every site at once, its database changes
+        // are not. Before any extension is loaded, and for administrators
+        // too: code and tables that do not fit damage data. The main site
+        // stays open, it is where the update is finished.
+        if (!$site->isMain() && (Updater::isCopying($root) || Migrator::pending($db, $root) > 0)) {
+            throw new SiteUnavailableException("Site \"{$site->id}\" waits for its database update");
+        }
 
         $app = new App($config, $db);
         $app->translator->load($root . '/core/lang', 'core');
@@ -95,7 +126,7 @@ final class Kernel
         $app->extensions->loadEnabled($app);
         self::registerLast($app);
         self::loadThemeTexts($app);
-        $app->translator->loadOverrides($root . '/lang');
+        $app->translator->loadOverrides($site->langDir());
 
         if ($web) {
             $app->redirect = self::prepareRequest($app, $_SERVER['REQUEST_URI'] ?? '/');
@@ -150,7 +181,7 @@ final class Kernel
         }
 
         if ($startSession) {
-            Session::start();
+            Session::start($app->site->id);
         }
 
         // "Stay logged in": the session is gone (the browser was closed),
@@ -563,6 +594,7 @@ final class Kernel
         $router->post('/admin/demo-data/clear', [DemoDataController::class, 'clear'], 'core.demo_data.manage');
 
         $router->get('/admin/updates', [UpdateController::class, 'index'], 'core.update.manage');
+        $router->post('/admin/updates/sites/{id}', [UpdateController::class, 'migrateSite'], 'core.update.manage');
         $router->post('/admin/updates/migrate', [UpdateController::class, 'migrate'], 'core.update.manage');
         $router->post('/admin/updates/check', [UpdateController::class, 'check'], 'core.update.manage');
         $router->post('/admin/updates/apply', [UpdateController::class, 'apply'], 'core.update.manage');
@@ -642,15 +674,21 @@ final class Kernel
         $app->addAdminMenu('core.admin.menu.dashboard_layout', '/admin/dashboard-layout', 'core.settings.manage', 'system');
         $app->addAdminMenu('core.admin.menu.themes', '/admin/themes', 'core.themes.manage', 'system');
         $app->addAdminMenu('core.admin.menu.handbook', '/handbook', 'core.admin.access', 'help');
-        $app->addAdminMenu('core.admin.menu.shop', '/admin/shop', 'core.packages.manage', 'system');
+        if ($app->site->isMain()) {
+            $app->addAdminMenu('core.admin.menu.shop', '/admin/shop', 'core.packages.manage', 'system');
+        }
         $app->addAdminMenu('core.admin.menu.demo_data', '/admin/demo-data', 'core.demo_data.manage', 'system');
         $app->addAdminMenu('core.admin.menu.tasks', '/admin/tasks', 'core.tasks.view', 'system');
-        $app->addAdminMenu('core.admin.menu.updates', '/admin/updates', 'core.update.manage', 'system');
+        if ($app->site->isMain()) {
+            $app->addAdminMenu('core.admin.menu.updates', '/admin/updates', 'core.update.manage', 'system');
+        }
         $app->addAdminMenu('core.admin.menu.backup', '/admin/backup', 'core.backup.manage', 'system');
         $app->addAdminMenu('core.admin.menu.export', '/admin/export', 'core.settings.manage', 'system');
         $app->addAdminMenu('core.admin.docs.title', '/admin/docs', 'core.admin.access', 'help');
         $app->addAdminMenu('core.admin.credits.title', '/admin/credits', 'core.admin.access', 'help');
-        $app->addAdminMenu('core.admin.support.title', '/admin/support', 'core.packages.manage', 'help');
+        if ($app->site->isMain()) {
+            $app->addAdminMenu('core.admin.support.title', '/admin/support', 'core.packages.manage', 'help');
+        }
 
         // Pending-action counts behind the administration header's own bell -
         // the same sections already listed in AdminController::stats()'s own

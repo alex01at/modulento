@@ -34,6 +34,7 @@ use Modulento\Core\Catalogue\Offers;
 use Modulento\Core\Content\Pages;
 use Modulento\Core\Cookie\Consent;
 use Modulento\Core\License\LicenseKeys;
+use Modulento\Core\Site\Site;
 use Modulento\Core\Extension\ExtensionManager;
 use Modulento\Core\Media\Library;
 use Modulento\Core\Notification\Notifications;
@@ -153,6 +154,8 @@ final class App
     public readonly Secrets $secrets;
     public readonly Consent $consent;
     public readonly LicenseKeys $licenseKeys;
+    /** The website this request belongs to; an installation can serve several. */
+    public readonly Site $site;
     public readonly Backups $backups;
     /**
      * Where a release of the core or of a package comes from: the
@@ -242,10 +245,11 @@ final class App
         $this->auth = new Auth($db);
         $this->translator = new Translator($locale, $config['app']['name']);
         $root = $config['app']['root'];
+        $this->site = $config['site'] ?? Site::main($root);
         // Tests point these at folders of their own.
         $extensionsDir = $config['app']['extensions'] ?? $root . '/extensions';
         $themesDir = $config['app']['themes'] ?? $root . '/themes';
-        $this->extensions = new ExtensionManager($db, $extensionsDir);
+        $this->extensions = new ExtensionManager($db, $extensionsDir, $this->site->allowedExtensions());
         $this->settings = new Settings($db);
         $this->locales = new Locales($this->settings, $config['app']['root'] . '/core/lang');
         $this->pages = new Pages($db, $this->locales);
@@ -291,10 +295,10 @@ final class App
         $this->accountRatings = new AccountRatings($db, $this->badWords);
         $this->orderFiles = new OrderFiles($db, ($config['app']['uploads'] ?? $config['app']['root'] . '/var/uploads') . '/orders');
         $this->offerImages = new OfferImages($db, ($config['app']['uploads'] ?? $config['app']['root'] . '/var/uploads') . '/offers');
-        $this->themes = new ThemeManager($themesDir, $this->settings);
+        $this->themes = new ThemeManager($themesDir, $this->settings, $this->site->allowedThemes());
         $this->secrets = new Secrets($config['app']['secret_key'] ?? $root . '/var/secret.key');
         $this->licenseKeys = new LicenseKeys($db, $this->secrets);
-        $this->backups = new Backups($root, $db);
+        $this->backups = new Backups($this->site->isMain() ? $root : $this->site->dataDir(), $db, $this->site->isMain() ? Backups::DIR : 'backups');
         $licenseServerUrl = (string) ($config['update']['license_server'] ?? '');
         $this->releaseSource = new ReleaseSourceResolver(
             new ReleaseClient($config['update']['token'] ?? ''),
@@ -316,7 +320,8 @@ final class App
             $config['packages']['sources'] ?? [],
             $this->packageSignature,
             // VERSION only exists inside a release package.
-            is_file($root . '/VERSION') ? (trim((string) file_get_contents($root . '/VERSION')) ?: '0.0.0') : '0.0.0'
+            is_file($root . '/VERSION') ? (trim((string) file_get_contents($root . '/VERSION')) ?: '0.0.0') : '0.0.0',
+            $this->site->isMain()
         );
         $this->avatars = new Avatars($db, ($config['app']['uploads'] ?? $config['app']['root'] . '/var/uploads') . '/avatars');
         $this->branding = new Branding($this->settings, ($config['app']['uploads'] ?? $config['app']['root'] . '/var/uploads') . '/branding');

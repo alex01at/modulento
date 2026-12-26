@@ -8,6 +8,12 @@ use PDO;
 
 final class Database
 {
+    /** GET_LOCK() names count for the whole database server: with several sites on one, each needs its own. */
+    public static function lockName(PDO $db, string $purpose): string
+    {
+        return 'modulento_' . $purpose . '_' . substr(hash('sha256', (string) $db->query('SELECT DATABASE()')->fetchColumn()), 0, 32);
+    }
+
     public static function connect(array $config): PDO
     {
         $dsn = sprintf(

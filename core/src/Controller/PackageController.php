@@ -7,6 +7,8 @@ namespace Modulento\Core\Controller;
 use Closure;
 use Modulento\Core\App;
 use Modulento\Core\Package\Packages;
+use Modulento\Core\Site\Sites;
+use Modulento\Core\Site\SiteUpdates;
 use Modulento\Core\Support\BillingPortal;
 use Modulento\Core\Support\CurlHttpClient;
 use Modulento\Core\Support\Migrator;
@@ -90,8 +92,9 @@ final class PackageController extends Controller
 
         $this->render('@admin/extensions.twig', [
             'items' => $items,
-            'invalid' => $app->extensions->invalid(),
-            'missing' => array_values(array_diff($enabledExtensions, array_keys($app->extensions->discover()))),
+            'invalid' => $app->site->isMain() ? $app->extensions->invalid() : [],
+            'missing' => $app->site->isMain() ? array_values(array_diff($enabledExtensions, array_keys($app->extensions->discover()))) : [],
+            'main_site' => $app->site->isMain(),
             'api_version' => App::API_VERSION,
             'official' => $official,
             'sources' => $app->packages->allowedSources(),
@@ -290,6 +293,8 @@ final class PackageController extends Controller
     {
         if ($this->inUse($params['kind'], $params['id'])) {
             Session::flash('error', $this->trans('core.package.error.in_use'));
+        } elseif (($users = (new SiteUpdates(new Sites($this->app->config['app']['root'])))->usedBy($params['kind'], $params['id'])) !== []) {
+            Session::flash('error', $this->trans('core.site.error.in_use', ['sites' => implode(', ', $users)]));
         } else {
             $this->app->packages->remove($params['kind'], $params['id']);
             Session::flash('success', $this->trans('core.package.removed', ['id' => $params['id']]));
@@ -302,6 +307,7 @@ final class PackageController extends Controller
     private function runInstall(Closure $install): void
     {
         @set_time_limit(0);
+        $next = '/admin/extensions';
 
         try {
             $result = $install();
@@ -309,6 +315,7 @@ final class PackageController extends Controller
             // An enabled extension's new migrations run right away.
             if ($result['kind'] === 'extension') {
                 Migrator::runAll($this->app->db, $this->app->config['app']['root']);
+                $next = SiteUpdates::pageAfterInstall($this->app, $next);
             }
 
             Session::flash('success', $this->trans(
@@ -319,7 +326,7 @@ final class PackageController extends Controller
             Session::flash('error', $this->trans($e->messageKey, $e->params));
         }
 
-        $this->redirect('/admin/extensions');
+        $this->redirect($next);
     }
 
     /** An enabled extension or the active theme cannot be removed. */

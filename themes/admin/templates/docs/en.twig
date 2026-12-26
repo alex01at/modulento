@@ -204,6 +204,15 @@ final class Extension implements ExtensionContract
 </section>
 
 <section class="card-box">
+    <h2>Several websites in one installation</h2>
+    <p>One installation can serve several domains. They share the program, extensions and themes; database, uploads and settings are each site's own. For an extension to work on all of them:</p>
+    <ul>
+        <li>Store files only below <code>$app-&gt;config['app']['uploads']</code>, never at a fixed path in <code>var/</code> or in the extension's own folder.</li>
+        <li>Keep nothing in static variables that depends on the website: cron opens several of them in turn.</li>
+        <li>Drop columns and tables one release after they were last used. A single website cannot go back to the previous code.</li>
+        <li><code>$app-&gt;site-&gt;isMain()</code> tells whether this is the main site.</li>
+    </ul>
+
     <h2>Trying out and publishing</h2>
     <ol>
         <li><strong>Locally or by FTP:</strong> put the folder into <code>extensions/</code> or <code>themes/</code>. It appears under <a href="{{ url('/admin/packages') }}">Packages</a> as "Present, but not a package" and can be switched on there.</li>

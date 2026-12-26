@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Site\SiteCron;
+use Modulento\Core\Site\Sites;
+
 /**
  * The scheduler for hosts without shell access: where the hosting panel
  * cannot run bin/cron.php, it (or an external cron service) calls
@@ -30,6 +33,13 @@ final class CronController extends Controller
         ignore_user_abort(true);
 
         $failed = array_filter($this->app->scheduler->runDue($this->app), fn (string $result) => $result !== 'ok');
+
+        // One cron job is enough for all sites of the installation.
+        if ($this->app->site->isMain()) {
+            foreach ((new SiteCron(new Sites($this->app->config['app']['root'])))->run() as $results) {
+                $failed += array_filter($results, fn (string $result) => $result !== 'ok');
+            }
+        }
 
         // Task names and errors stay in the log and on the admin page.
         if ($failed !== []) {

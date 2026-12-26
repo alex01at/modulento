@@ -54,7 +54,7 @@ final class View
         }
 
         $this->twig = new Environment($loader, [
-            'cache' => $debug ? false : $root . '/var/cache/twig',
+            'cache' => $debug ? false : ($app->config['app']['data'] ?? $root . '/var') . '/cache/twig',
             'debug' => $debug,
             // Without this, production never re-checks whether a template
             // changed and keeps serving the compiled copy after a deploy.

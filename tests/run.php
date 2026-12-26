@@ -7650,6 +7650,99 @@ $_SESSION = [];
 $pdo->exec("DELETE FROM account WHERE id = {$permId}");
 exec('rm -rf ' . escapeshellarg(dirname($extDir)));
 
+// --- Several sites in one installation -------------------------------------
+$siteRoot = sys_get_temp_dir() . '/modulento-test-' . bin2hex(random_bytes(4));
+mkdir($siteRoot . '/var/sites', 0777, true);
+$sites = new Modulento\Core\Site\Sites($siteRoot);
+$siteError = function (callable $fn): ?string {
+    try {
+        $fn();
+    } catch (Modulento\Core\Site\SiteException $e) {
+        return $e->messageKey;
+    }
+
+    return null;
+};
+$newSite = fn (string $id, array $domains, bool $locked = false) => new Modulento\Core\Site\Site($id, $siteRoot, $domains, $locked, ['faq'], ['card']);
+check('sites: without the list, the main site answers on every domain', !$sites->active() && $sites->resolve('whatever.test')?->isMain() === true && $sites->others() === []);
+check('sites: the main site keeps its places', $sites->resolve('')->dataDir() === $siteRoot . '/var' && $sites->resolve('')->envFile() === $siteRoot . '/.env' && $sites->resolve('')->langDir() === $siteRoot . '/lang');
+check('sites: none before the main site has its own domain', $siteError(fn () => $sites->save($newSite('club', ['club.test']))) === 'core.site.error.main_domain' && !$sites->active());
+$provision = fn (string $id, array $domains) => $siteError(fn () => (new Modulento\Core\Site\SiteProvisioner($sites))->create($newSite($id, $domains), ['main.test'], ['host' => '127.0.0.1', 'port' => '1', 'name' => 'x', 'user' => 'x', 'pass' => ''], ['name' => 'X', 'email' => 'x@example.test', 'password' => 'long-enough-1', 'locale' => 'de']));
+check('sites: a refused first site leaves nothing behind', [$provision('../x', ['x.test']), $provision('two', ['MAIN.test']), $provision('two', ['a b']), $provision("two\n", ['x.test']), $provision('two', ['x.test'])]
+    === ['core.site.error.id', 'core.site.error.domain_taken', 'core.site.error.domain', 'core.site.error.id', 'core.install.error.db_connect'] && glob($siteRoot . '/var/sites/*') === [] && !$sites->active() && !is_dir($siteRoot . '/var/x'));
+$sites->add($newSite('club', ['club.test', 'www.club.test']), ['Main.test', 'www.main.test']);
+check('sites: found by domain, whatever its spelling', $sites->resolve('CLUB.test:8080')?->id === 'club' && $sites->resolve('www.club.test.')?->id === 'club' && $sites->resolve('main.test')?->id === 'main');
+check('sites: an unknown domain never gets the main site', array_filter(['other.test', '', '127.0.0.1', 'club.test.evil.test', '../club', "club.test\0x", 'club.test/x', 'x club.test'], fn (string $host) => $sites->resolve($host) !== null) === []);
+check('sites: a further site keeps everything in its own folder', $sites->find('club')->dataDir() === $siteRoot . '/var/sites/club' && $sites->find('club')->envFile() === $siteRoot . '/var/sites/club/.env' && $sites->find('club')->langDir() === $siteRoot . '/var/sites/club/lang');
+check('sites: a domain belongs to one site only', $siteError(fn () => $sites->save($newSite('two', ['CLUB.test']))) === 'core.site.error.domain_taken' && $sites->find('two') === null);
+check('sites: bad ids and domains are refused', $siteError(fn () => $sites->save($newSite('../x', ['x.test']))) === 'core.site.error.id' && $siteError(fn () => $sites->save($newSite('x1', ['a b']))) === 'core.site.error.domain' && $siteError(fn () => $sites->save($newSite('x1', []))) === 'core.site.error.domain');
+$sites->save($newSite('club', ['new.test'], true));
+check('sites: saving again replaces, in a fresh reader too', (new Modulento\Core\Site\Sites($siteRoot))->resolve('club.test') === null && (new Modulento\Core\Site\Sites($siteRoot))->resolve('new.test')?->locked === true);
+check('sites: a locked one does not start', throws(Modulento\Core\Site\SiteUnavailableException::class, fn () => Modulento\Core\Kernel::boot($siteRoot, true, $sites->find('club'))));
+$siteJson = (string) file_get_contents($siteRoot . '/var/sites/sites.json');
+$broken = [];
+foreach (['', '{', '[]', '{"main":{"domains":["a"]}}', '{"main":{"domains":["a"]},"sites":{"../x":{"domains":[],"locked":false,"extensions":[],"themes":[]}}}', '{"main":{"domains":["a"]},"sites":{"b":{"domains":["b"]}}}'] as $content) {
+    file_put_contents($siteRoot . '/var/sites/sites.json', $content);
+    $broken[] = $siteError(fn () => (new Modulento\Core\Site\Sites($siteRoot))->resolve('main.test'));
+}
+check('sites: a damaged list stops everything instead of guessing', array_unique($broken) === ['core.site.error.file']);
+file_put_contents($siteRoot . '/var/sites/sites.json', $siteJson);
+
+$mainOnly = ['/admin/packages/install', '/admin/packages/upload', '/admin/packages/extension/faq/update', '/admin/packages/theme/card/remove', '/admin/licenses', '/admin/licenses/x/remove', '/admin/shop', '/admin/shop/ext-faq/install', '/admin/support', '/admin/updates', '/admin/updates/apply', '/admin/updates/sites/club'];
+$everywhere = ['/admin', '/admin/extensions', '/admin/packages/extension/faq/enable', '/admin/packages/theme/card/disable', '/admin/backup', '/admin/settings', '/shop'];
+check('sites: what changes the shared code is for the main site only', array_filter($mainOnly, fn (string $path) => !$sites->find('club')->forbids($path)) === [] && array_filter([...$mainOnly, ...$everywhere], fn (string $path) => $sites->find('main')->forbids($path)) === []);
+check('sites: everything else stays open to a site\'s own administrator', array_filter($everywhere, fn (string $path) => $sites->find('club')->forbids($path)) === []);
+
+mkdir($siteRoot . '/var/sites/club');
+file_put_contents($siteRoot . '/var/sites/club/.env', "APP_URL=\"https://new.test\"\nDB_NAME=\"club_db\"\nDB_USER=\"u\"\nDB_PASS=\"p\\\$w\"\nUPDATE_TOKEN=\"secret\"\nUPDATE_REPO=\"a/b\"\n");
+$envBefore = $_ENV;
+$siteConfig = Modulento\Core\Kernel::config($root, $sites->find('club'));
+check('sites: settings come from the site\'s own file and leave $_ENV alone', $siteConfig['db']['name'] === 'club_db' && $siteConfig['db']['pass'] === 'p$w' && $siteConfig['app']['url'] === 'https://new.test' && $_ENV === $envBefore);
+check('sites: uploads, key and mail log are its own', $siteConfig['app']['uploads'] === $siteRoot . '/var/sites/club/uploads' && $siteConfig['app']['secret_key'] === $siteRoot . '/var/sites/club/secret.key' && $siteConfig['mail']['log_path'] === $siteRoot . '/var/sites/club/log/mail.log');
+check('sites: no update token, repository or license server outside the main site', $siteConfig['update'] === ['repo' => '', 'token' => '', 'license_server' => ''] && $siteConfig['packages']['sources'] === []);
+
+$siteExtensions = new ExtensionManager($pdo, $root . '/extensions', ['auction']);
+check('sites: only extensions made available exist for a site', array_keys($siteExtensions->discover()) === ['auction'] && throws(RuntimeException::class, fn () => $siteExtensions->enable('freelancer')));
+$siteThemes = new Modulento\Core\Theme\ThemeManager($root . '/themes', new Modulento\Core\Support\Settings($pdo), $sites->find('club')->allowedThemes());
+check('sites: the default theme is always there, others only when made available', isset($siteThemes->siteThemes()['default']) && array_diff(array_keys($siteThemes->siteThemes()), ['default', 'card']) === [] && !$siteThemes->activate('admin'));
+$sitePackages = new Modulento\Core\Package\Packages($pdo, new Modulento\Core\Support\ReleaseClient(''), $siteRoot . '/extensions', $siteRoot . '/themes', $siteRoot . '/work', ['a/*'], Modulento\Core\Support\PackageSignature::official(), '1.0.0', false);
+$packageRefusals = [];
+foreach ([fn () => $sitePackages->install('a/b'), fn () => $sitePackages->installUpload(__FILE__), fn () => $sitePackages->installArchive(__FILE__, '', 'upload', '1.0.0'), fn () => $sitePackages->remove('extension', 'faq')] as $attempt) {
+    try {
+        $attempt();
+        $packageRefusals[] = 'done';
+    } catch (Modulento\Core\Support\UpdateException $e) {
+        $packageRefusals[] = $e->messageKey;
+    }
+}
+check('sites: packages refuse any change from a further site, whoever calls', array_unique($packageRefusals) === ['core.site.error.main_only']);
+
+mkdir($siteRoot . '/var/updates', 0777, true);
+$copyLock = $siteRoot . '/var/updates/update.lock';
+file_put_contents($copyLock, '{"stage":"copying"}');
+$copyLeft = Modulento\Core\Support\Updater::isCopying($siteRoot);
+$copyHandle = fopen($copyLock, 'r+');
+flock($copyHandle, LOCK_EX);
+$copyHeld = Modulento\Core\Support\Updater::isCopying($siteRoot);
+file_put_contents($copyLock, '{"stage":"downloading"}');
+$copyEarly = Modulento\Core\Support\Updater::isCopying($siteRoot);
+fclose($copyHandle);
+check('sites: closed only while an update really replaces files', !$copyLeft && $copyHeld && !$copyEarly);
+
+$pendingDb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pendingDb->exec('CREATE TABLE migration (source TEXT, filename TEXT)');
+$pendingDb->exec('CREATE TABLE extension (id TEXT, enabled INTEGER)');
+$pendingDb->exec("INSERT INTO extension VALUES ('faq', 1), ('club', 0)");
+foreach (['core/migrations/001.sql', 'core/migrations/002.sql', 'extensions/faq/migrations/001.sql', 'extensions/club/migrations/001.sql'] as $file) {
+    @mkdir(dirname($siteRoot . '/' . $file), 0777, true);
+    touch($siteRoot . '/' . $file);
+}
+$pendingDb->exec("INSERT INTO migration VALUES ('core', '001.sql')");
+check('sites: pending migrations count the core and enabled extensions', Migrator::pending($pendingDb, $siteRoot) === 2);
+$pendingDb->exec("INSERT INTO migration VALUES ('core', '002.sql'), ('faq', '001.sql')");
+check('sites: nothing pending once all are recorded', Migrator::pending($pendingDb, $siteRoot) === 0);
+exec('rm -rf ' . escapeshellarg($siteRoot));
+
 foreach ($GLOBALS['failed'] ?? [] as $label) {
     echo "FAIL  {$label}\n";
 }

@@ -28,11 +28,22 @@ use ZipArchive;
 final class Backups
 {
     public const DIR = 'var/backups';
+    // Below the main site's folder; var/sites/ holds the other sites, each
+    // of which has backups of its own. Only their list belongs in here.
     private const EXCLUDE_PREFIXES = ['.git/', 'var/cache/', 'var/log/', 'var/backups/', 'var/updates/'];
+    // Below the data folder of any other site. Not .env either: on many
+    // hosts one database user serves all databases, and a site's own
+    // administrator, who can download this, may only know their own.
+    private const EXCLUDE_PREFIXES_SITE = ['cache/', 'log/', 'backups/', '.env'];
+    private const SITES = '#^var/sites/(?!sites\.json$)#';
     private const RETENTION = 10;
     private const NAME_PATTERN = '/^backup-\d{8}-\d{6}\.zip$/';
 
-    public function __construct(private string $root, private PDO $db)
+    /**
+     * @param string $root what a backup contains: the whole installation, or one site's data folder
+     * @param string $dir where backups go, below $root
+     */
+    public function __construct(private string $root, private PDO $db, private string $dir = self::DIR)
     {
         $this->root = rtrim($this->root, '/');
     }
@@ -65,7 +76,7 @@ final class Backups
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             @unlink($dumpPath);
 
-            throw new BackupException('core.backup.error.not_writable', ['path' => self::DIR]);
+            throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
         }
 
         $zip->addFile($dumpPath, 'database.sql');
@@ -76,7 +87,7 @@ final class Backups
         $closed = $zip->close();
         @unlink($dumpPath);
         if (!$closed) {
-            throw new BackupException('core.backup.error.not_writable', ['path' => self::DIR]);
+            throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
         }
 
         $this->prune();
@@ -105,7 +116,7 @@ final class Backups
 
     private function dir(): string
     {
-        return $this->root . '/' . self::DIR;
+        return $this->root . '/' . $this->dir;
     }
 
     private function prune(): void
@@ -133,7 +144,10 @@ final class Backups
                 $relative = ltrim(substr($current->getPathname(), strlen($this->root)), '/');
                 $checkPath = $current->isDir() ? $relative . '/' : $relative;
 
-                foreach (self::EXCLUDE_PREFIXES as $prefix) {
+                if ($this->dir === self::DIR && $checkPath !== 'var/sites/' && preg_match(self::SITES, $checkPath) === 1) {
+                    return false;
+                }
+                foreach ($this->dir === self::DIR ? self::EXCLUDE_PREFIXES : self::EXCLUDE_PREFIXES_SITE as $prefix) {
                     if (str_starts_with($checkPath, $prefix)) {
                         return false;
                     }

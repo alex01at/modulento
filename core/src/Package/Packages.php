@@ -45,7 +45,11 @@ final class Packages
         ['kind' => 'theme', 'id' => 'indigo', 'name' => 'modulento-theme-indigo', 'key' => 'core.package.official.indigo'],
     ];
 
-    /** @param string[] $allowedSources patterns like "owner/*" or "owner/name" */
+    /**
+     * @param string[] $allowedSources patterns like "owner/*" or "owner/name"
+     * @param bool $mainSite false on any other site of the installation: every site runs
+     *        the code in extensions/ and themes/, so only the main one may change it
+     */
     public function __construct(
         private PDO $db,
         private ReleaseSource $releases,
@@ -54,7 +58,8 @@ final class Packages
         private string $workDir,
         private array $allowedSources,
         private PackageSignature $signatures,
-        private string $coreVersion = '0.0.0'
+        private string $coreVersion = '0.0.0',
+        private bool $mainSite = true
     ) {
     }
 
@@ -144,6 +149,7 @@ final class Packages
      */
     public function installUpload(string $uploaded): array
     {
+        $this->requireMainSite();
         $this->ensureDir($this->workDir . '/staging');
         $zipPath = $this->workDir . '/staging/upload-' . bin2hex(random_bytes(6)) . '.zip';
         if (!@copy($uploaded, $zipPath)) {
@@ -195,6 +201,7 @@ final class Packages
      */
     public function install(string $repo): array
     {
+        $this->requireMainSite();
         if (!$this->isAllowed($repo)) {
             throw new UpdateException('core.package.error.source', ['repo' => $repo]);
         }
@@ -238,6 +245,7 @@ final class Packages
      */
     public function installArchive(string $zipPath, string $sha256, string $repo, string $version, ?string $signature = null): array
     {
+        $this->requireMainSite();
         $actual = hash_file('sha256', $zipPath);
         if ($actual === false || !hash_equals(strtolower($sha256), $actual)) {
             @unlink($zipPath);
@@ -297,6 +305,7 @@ final class Packages
      */
     public function remove(string $kind, string $id): void
     {
+        $this->requireMainSite();
         if ($this->find($kind, $id) === null) {
             return;
         }
@@ -405,6 +414,13 @@ final class Packages
         }
 
         return true;
+    }
+
+    private function requireMainSite(): void
+    {
+        if (!$this->mainSite) {
+            throw new UpdateException('core.site.error.main_only');
+        }
     }
 
     private function ensureDir(string $dir): void

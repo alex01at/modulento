@@ -8,6 +8,8 @@ declare(strict_types=1);
 // can trigger scheduled work through a URL.
 
 use Modulento\Core\Kernel;
+use Modulento\Core\Site\SiteCron;
+use Modulento\Core\Site\Sites;
 
 if (PHP_SAPI !== 'cli') {
     exit(1);
@@ -23,6 +25,14 @@ $failed = false;
 foreach ($app->scheduler->runDue($app) as $name => $result) {
     echo date('c') . " {$name}: {$result}\n";
     $failed = $failed || $result !== 'ok';
+}
+
+// The other sites of this installation, if there are any.
+foreach ((new SiteCron(new Sites($root)))->run() as $site => $results) {
+    foreach ($results as $name => $result) {
+        echo date('c') . " [{$site}] {$name}: {$result}\n";
+        $failed = $failed || $result !== 'ok';
+    }
 }
 
 exit($failed ? 1 : 0);

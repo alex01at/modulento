@@ -8,6 +8,7 @@
 <section class="card-box">
 <p>{{ trans('core.admin.extensions.single') }}</p>
 <p>{{ trans('core.admin.extensions.type_explain') }}</p>
+{% if not main_site %}<p>{{ trans('core.site.extensions_hint') }}</p>{% endif %}
 {% if items is empty %}
     <p class="empty">{{ trans('core.admin.extensions.none') }}</p>
 {% else %}
@@ -57,7 +58,8 @@
                         <button type="submit" class="btn-sm">{{ trans('core.package.update', {version: item.latest}) }}</button>
                     </form>
                 {% endif %}
-                {% if item.tracked %}
+                {% if not main_site %}
+                {% elseif item.tracked %}
                     <p class="ext-source"><small>{{ trans('core.package.source') }}: {{ item.repo starts with 'license:' ? trans('core.package.source_official') : item.repo }}</small></p>
                     {% if not item.in_use %}
                         <form method="post" action="{{ url('/admin/packages/' ~ item.kind ~ '/' ~ item.id ~ '/remove') }}" class="inline-form">
@@ -76,10 +78,11 @@
             </div>
         {% endfor %}
     </div>
-    <p><small>{{ trans('core.package.updates_here') }} <a href="{{ url('/admin/updates') }}">{{ trans('core.update.title') }}</a></small></p>
+    {% if main_site %}<p><small>{{ trans('core.package.updates_here') }} <a href="{{ url('/admin/updates') }}">{{ trans('core.update.title') }}</a></small></p>{% endif %}
 {% endif %}
 </section>
 
+{% if main_site %}
 {% if official %}
 <section class="card-box">
     <h2>{{ trans('core.package.official_title') }}</h2>
@@ -168,6 +171,7 @@
         <button type="submit">{{ trans('core.package.upload_submit') }}</button>
     </form>
 </section>
+{% endif %}
 
 {% if invalid is not empty %}
     <section class="card-box">
