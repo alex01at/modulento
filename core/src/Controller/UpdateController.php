@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Site\Sites;
+use Modulento\Core\Site\SiteUpdates;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Session;
 use Modulento\Core\Support\UpdateChecks;
@@ -29,6 +31,7 @@ final class UpdateController extends Controller
             'checked_at' => $checks->checkedAt(),
             'can_packages' => $canPackages,
             'available_count' => count($available),
+            'sites' => $this->siteUpdates()->overview(),
             'actionable_count' => count($this->actionable($available, $updater, $canPackages)),
         ]);
     }
@@ -121,6 +124,38 @@ final class UpdateController extends Controller
         }
 
         $this->redirect('/admin/updates');
+    }
+
+    /** One of the other sites per request: each may take a while, and the page shows how far it got. */
+    public function migrateSite(array $params): void
+    {
+        $site = $this->sites()->others()[$params['id']] ?? null;
+        $result = $site !== null
+            ? $this->siteUpdates()->migrate($site)
+            : ['ok' => false, 'applied' => 0, 'error' => $this->trans('core.error.not_found')];
+        $message = match (true) {
+            $result['ok'] => $this->trans('core.site.update.done'),
+            $result['error'] === 'busy' => $this->trans('core.site.update.busy'),
+            default => $this->trans('core.site.update.failed', ['reason' => (string) $result['error']]),
+        };
+
+        if (str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')) {
+            $this->json(['ok' => $result['ok'], 'message' => $message]);
+            return;
+        }
+
+        Session::flash($result['ok'] ? 'success' : 'error', $message);
+        $this->redirect('/admin/updates');
+    }
+
+    private function sites(): Sites
+    {
+        return new Sites($this->app->config['app']['root']);
+    }
+
+    private function siteUpdates(): SiteUpdates
+    {
+        return new SiteUpdates($this->sites());
     }
 
     /**

@@ -29,7 +29,7 @@ final class Updater
 {
     private const COPY_EXCLUDE_PREFIXES = ['var/'];
     private const COPY_EXCLUDE_FILES = ['.env', 'VERSION'];
-    private const BACKUP_EXCLUDE_PREFIXES = ['var/cache/', 'var/updates/', 'var/backups/', 'var/uploads/', 'var/log/', '.git/'];
+    private const BACKUP_EXCLUDE_PREFIXES = ['var/cache/', 'var/updates/', 'var/backups/', 'var/uploads/', 'var/log/', 'var/sites/', '.git/'];
     private const BACKUP_RETENTION = 5;
     private const REQUIRED_PACKAGE_ENTRIES = ['public/index.php', 'core/src', 'themes/default/theme.json', 'themes/admin/theme.json', 'vendor/autoload.php', 'composer.json', 'VERSION'];
 
@@ -65,6 +65,28 @@ final class Updater
     {
         // A folder in a clone, a file in a linked working tree.
         return file_exists($this->root . '/.git');
+    }
+
+    /**
+     * Whether an update is replacing files this very moment. The stage alone
+     * would not do: an interrupted run leaves it behind, its lock it does not.
+     */
+    public static function isCopying(string $root): bool
+    {
+        $path = rtrim($root, '/') . '/var/updates/update.lock';
+        $data = is_file($path) ? json_decode((string) @file_get_contents($path), true) : null;
+        if (!is_array($data) || !in_array($data['stage'] ?? null, ['copying', 'migrating', 'finishing'], true)) {
+            return false;
+        }
+
+        $handle = @fopen($path, 'r');
+        if ($handle === false) {
+            return false;
+        }
+        $held = !flock($handle, LOCK_SH | LOCK_NB);
+        fclose($handle);
+
+        return $held;
     }
 
     /** VERSION only exists inside a release package, stamped from the tag. */
@@ -397,7 +419,12 @@ final class Updater
             }
         );
 
+        // Empty directories and links to nowhere count as leaves too; only
+        // files can be copied or put into a zip.
         foreach (new RecursiveIteratorIterator($filter, RecursiveIteratorIterator::LEAVES_ONLY) as $item) {
+            if (!$item->isFile()) {
+                continue;
+            }
             yield ltrim(substr($item->getPathname(), strlen($root)), '/') => $item->getPathname();
         }
     }

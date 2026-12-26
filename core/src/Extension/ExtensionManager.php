@@ -20,7 +20,8 @@ final class ExtensionManager
     /** @var array<string, Manifest> */
     private array $loaded = [];
 
-    public function __construct(private PDO $db, private string $extensionsDir)
+    /** @param string[]|null $allowed the only extensions that count as present here, null for all of them (Site\Site) */
+    public function __construct(private PDO $db, private string $extensionsDir, private ?array $allowed = null)
     {
     }
 
@@ -39,6 +40,9 @@ final class ExtensionManager
             } catch (InvalidArgumentException $e) {
                 $this->invalid[basename($dir)] = $e->getMessage();
             }
+        }
+        if ($this->allowed !== null) {
+            $this->discovered = array_intersect_key($this->discovered, array_flip($this->allowed));
         }
         ksort($this->discovered);
 

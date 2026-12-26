@@ -6,6 +6,7 @@ namespace Modulento\Core\Support;
 
 use Modulento\Core\Extension\ExtensionManager;
 use PDO;
+use PDOException;
 
 /**
  * Forward-only SQL migrations, tracked per source: "core" for core/migrations
@@ -77,6 +78,40 @@ final class Migrator
         }
 
         return $applied;
+    }
+
+    /**
+     * How many migration files runAll() would apply. Asked at the start of
+     * every request of a further site, so it reads nothing but names.
+     */
+    public static function pending(PDO $db, string $root): int
+    {
+        try {
+            $applied = [];
+            foreach ($db->query('SELECT source, filename FROM migration')->fetchAll(PDO::FETCH_NUM) as [$source, $filename]) {
+                $applied[$source . '/' . $filename] = true;
+            }
+        } catch (PDOException $e) {
+            // 42S02: nothing was ever applied.
+            if ($e->getCode() !== '42S02') {
+                throw $e;
+            }
+            $applied = [];
+        }
+
+        $dirs = ['core' => $root . '/core/migrations'];
+        foreach ((new ExtensionManager($db, $root . '/extensions'))->enabledIds() as $id) {
+            $dirs[$id] = $root . '/extensions/' . $id . '/migrations';
+        }
+
+        $pending = 0;
+        foreach ($dirs as $source => $dir) {
+            foreach (glob($dir . '/*.sql') ?: [] as $file) {
+                $pending += isset($applied[$source . '/' . basename($file)]) ? 0 : 1;
+            }
+        }
+
+        return $pending;
     }
 
     /**

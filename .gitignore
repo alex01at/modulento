@@ -6,6 +6,7 @@
 /var/uploads/
 /var/updates/
 /var/backups/
+/var/sites/
 # The key API keys of payment services are encrypted with; never leaves the server.
 /var/secret.key
 /var/installed

@@ -204,6 +204,15 @@ final class Extension implements ExtensionContract
 </section>
 
 <section class="card-box">
+    <h2>Mehrere Websites in einer Installation</h2>
+    <p>Eine Installation kann mehrere Domains bedienen. Programm, Erweiterungen und Themes teilen sie sich, Datenbank, Uploads und Einstellungen hat jede für sich. Damit eine Erweiterung überall läuft:</p>
+    <ul>
+        <li>Dateien nur unter <code>$app-&gt;config['app']['uploads']</code> ablegen, nie unter einem festen Pfad in <code>var/</code> oder im eigenen Ordner.</li>
+        <li>Nichts in statischen Variablen merken, was von der Website abhängt: Der Cronjob öffnet mehrere nacheinander.</li>
+        <li>Spalten und Tabellen erst eine Version später löschen, als sie nicht mehr benutzt werden. Für eine einzelne Website gibt es kein Zurück zum alten Programmstand.</li>
+        <li><code>$app-&gt;site-&gt;isMain()</code> sagt, ob gerade die Hauptseite läuft.</li>
+    </ul>
+
     <h2>Ausprobieren und veröffentlichen</h2>
     <ol>
         <li><strong>Lokal oder per FTP:</strong> Ordner nach <code>extensions/</code> bzw. <code>themes/</code> legen. Er erscheint unter <a href="{{ url('/admin/packages') }}">Pakete</a> bei „Vorhanden, aber kein Paket" und lässt sich dort aktivieren.</li>

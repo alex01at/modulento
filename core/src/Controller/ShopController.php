@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Site\SiteUpdates;
 use Modulento\Core\Support\CurlHttpClient;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Session;
@@ -110,17 +111,19 @@ final class ShopController extends Controller
         }
 
         @set_time_limit(0);
+        $next = '/admin/shop';
         try {
             $result = $app->packages->install($repo);
             if ($result['kind'] === 'extension') {
                 Migrator::runAll($app->db, $app->config['app']['root']);
+                $next = SiteUpdates::pageAfterInstall($this->app, $next);
             }
             Session::flash('success', $this->trans('core.package.installed.' . $result['kind'], ['id' => $result['id'], 'version' => $result['version']]));
         } catch (UpdateException $e) {
             Session::flash('error', $this->trans($e->messageKey, $e->params));
         }
 
-        $this->redirect('/admin/shop');
+        $this->redirect($next);
     }
 
     /**

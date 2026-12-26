@@ -138,7 +138,7 @@ final class CoreDashboard
     /** @return array{count: int, names: list<string>, checked_at: ?string, enabled: bool}|null null ohne core.update.manage */
     private static function updateStatus(App $app): ?array
     {
-        if (!$app->auth->can('core.update.manage')) {
+        if (!$app->site->isMain() || !$app->auth->can('core.update.manage')) {
             return null;
         }
 

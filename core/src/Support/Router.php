@@ -104,6 +104,11 @@ final class Router
                 return;
             }
 
+            if ($this->app->site->forbids($path)) {
+                $this->fail(403, 'core.site.error.main_only');
+                return;
+            }
+
             $params = array_filter($matches, fn ($key) => is_string($key), ARRAY_FILTER_USE_KEY);
             $handler = $route['handler'];
 

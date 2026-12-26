@@ -60,7 +60,7 @@
                 <tr>
                     <th scope="row">
                         {{ core ? trans('core.update.core') : component.id }}
-                        <small>{{ trans('core.package.kind.' ~ component.kind) }}</small>
+                        {% if not core %}<small>{{ trans('core.package.kind.' ~ component.kind) }}</small>{% endif %}
                     </th>
                     <td>{{ core and component.installed == '0.0.0' ? trans('core.update.version_unreleased') : component.installed }}</td>
                     <td>
@@ -87,6 +87,48 @@
         </table>
     </div>
 </section>
+
+{% if sites %}
+{% set open = sites|filter(site => site.state != 'current') %}
+<section class="card-box" data-site-updates data-label-running="{{ trans('core.site.update.running') }}" data-label-done="{{ trans('core.site.update.state.current') }}" data-label-failed="{{ trans('core.site.update.state.failed') }}" data-no-answer="{{ trans('core.site.update.no_answer') }}">
+    <h2>{{ trans('core.site.update.title') }}</h2>
+    <p>{{ trans('core.site.update.hint') }}</p>
+    {% if open %}
+        <p class="flash flash-error" data-site-open>{{ trans('core.site.update.open', {count: open|length}) }}</p>
+    {% endif %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th scope="col">{{ trans('core.site.update.col_site') }}</th>
+                <th scope="col">{{ trans('core.site.update.col_state') }}</th>
+                <th scope="col"><span class="visually-hidden">{{ trans('core.update.col_action') }}</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for site in sites %}
+                <tr>
+                    <th scope="row">{{ site.domain }}</th>
+                    <td aria-live="polite" data-site-state>
+                        <span class="badge {{ site.state == 'current' ? 'badge-enabled' : (site.state == 'pending' ? 'badge-pending' : 'badge-incompatible') }}">{{ trans('core.site.update.state.' ~ site.state, {count: site.pending}) }}</span>
+                        {% if site.error %}<br><small>{{ site.error }}</small>{% endif %}
+                    </td>
+                    <td>
+                        {% if site.state in ['pending', 'failed'] %}
+                            <form method="post" action="{{ url('/admin/updates/sites/' ~ site.id) }}" class="inline-form"{{ site.state == 'pending' ? ' data-site-update' }}>
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn-sm">{{ trans(site.state == 'failed' ? 'core.site.update.retry' : 'core.site.update.run') }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <script src="{{ admin_asset('site-updates.js') }}" defer></script>
+</section>
+{% endif %}
 
 <section class="card-box">
     <h2>{{ trans('core.update.migrations_title') }}</h2>

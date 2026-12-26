@@ -6,8 +6,13 @@
 {% include '@admin/_page_header.twig' with {heading: trans('core.backup.title')} only %}
 
 <section class="card-box">
-    <p>{{ trans('core.backup.intro') }}</p>
-    <p><small>{{ trans('core.backup.contents') }}</small></p>
+    {% if main_site %}
+        <p>{{ trans('core.backup.intro') }}</p>
+        <p><small>{{ trans('core.backup.contents') }}</small></p>
+        {% if several_sites %}<p>{{ trans('core.backup.other_sites') }}</p>{% endif %}
+    {% else %}
+        <p>{{ trans('core.backup.site_contents') }}</p>
+    {% endif %}
     {% if not can('*') %}<p><small>{{ trans('core.backup.error.admin_only') }}</small></p>{% endif %}
 
     <form method="post" action="{{ url('/admin/backup/create') }}" class="inline-form">

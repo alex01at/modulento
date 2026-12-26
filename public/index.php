@@ -16,6 +16,8 @@ if (PHP_SAPI === 'cli-server') {
 use Modulento\Core\Install\Installer;
 use Modulento\Core\Kernel;
 use Modulento\Core\NotConfiguredException;
+use Modulento\Core\Site\SiteUnavailableException;
+use Modulento\Core\Site\Sites;
 use Modulento\Core\Support\SecurityHeaders;
 
 $root = dirname(__DIR__);
@@ -48,12 +50,23 @@ if (!empty($_SERVER['HTTPS'])) {
 }
 
 try {
-    $app = Kernel::boot($root, web: true);
+    $site = (new Sites($root))->resolve((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if ($site === null) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo '404 - Unknown domain';
+        return;
+    }
+    if (!$site->isMain()) {
+        ini_set('error_log', $site->dataDir() . '/log/php-error.log');
+    }
+    $app = Kernel::boot($root, web: true, site: $site);
     if ($app->config['app']['env'] === 'dev') {
         ini_set('display_errors', '1');
     }
     // The mark that keeps the setup page shut should .env ever go missing.
-    if (!is_file($root . '/var/installed')) {
+    if ($site->isMain() && !is_file($root . '/var/installed')) {
         @touch($root . '/var/installed');
     }
     $redirect = $app->redirect;
@@ -65,6 +78,14 @@ try {
 } catch (NotConfiguredException $e) {
     // No database settings yet: every request goes to the setup page.
     (new Installer($root))->handle($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
+} catch (SiteUnavailableException $e) {
+    error_log($e->getMessage());
+    http_response_code(503);
+    header('Retry-After: 300');
+    header('Cache-Control: no-store');
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "503\n\nDiese Website wird gerade gewartet. Bitte versuche es in ein paar Minuten noch einmal.\n"
+        . "This website is under maintenance. Please try again in a few minutes.\n";
 } catch (Throwable $e) {
     error_log((string) $e);
     if (!headers_sent()) {

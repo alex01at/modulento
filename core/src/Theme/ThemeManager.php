@@ -25,7 +25,8 @@ final class ThemeManager
     /** @var array<string, array{id: string, name: string, version: string, description: string, dir: string}>|null */
     private ?array $themes = null;
 
-    public function __construct(private string $themesDir, private Settings $settings)
+    /** @param string[]|null $allowed the only site themes that can be chosen here, null for all of them (Site\Site) */
+    public function __construct(private string $themesDir, private Settings $settings, private ?array $allowed = null)
     {
     }
 
@@ -61,7 +62,9 @@ final class ThemeManager
     /** @return array<string, array{id: string, name: string, version: string, description: string, dir: string}> themes selectable for the site */
     public function siteThemes(): array
     {
-        return array_diff_key($this->discover(), [self::ADMIN_THEME => true]);
+        $themes = array_diff_key($this->discover(), [self::ADMIN_THEME => true]);
+
+        return $this->allowed === null ? $themes : array_intersect_key($themes, array_flip($this->allowed));
     }
 
     /** The chosen site theme, or "default" if none is chosen or its folder is gone. */

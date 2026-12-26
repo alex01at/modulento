@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Support;
 
+use Modulento\Core\Site\Site;
+
 final class Session
 {
     // A generic name instead of "PHPSESSID", which tells tech-detection
     // tools the stack at a glance.
     private const COOKIE_NAME = 'sid';
+    private const SITE = '_site';
 
-    public static function start(): void
+    /**
+     * @param string $site the site the session belongs to. All sites keep
+     *        their sessions in one place, so an id from one of them could
+     *        be sent to another; there it starts empty instead.
+     */
+    public static function start(string $site = Site::MAIN): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
@@ -26,6 +34,16 @@ final class Session
             'samesite' => 'Lax',
         ]);
         session_start();
+
+        if ($_SESSION !== [] && ($_SESSION[self::SITE] ?? Site::MAIN) !== $site) {
+            session_abort();
+            session_id((string) session_create_id());
+            session_start();
+        }
+        // Left out for the main site: its sessions stay as they always were.
+        if ($site !== Site::MAIN) {
+            $_SESSION[self::SITE] = $site;
+        }
     }
 
     public static function set(string $key, mixed $value): void

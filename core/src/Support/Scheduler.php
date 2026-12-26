@@ -17,8 +17,6 @@ use Throwable;
  */
 final class Scheduler
 {
-    private const LOCK_NAME = 'modulento_scheduler';
-
     /** @var array<string, array{interval: int, handler: Closure}> */
     private array $tasks = [];
 
@@ -54,7 +52,8 @@ final class Scheduler
     public function runDue(App $app): array
     {
         // Two overlapping cron invocations must not run the same task twice.
-        if ((int) $this->db->query("SELECT GET_LOCK('" . self::LOCK_NAME . "', 0)")->fetchColumn() !== 1) {
+        $lock = Database::lockName($this->db, 'scheduler');
+        if ((int) $this->db->query("SELECT GET_LOCK('{$lock}', 0)")->fetchColumn() !== 1) {
             return [];
         }
 
@@ -73,7 +72,7 @@ final class Scheduler
 
             return $results;
         } finally {
-            $this->db->query("SELECT RELEASE_LOCK('" . self::LOCK_NAME . "')");
+            $this->db->query("SELECT RELEASE_LOCK('{$lock}')");
         }
     }
 

@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Install;
 
-use Modulento\Core\Support\AdminAccount;
 use Modulento\Core\Support\Csrf;
 use Modulento\Core\Support\Database;
 use Modulento\Core\Support\Locales;
-use Modulento\Core\Support\Migrator;
-use Modulento\Core\Support\Modules;
 use Modulento\Core\Support\PasswordPolicy;
 use Modulento\Core\Support\Session;
-use Modulento\Core\Support\Settings;
 use Modulento\Core\Support\Translator;
 use PDOException;
 use Throwable;
@@ -203,15 +199,7 @@ final class Installer
         }
 
         try {
-            Migrator::run($db, 'core', $this->root . '/core/migrations');
-            AdminAccount::create($db, $values['admin_email'], $adminPassword, $this->translator->locale());
-
-            // The language the installer was used in becomes the site's
-            // default; every shipped language starts enabled.
-            $settings = new Settings($db);
-            $settings->set('core.site_name', $values['site_name']);
-            (new Locales($settings, $this->root . '/core/lang'))->save($this->translator->locale(), Translator::localesIn($this->root . '/core/lang'));
-            (new Modules($settings))->save(array_keys(Modules::ALL));
+            Setup::run($db, $this->root, $values['site_name'], $values['admin_email'], $adminPassword, $this->translator->locale());
         } catch (Throwable $e) {
             error_log('Installer: ' . $e);
 
