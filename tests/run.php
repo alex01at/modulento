@@ -1014,9 +1014,9 @@ $pdo->exec("DELETE FROM account WHERE email = 'english@example.test'");
 
 // --- Handbook --------------------------------------------------------------
 $slugs = array_keys(Modulento\Core\Support\Handbook::CHAPTERS);
-check('handbook: fourteen chapters, in the order they are meant to be read', count($slugs) === 14 && $slugs[0] === 'intro' && end($slugs) === 'glossary');
+check('handbook: fifteen chapters, in the order they are meant to be read', count($slugs) === 15 && $slugs[0] === 'intro' && end($slugs) === 'glossary');
 $r = $get('/handbook', null);
-check('handbook: the overview lists every chapter, in German by default', $r['status'] === 200 && substr_count($r['body'], '<a href="/handbook/') === 14 && str_contains($r['body'], 'Zahlungsarten für Bestellungen'));
+check('handbook: the overview lists every chapter, in German by default', $r['status'] === 200 && substr_count($r['body'], '<a href="/handbook/') === 15 && str_contains($r['body'], 'Zahlungsarten für Bestellungen'));
 $r = $get('/en/handbook', null);
 check('handbook: the same overview in English', $r['status'] === 200 && str_contains($r['body'], '<h1>Handbook</h1>') && str_contains($r['body'], 'Payment methods for orders'));
 $r = $get('/handbook/intro', null);
@@ -5389,6 +5389,11 @@ check('roles: nor act against an account with more rights', !isset($_SESSION['im
 $backupName = 'modulento-test.zip';
 $get('/admin/backup/' . $backupName . '/download', $staffId);
 check('backup: downloading one takes the full rights', str_contains($_SESSION['_flash']['error'] ?? '', 'Passwörter'));
+$backupLeft = sys_get_temp_dir() . '/modulento-test-' . bin2hex(random_bytes(4));
+mkdir($backupLeft);
+$brokenDb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+check('backup: a failed one leaves no copy of the database', throws(PDOException::class, fn () => (new Modulento\Core\Support\Backups($backupLeft, $brokenDb, 'backups'))->create()) && is_dir($backupLeft . '/backups') && array_diff(scandir($backupLeft . '/backups'), ['.', '..']) === []);
+exec('rm -rf ' . escapeshellarg($backupLeft));
 check('backup: earlier backups are not packed into the next', in_array('var/backups/', (new ReflectionClassConstant(Modulento\Core\Support\Updater::class, 'BACKUP_EXCLUDE_PREFIXES'))->getValue(), true));
 $pdo->exec("DELETE FROM account_role WHERE account_id IN ({$staffId}, {$neuId})");
 $pdo->exec("DELETE FROM role_permission WHERE role_id IN ({$partRole}, {$moreRole})");
@@ -7741,6 +7746,55 @@ $pendingDb->exec("INSERT INTO migration VALUES ('core', '001.sql')");
 check('sites: pending migrations count the core and enabled extensions', Migrator::pending($pendingDb, $siteRoot) === 2);
 $pendingDb->exec("INSERT INTO migration VALUES ('core', '002.sql'), ('faq', '001.sql')");
 check('sites: nothing pending once all are recorded', Migrator::pending($pendingDb, $siteRoot) === 0);
+
+if (file_exists('/dev/full')) {
+    check('backup: a full disk is noticed', throws(Modulento\Core\Support\BackupException::class, fn () => (new Modulento\Core\Support\DatabaseDump($pdo))->toFile('/dev/full')));
+}
+
+// The main site is never a target, and nothing is deleted that is still open.
+mkdir($siteRoot . '/config');
+copy($root . '/config/config.php', $siteRoot . '/config/config.php');
+$provisioner = new Modulento\Core\Site\SiteProvisioner($sites);
+check('sites: the main site cannot be deleted or moved', $siteError(fn () => $provisioner->delete($sites->find('main'), true, false)) === 'core.site.error.main_site'
+    && $siteError(fn () => $provisioner->changeDomains($sites->find('main'), ['x.test'], true)) === 'core.site.error.main_site' && is_dir($siteRoot . '/var/updates'));
+file_put_contents($siteRoot . '/var/sites/club/.env', "# own note\nAPP_URL=\"https://new.test\"\nDB_NAME=\"club_db\"\nDB_USER=\"u\"\nDB_PASS=\"p\\\$w\"\n");
+$provisioner->changeDomains($sites->find('club'), ['Verein.test', 'www.verein.test'], false);
+$movedEnv = (string) file_get_contents($siteRoot . '/var/sites/club/.env');
+check('sites: other domains change the address and nothing else', $movedEnv === "# own note\nAPP_URL=\"http://verein.test\"\nDB_NAME=\"club_db\"\nDB_USER=\"u\"\nDB_PASS=\"p\\\$w\"\n"
+    && (fileperms($siteRoot . '/var/sites/club/.env') & 0777) === 0600 && $sites->resolve('www.verein.test')?->id === 'club' && $sites->resolve('new.test') === null && $sites->find('club')->extensions === ['faq']);
+rename($siteRoot . '/var/sites/club/.env', $siteRoot . '/env-away');
+check('sites: without its settings file a site keeps its domains', $siteError(fn () => $provisioner->changeDomains($sites->find('club'), ['third.test'], true)) === 'core.site.error.no_settings' && $sites->resolve('verein.test')?->id === 'club' && $sites->resolve('third.test') === null);
+rename($siteRoot . '/env-away', $siteRoot . '/var/sites/club/.env');
+$sites->save($newSite('club', ['verein.test'], false));
+check('sites: only a locked one can be deleted', $siteError(fn () => $provisioner->delete($newSite('club', ['verein.test'], true), false, false)) === 'core.site.error.not_locked' && is_dir($siteRoot . '/var/sites/club'));
+$sites->save($newSite('club', ['verein.test'], true));
+$sites->save($newSite('two', ['two.test'], true));
+mkdir($siteRoot . '/var/sites/two');
+file_put_contents($siteRoot . '/var/sites/two/.env', "DB_HOST=\"elsewhere\"\nDB_NAME=\"CLUB_db\"\nDB_USER=\"u\"\n");
+check('sites: tables of a database another site names stay', $siteError(fn () => $provisioner->delete($sites->find('club'), true, false)) === 'core.site.error.shared_database' && is_dir($siteRoot . '/var/sites/club'));
+$twoEnv = $siteRoot . '/var/sites/two/.env';
+file_put_contents($twoEnv, "DB_NAME=\"two_db\"\nDB_USER=\"u\"\nDB_PASS=top secret word\n");
+$twoError = (new Modulento\Core\Site\SiteUpdates($sites))->overview();
+check('sites: a slip in one settings file is reported without quoting it', $twoError[1]['state'] === 'unreachable' && str_starts_with($twoError[1]['error'], 'core.site.error.settings_file') && !str_contains(json_encode($twoError), 'secret'));
+check('sites: tables stay while another settings file cannot be read', $provisioner->sharesDatabase($sites->find('club')) && $provisioner->sharesDatabase($sites->find('two')));
+$siteDeleted = $provisioner->delete($sites->find('club'), false, false);
+check('sites: deleting removes the folder and the entry, others stay', $siteDeleted === ['backup' => null, 'left' => null] && !is_dir($siteRoot . '/var/sites/club') && glob($siteRoot . '/var/sites/.deleted-*') === [] && $sites->find('club') === null && $sites->find('two') !== null);
+$provisioner->delete($sites->find('two'), false, false);
+check('sites: with the last one gone, one site answers everywhere again', !$sites->active() && $sites->resolve('whatever.test')?->isMain() === true);
+
+$asked = [];
+$domainCheck = new Modulento\Core\Site\DomainCheck($siteRoot, function (string $url) use ($siteRoot, &$asked): string {
+    $asked[] = $url;
+    $word = (string) Modulento\Core\Site\DomainCheck::answer($siteRoot);
+
+    return match (parse_url($url, PHP_URL_SCHEME) . ' ' . parse_url($url, PHP_URL_HOST)) {
+        'https a.test', 'http b.test' => $word,
+        'http c.test' => 'something else',
+        default => '',
+    };
+});
+check('sites: the domain check tells certificate, plain and elsewhere apart', $domainCheck->run(['a.test', 'b.test', 'c.test']) === ['a.test' => 'https', 'b.test' => 'http', 'c.test' => 'none'] && count($asked) === 5);
+check('sites: the domain check answers only while it runs', Modulento\Core\Site\DomainCheck::answer($siteRoot) === null);
 exec('rm -rf ' . escapeshellarg($siteRoot));
 
 foreach ($GLOBALS['failed'] ?? [] as $label) {

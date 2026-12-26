@@ -31,7 +31,7 @@ final class UpdateController extends Controller
             'checked_at' => $checks->checkedAt(),
             'can_packages' => $canPackages,
             'available_count' => count($available),
-            'sites' => $this->siteUpdates()->overview(),
+            'sites' => $this->siteUpdates()->overview($this->app->translator),
             'actionable_count' => count($this->actionable($available, $updater, $canPackages)),
         ]);
     }

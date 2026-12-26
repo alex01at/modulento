@@ -1,0 +1,43 @@
+<p>One installation can serve several domains, for example <code>club.org</code> with the club app and <code>shop.org</code> with the shop. All of them share the program, the extensions and the themes, so you update only once. Each website has its own database, accounts, pictures, texts, settings, app and theme.</p>
+<p>You need the extension <strong>Multisite</strong> for this. It is switched on only on the main site, the website you started the installation with. <strong>Administration → Websites</strong> then appears there.</p>
+
+<h2>Prepare at your hosting provider</h2>
+<ol>
+    <li>Point the new domain to <strong>the same folder</strong> as the main site, which is <code>public/</code>. Do not copy any files.</li>
+    <li>Set up a certificate (HTTPS) for the domain, including the variant with <code>www</code>.</li>
+    <li>Create a <strong>new, empty database</strong> and note its name, user and password. Every website needs its own.</li>
+</ol>
+
+<h2>Creating a website</h2>
+<ol>
+    <li>Open <strong>Administration → Websites</strong> and enter the domain. Modulento checks whether it already arrives here.</li>
+    <li>Enter the name, the database and the first administrator account, and choose an app and a theme.</li>
+    <li>Afterwards, make further extensions and themes available on the website's page. Its administrator switches them on.</li>
+</ol>
+<p>The first time, you also enter the domains of the main site. From then on, domains that belong to no website are turned away. An existing Modulento installation cannot be taken over; the result is always a new, empty website.</p>
+
+<h2>What the other administrators may do</h2>
+<p>The administrator of a further website manages everything there. Updates, installing extensions, the shop and the licences stay on the main site, because they affect every website. Accounts are separate: your account on the main site is not valid on the others.</p>
+<p>Do not give a website in your own installation to people you do not trust. All of them run on the same server with the same program. A separate installation is safer for them.</p>
+
+<h2>Updates, tasks and backups</h2>
+<ul>
+    <li>After an update, <strong>Administration → Updates</strong> backs up and updates the database of each website, one after another. Until then it shows visitors a maintenance notice.</li>
+    <li>One cron job on the main site is enough for all of them.</li>
+    <li>The main site's backup does <strong>not</strong> contain the other websites. Each has its own, which you can also create and download under <strong>Websites</strong>. It does not contain the database login, so keep that separately.</li>
+</ul>
+
+<h2>Locking and deleting</h2>
+<p>A locked website only shows a maintenance notice; its data stays. A website can be deleted only once it is locked. Modulento then stores a last backup, which you can download under <strong>Websites</strong> until you delete it. The database stays unless you explicitly choose to delete its tables.</p>
+
+<h2>When a domain can no longer be reached</h2>
+<dl>
+    <dt>"404 - Unknown domain"</dt>
+    <dd>The domain belongs to no website. This also happens when you move the main site to a new domain without entering it under <strong>Websites</strong> first. If you can no longer open the administration, open the file <code>var/sites/sites.json</code> by FTP and add the domain to the list <code>domains</code> under <code>main</code>. Make a copy of the file first.</dd>
+    <dt>"503" and a maintenance notice</dt>
+    <dd>The website is locked, waits for its database update, or lacks its database login. <strong>Administration → Websites</strong> on the main site shows which.</dd>
+    <dt>The database password has changed</dt>
+    <dd>Enter the new one by FTP in <code>var/sites/&lt;folder&gt;/.env</code> at <code>DB_PASS</code>, between the quotation marks. A <code>$</code>, <code>"</code> or <code>\</code> needs a <code>\</code> in front of it there. The website's page shows the name of the folder.</dd>
+    <dt>Every domain shows "500 - Internal error"</dt>
+    <dd>The file <code>var/sites/sites.json</code> is damaged. Restore it from a backup of the main site. Do not simply delete it, or the main site answers on every domain.</dd>
+</dl>

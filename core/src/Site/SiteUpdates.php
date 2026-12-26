@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Site;
 
+use Dotenv\Exception\ExceptionInterface as DotenvException;
 use Modulento\Core\App;
 use Modulento\Core\Extension\ExtensionManager;
 use Modulento\Core\Kernel;
@@ -11,6 +12,7 @@ use Modulento\Core\Support\Database;
 use Modulento\Core\Support\DatabaseDump;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Settings;
+use Modulento\Core\Support\Translator;
 use Modulento\Core\Support\Updater;
 use Modulento\Core\Theme\ThemeManager;
 use PDO;
@@ -34,7 +36,7 @@ final class SiteUpdates
     }
 
     /** @return list<array{id: string, domain: string, state: string, pending: int, error: ?string}> state: current, pending, failed, unreachable */
-    public function overview(): array
+    public function overview(?Translator $translator = null): array
     {
         $rows = [];
         foreach ($this->sites->others() as $site) {
@@ -47,7 +49,7 @@ final class SiteUpdates
                 }
             } catch (Throwable $e) {
                 $row['state'] = 'unreachable';
-                $row['error'] = $e->getMessage();
+                $row['error'] = $e instanceof SiteException && $translator !== null ? $translator->trans($e->messageKey, $e->params) : $e->getMessage();
             }
             $rows[] = $row;
         }
@@ -161,9 +163,15 @@ final class SiteUpdates
         return $users;
     }
 
-    private function connect(Site $site): PDO
+    /** The database of a site, also of one that is locked or waits for its update. */
+    public function connect(Site $site): PDO
     {
-        $config = Kernel::config($this->sites->root(), $site)['db'];
+        try {
+            $config = Kernel::config($this->sites->root(), $site)['db'];
+        } catch (DotenvException) {
+            // Without the original message: it quotes the line, and that may be the password's.
+            throw new SiteException('core.site.error.settings_file', ['path' => 'var/sites/' . $site->id . '/.env']);
+        }
         if ($config['name'] === '') {
             throw new SiteException('core.site.error.no_settings');
         }

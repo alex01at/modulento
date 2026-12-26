@@ -1,0 +1,43 @@
+<p>Eine Installation kann mehrere Domains bedienen, zum Beispiel <code>verein.at</code> mit der Club-App und <code>shop.at</code> mit dem Shop. Programm, Erweiterungen und Themes teilen sich alle, du aktualisierst sie also nur einmal. Datenbank, Konten, Bilder, Texte, Einstellungen, App und Theme hat jede Website für sich.</p>
+<p>Dafür brauchst du die Erweiterung <strong>Multisite</strong>. Sie wird nur auf der Hauptseite eingeschaltet, also auf der Website, mit der du die Installation begonnen hast. Danach gibt es dort <strong>Administration → Websites</strong>.</p>
+
+<h2>Beim Hoster vorbereiten</h2>
+<ol>
+    <li>Leg die neue Domain auf <strong>denselben Ordner</strong> wie die Hauptseite, also auf <code>public/</code>. Kopiere keine Dateien.</li>
+    <li>Richte für die Domain ein Zertifikat (HTTPS) ein, auch für die Variante mit <code>www</code>.</li>
+    <li>Leg eine <strong>neue, leere Datenbank</strong> an und notiere Name, Benutzer und Passwort. Jede Website braucht ihre eigene.</li>
+</ol>
+
+<h2>Eine Website anlegen</h2>
+<ol>
+    <li>Öffne <strong>Administration → Websites</strong> und gib die Domain ein. Modulento prüft, ob sie schon hier ankommt.</li>
+    <li>Trage Name, Datenbank und das erste Administratorkonto ein und wähle App und Theme.</li>
+    <li>Gib danach auf der Seite der Website weitere Erweiterungen und Themes frei. Ihr Administrator schaltet sie selbst ein.</li>
+</ol>
+<p>Beim ersten Mal trägst du auch die Domains der Hauptseite ein. Ab dann werden Domains abgewiesen, die zu keiner Website gehören. Eine bestehende Modulento-Installation lässt sich nicht übernehmen, es entsteht immer eine neue, leere Website.</p>
+
+<h2>Was die anderen Administratoren dürfen</h2>
+<p>Der Administrator einer weiteren Website verwaltet dort alles selbst. Updates, das Installieren von Erweiterungen, der Shop und die Lizenzen bleiben auf der Hauptseite, weil sie alle Websites betreffen. Die Konten sind getrennt: Dein Konto der Hauptseite gilt auf den anderen Websites nicht.</p>
+<p>Fremden, denen du nicht vertraust, solltest du keine Website in deiner eigenen Installation geben. Alle laufen auf demselben Server mit demselben Programm. Für sie ist eine eigene Installation sicherer.</p>
+
+<h2>Updates, Aufgaben und Sicherungen</h2>
+<ul>
+    <li>Nach einem Update sichert und aktualisiert <strong>Administration → Updates</strong> die Datenbank jeder Website, eine nach der anderen. Bis dahin zeigt sie Besuchern einen Wartungshinweis.</li>
+    <li>Ein Cronjob auf der Hauptseite genügt für alle.</li>
+    <li>Die Sicherung der Hauptseite enthält die anderen Websites <strong>nicht</strong>. Jede hat ihre eigene, die du auch unter <strong>Websites</strong> anlegen und herunterladen kannst. Die Zugangsdaten zur Datenbank stehen nicht darin, bewahre sie getrennt auf.</li>
+</ul>
+
+<h2>Sperren und löschen</h2>
+<p>Eine gesperrte Website zeigt nur noch einen Wartungshinweis, ihre Daten bleiben. Löschen geht erst, wenn sie gesperrt ist. Dabei legt Modulento eine letzte Sicherung ab, die unter <strong>Websites</strong> zum Herunterladen bereitsteht, bis du sie löschst. Die Datenbank bleibt bestehen, außer du wählst ausdrücklich, dass ihre Tabellen gelöscht werden.</p>
+
+<h2>Wenn eine Domain nicht mehr erreichbar ist</h2>
+<dl>
+    <dt>„404 - Unknown domain“</dt>
+    <dd>Die Domain gehört zu keiner Website. Das passiert auch, wenn du die Hauptseite auf eine neue Domain umziehst, ohne sie vorher unter <strong>Websites</strong> einzutragen. Kommst du nicht mehr in die Administration, öffne per FTP die Datei <code>var/sites/sites.json</code> und ergänze die Domain in der Liste <code>domains</code> unter <code>main</code>. Mach vorher eine Kopie der Datei.</dd>
+    <dt>„503“ und ein Wartungshinweis</dt>
+    <dd>Die Website ist gesperrt, wartet auf ihr Datenbank-Update oder ihr fehlen die Zugangsdaten. <strong>Administration → Websites</strong> auf der Hauptseite zeigt, was zutrifft.</dd>
+    <dt>Das Passwort der Datenbank hat sich geändert</dt>
+    <dd>Trage das neue per FTP in <code>var/sites/&lt;Ordner&gt;/.env</code> bei <code>DB_PASS</code> ein, zwischen den Anführungszeichen. Vor <code>$</code>, <code>"</code> und <code>\</code> gehört dort ein <code>\</code>. Den Namen des Ordners zeigt die Seite der Website.</dd>
+    <dt>Alle Domains zeigen „500 - Internal error“</dt>
+    <dd>Die Datei <code>var/sites/sites.json</code> ist beschädigt. Stell sie aus einer Sicherung der Hauptseite wieder her. Lösche sie nicht einfach, sonst antwortet auf jeder Domain die Hauptseite.</dd>
+</dl>

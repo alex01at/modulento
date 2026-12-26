@@ -16,6 +16,7 @@ if (PHP_SAPI === 'cli-server') {
 use Modulento\Core\Install\Installer;
 use Modulento\Core\Kernel;
 use Modulento\Core\NotConfiguredException;
+use Modulento\Core\Site\DomainCheck;
 use Modulento\Core\Site\SiteUnavailableException;
 use Modulento\Core\Site\Sites;
 use Modulento\Core\Support\SecurityHeaders;
@@ -50,6 +51,12 @@ if (!empty($_SERVER['HTTPS'])) {
 }
 
 try {
+    if (parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) === DomainCheck::PATH && ($word = DomainCheck::answer($root)) !== null) {
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo $word;
+        return;
+    }
     $site = (new Sites($root))->resolve((string) ($_SERVER['HTTP_HOST'] ?? ''));
     if ($site === null) {
         http_response_code(404);
