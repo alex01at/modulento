@@ -44,6 +44,14 @@ final class BackupController extends Controller
             return;
         }
 
+        // Demo mode refuses what is sent, but this is only fetched.
+        if ($this->app->auth->account()['demo_mode'] ?? false) {
+            Session::flash('error', $this->trans('core.demo_mode.blocked'));
+            $this->redirect('/admin/backup');
+
+            return;
+        }
+
         $path = $this->app->backups->path((string) $params['name']);
         if ($path === null) {
             $this->notFound();

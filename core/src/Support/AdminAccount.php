@@ -10,7 +10,7 @@ use PDO;
 final class AdminAccount
 {
     /** Creates the account, or resets its password, and gives it the admin role. */
-    public static function create(PDO $db, string $email, string $password, ?string $locale = null): void
+    public static function create(PDO $db, string $email, #[\SensitiveParameter] string $password, ?string $locale = null): void
     {
         $db->beginTransaction();
 

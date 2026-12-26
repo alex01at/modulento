@@ -154,7 +154,11 @@ final class Sites
         return $data;
     }
 
-    /** Takes a site off the list. Its folder and database stay. */
+    /**
+     * Takes a site off the list. Its folder and database stay, see
+     * SiteProvisioner::delete(). With the last one the list itself goes:
+     * the installation is one with a single domain again.
+     */
     public function remove(string $id): void
     {
         $this->change(static function (array $data) use ($id): array {
@@ -250,6 +254,14 @@ final class Sites
 
         try {
             $data = $change($this->read());
+            if ($data['sites'] === []) {
+                if ($this->active() && !@unlink($this->path())) {
+                    throw new SiteException('core.site.error.not_writable', ['path' => self::FILE]);
+                }
+                $this->data = null;
+
+                return;
+            }
             $json = json_encode(
                 ['main' => $data['main'], 'sites' => (object) $data['sites']],
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR

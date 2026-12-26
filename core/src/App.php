@@ -298,7 +298,7 @@ final class App
         $this->themes = new ThemeManager($themesDir, $this->settings, $this->site->allowedThemes());
         $this->secrets = new Secrets($config['app']['secret_key'] ?? $root . '/var/secret.key');
         $this->licenseKeys = new LicenseKeys($db, $this->secrets);
-        $this->backups = new Backups($this->site->isMain() ? $root : $this->site->dataDir(), $db, $this->site->isMain() ? Backups::DIR : 'backups');
+        $this->backups = Backups::of($this->site, $db);
         $licenseServerUrl = (string) ($config['update']['license_server'] ?? '');
         $this->releaseSource = new ReleaseSourceResolver(
             new ReleaseClient($config['update']['token'] ?? ''),

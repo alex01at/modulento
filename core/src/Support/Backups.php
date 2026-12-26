@@ -6,6 +6,7 @@ namespace Modulento\Core\Support;
 
 use FilesystemIterator;
 use Generator;
+use Modulento\Core\Site\Site;
 use PDO;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
@@ -48,6 +49,12 @@ final class Backups
         $this->root = rtrim($this->root, '/');
     }
 
+    /** Each site has backups of its own; the main one's hold the whole installation. */
+    public static function of(Site $site, PDO $db): self
+    {
+        return $site->isMain() ? new self($site->root, $db) : new self($site->dataDir(), $db, 'backups');
+    }
+
     /** @return list<array{name: string, size: int, created_at: string}> newest first */
     public function list(): array
     {
@@ -67,27 +74,25 @@ final class Backups
         $this->ensureDir($this->dir());
 
         $dumpPath = $this->dir() . '/.database-' . bin2hex(random_bytes(8)) . '.sql';
-        (new DatabaseDump($this->db))->toFile($dumpPath);
-
         $name = 'backup-' . gmdate('Ymd-His') . '.zip';
         $path = $this->dir() . '/' . $name;
 
-        $zip = new ZipArchive();
-        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        // Whatever goes wrong, no copy of the whole database stays behind.
+        try {
+            (new DatabaseDump($this->db))->toFile($dumpPath);
+
+            $zip = new ZipArchive();
+            if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true || !$zip->addFile($dumpPath, 'database.sql')) {
+                throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
+            }
+            foreach ($this->walkFiles() as $relative => $absolute) {
+                $zip->addFile($absolute, 'files/' . $relative);
+            }
+            if (!$zip->close()) {
+                throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
+            }
+        } finally {
             @unlink($dumpPath);
-
-            throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
-        }
-
-        $zip->addFile($dumpPath, 'database.sql');
-        foreach ($this->walkFiles() as $relative => $absolute) {
-            $zip->addFile($absolute, 'files/' . $relative);
-        }
-
-        $closed = $zip->close();
-        @unlink($dumpPath);
-        if (!$closed) {
-            throw new BackupException('core.backup.error.not_writable', ['path' => $this->dir]);
         }
 
         $this->prune();

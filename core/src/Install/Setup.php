@@ -15,7 +15,7 @@ use PDO;
 /** Fills an empty database: tables, first administrator, basic settings. Shared by the web installer and Site\SiteProvisioner. */
 final class Setup
 {
-    public static function run(PDO $db, string $root, string $siteName, string $adminEmail, string $adminPassword, string $locale): void
+    public static function run(PDO $db, string $root, string $siteName, string $adminEmail, #[\SensitiveParameter] string $adminPassword, string $locale): void
     {
         Migrator::run($db, 'core', $root . '/core/migrations');
         AdminAccount::create($db, $adminEmail, $adminPassword, $locale);

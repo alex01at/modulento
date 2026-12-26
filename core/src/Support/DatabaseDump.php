@@ -28,21 +28,36 @@ final class DatabaseDump
             throw new BackupException('core.backup.error.not_writable', ['path' => $path]);
         }
 
-        fwrite($out, "-- Modulento database backup\n-- Created " . Clock::now() . " UTC\n\n");
-        fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\nSET NAMES utf8mb4;\n\n");
+        self::write($out, "-- Modulento database backup\n-- Created " . Clock::now() . " UTC\n\n");
+        self::write($out, "SET FOREIGN_KEY_CHECKS=0;\nSET NAMES utf8mb4;\n\n");
 
         foreach ($this->tables() as $table) {
             $this->writeTable($out, $table);
         }
 
-        fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
-        fclose($out);
+        self::write($out, "SET FOREIGN_KEY_CHECKS=1;\n");
+        // Some file systems only report a full disk here.
+        if (!fclose($out)) {
+            throw new BackupException('core.backup.error.not_writable', ['path' => $path]);
+        }
     }
 
-    /** @return list<string> */
+    /**
+     * Half a dump looks like a whole one until somebody needs it.
+     *
+     * @param resource $out
+     */
+    private static function write($out, string $text): void
+    {
+        if (@fwrite($out, $text) !== strlen($text)) {
+            throw new BackupException('core.backup.error.not_writable', ['path' => (string) (stream_get_meta_data($out)['uri'] ?? '')]);
+        }
+    }
+
+    /** @return list<string> without views, which hold no data and which Modulento does not use */
     private function tables(): array
     {
-        return $this->db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+        return $this->db->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** @param resource $out */
@@ -51,7 +66,7 @@ final class DatabaseDump
         $quotedTable = '`' . str_replace('`', '``', $table) . '`';
 
         $create = $this->db->query('SHOW CREATE TABLE ' . $quotedTable)->fetch(PDO::FETCH_ASSOC);
-        fwrite($out, "--\n-- {$table}\n--\nDROP TABLE IF EXISTS {$quotedTable};\n" . $create['Create Table'] . ";\n\n");
+        self::write($out, "--\n-- {$table}\n--\nDROP TABLE IF EXISTS {$quotedTable};\n" . $create['Create Table'] . ";\n\n");
 
         $columns = array_map(
             fn (array $column) => '`' . str_replace('`', '``', $column['Field']) . '`',
@@ -71,7 +86,7 @@ final class DatabaseDump
             }
         }
         $this->flush($out, $quotedTable, $columns, $batch);
-        fwrite($out, "\n");
+        self::write($out, "\n");
     }
 
     /**
@@ -84,6 +99,6 @@ final class DatabaseDump
         if ($batch === []) {
             return;
         }
-        fwrite($out, "INSERT INTO {$quotedTable} (" . implode(',', $columns) . ") VALUES\n" . implode(",\n", $batch) . ";\n");
+        self::write($out, "INSERT INTO {$quotedTable} (" . implode(',', $columns) . ") VALUES\n" . implode(",\n", $batch) . ";\n");
     }
 }
