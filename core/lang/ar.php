@@ -1341,7 +1341,7 @@ return [
     'core.permission.packages_manage' => 'إدارة الإضافات والقوالب',
     'core.admin.menu.shop' => 'المتجر',
     'core.admin.shop.title' => 'المتجر',
-    'core.admin.shop.intro' => 'إضافات مقدَّمة عبر خادم الترخيص المُعدّ.',
+    'core.admin.shop.intro' => 'تطبيقات وإضافات جانبية وقوالب مقدَّمة عبر خادم الترخيص المُعدّ. ما هو مثبَّت بالفعل لا يظهر هنا.',
     'core.admin.shop.no_server' => 'لم يتم إعداد خادم ترخيص (LICENSE_SERVER_URL في .env).',
     'core.admin.shop.none' => 'لا شيء مُقدَّم حاليًا.',
     'core.admin.shop.buy' => 'شراء',

@@ -2,7 +2,7 @@
 // switching one on/off, both without a page reload. Without this script the
 // page still works: the filter buttons just do nothing (every tile stays
 // shown) and each toggle is a plain form that posts and reloads the page -
-// see extensions.twig.
+// see extensions.twig. The shop (shop.twig) uses the same filter.
 (function () {
     'use strict';
 

@@ -6124,6 +6124,28 @@ $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (master removed): back to "Kaufen" for everything, the input form shows again', str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && str_contains($r['body'], 'id="license_key"'));
 $app->licenseKeys->remove('ext-exklusiv');
 
+// --- Shop: filter by app, addon and theme, and products named differently --
+$typesHttp = fn (array $ids) => new FakeLicenseHttp(200, json_encode(['products' => array_map(
+    fn (string $id) => ['id' => $id, 'name' => 'P ' . $id, 'description' => '', 'price_cents' => 1000, 'currency' => 'EUR'],
+    $ids
+)]));
+$body = request($pdo, $shopConfig($typesHttp(['club', 'ext-jobs', 'formbuilder', 'ext-neu', 'card', 'ext-card'])), 'GET', '/admin/shop', 3)['body'];
+$shopTypes = ['club' => 'app', 'ext-jobs' => 'app', 'formbuilder' => 'addon', 'ext-neu' => 'addon', 'card' => 'theme', 'ext-card' => 'app'];
+check('shop (filter): every product carries its type', array_filter($shopTypes, fn (string $type, string $id) => !str_contains($body, 'data-extension-id="' . $id . '" data-extension-type="' . $type . '"'), ARRAY_FILTER_USE_BOTH) === []);
+check('shop (filter): a button for each type there is', str_contains($body, 'data-filter="all"') && str_contains($body, 'data-filter="app"') && str_contains($body, 'data-filter="addon"') && str_contains($body, 'data-filter="theme"'));
+$body = request($pdo, $shopConfig($typesHttp(['club', 'card'])), 'GET', '/admin/shop', 3)['body'];
+check('shop (filter): no button for a type nothing is offered of', str_contains($body, 'data-filter="app"') && !str_contains($body, 'data-filter="addon"'));
+foreach (['club' => 'club', 'formbuilder' => 'formbuilder', 'ext-custom-fields' => 'fields'] as $productId => $extensionId) {
+    $had = $app->packages->find('extension', $extensionId) !== null;
+    if (!$had) {
+        $pdo->prepare('INSERT INTO package (kind, id, repo, version, installed_at) VALUES (?, ?, ?, ?, ?)')->execute(['extension', $extensionId, 'acme/x', '1.0.0', '2026-01-01 00:00:00']);
+    }
+    check("shop: {$productId} is recognised as installed", !str_contains(request($pdo, $shopConfig($typesHttp([$productId, 'ext-neu'])), 'GET', '/admin/shop', 3)['body'], '"' . $productId . '"'));
+    if (!$had) {
+        $pdo->prepare('DELETE FROM package WHERE kind = ? AND id = ?')->execute(['extension', $extensionId]);
+    }
+}
+
 // --- Shop: a free product is installed from its repository, without a key ---
 $freeProduct = ['id' => 'ext-frei', 'name' => 'Freie Suche', 'description' => '', 'price_cents' => 0, 'currency' => 'EUR', 'screenshot_url' => null, 'repo' => 'alex01at/modulento-ext-frei'];
 $freeHttp = fn (array $change = []) => new FakeLicenseHttp(200, json_encode(['products' => [

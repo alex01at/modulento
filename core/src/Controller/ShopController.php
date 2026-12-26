@@ -126,23 +126,10 @@ final class ShopController extends Controller
         $this->redirect($next);
     }
 
-    /**
-     * Whether a catalog product is already installed - by the naming
-     * convention the operator's own product ids follow (see
-     * Package\Packages::OFFICIAL and the license server's own README):
-     * "ext-<id>" for an extension/app, a bare theme id otherwise. The
-     * catalog never carries the GitHub repo itself (Support\ShopCatalog
-     * deliberately only exposes what a buyer needs to see), so this is
-     * the only signal available here to begin with.
-     */
+    /** Whether a catalog product is already installed. */
     private function isInstalled(string $productId): bool
     {
-        $app = $this->app;
-        [$kind, $id] = str_starts_with($productId, 'ext-')
-            ? ['extension', substr($productId, 4)]
-            : ['theme', $productId];
-
-        return $app->packages->find($kind, $id) !== null;
+        return $this->app->packages->find(...ShopCatalog::packageOf($productId)) !== null;
     }
 
     public function buy(array $params): void

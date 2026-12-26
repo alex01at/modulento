@@ -1407,7 +1407,7 @@ return [
     'core.permission.packages_manage' => 'Manage extensions and themes',
     'core.admin.menu.shop' => 'Shop',
     'core.admin.shop.title' => 'Shop',
-    'core.admin.shop.intro' => 'Extensions offered through the configured license server.',
+    'core.admin.shop.intro' => 'Apps, addons and themes offered through the configured license server. What is already installed is not listed.',
     'core.admin.shop.no_server' => 'No license server configured (LICENSE_SERVER_URL in .env).',
     'core.admin.shop.none' => 'Nothing is being offered right now.',
     'core.admin.shop.buy' => 'Buy',

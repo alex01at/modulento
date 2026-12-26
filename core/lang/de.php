@@ -1407,7 +1407,7 @@ return [
     'core.permission.packages_manage' => 'Erweiterungen und Themes verwalten',
     'core.admin.menu.shop' => 'Shop',
     'core.admin.shop.title' => 'Shop',
-    'core.admin.shop.intro' => 'Erweiterungen, die über den konfigurierten Lizenzserver angeboten werden.',
+    'core.admin.shop.intro' => 'Apps, Addons und Themes, die über den konfigurierten Lizenzserver angeboten werden. Was schon installiert ist, erscheint hier nicht.',
     'core.admin.shop.no_server' => 'Kein Lizenzserver konfiguriert (LICENSE_SERVER_URL in der .env).',
     'core.admin.shop.none' => 'Derzeit werden keine Erweiterungen angeboten.',
     'core.admin.shop.buy' => 'Kaufen',

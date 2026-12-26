@@ -21,6 +21,51 @@
     </section>
 {% endif %}
 
+<section class="card-box">
+    <p>{{ trans('core.admin.shop.intro') }}</p>
+
+    {% if not enabled %}
+        <p class="empty">{{ trans('core.admin.shop.no_server') }}</p>
+    {% elseif products is empty %}
+        <p class="empty">{{ trans('core.admin.shop.none') }}</p>
+    {% else %}
+        <div class="filter-bar" role="group" aria-label="{{ trans('core.admin.extensions.filter') }}" data-extensions-filter>
+            <button type="button" data-filter="all" aria-pressed="true">{{ trans('core.admin.extensions.filter_all') }}</button>
+            {% for type in ['app', 'addon', 'theme'] %}
+                {% if type in products|column('type') %}
+                    <button type="button" data-filter="{{ type }}" aria-pressed="false">{{ trans('core.admin.extensions.filter_' ~ type) }}</button>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <div class="columns" data-extensions-grid>
+            {% for product in products %}
+                <div class="card-box ext-tile" data-extension-id="{{ product.id }}" data-extension-type="{{ product.type }}">
+                    {% if product.screenshot_url %}
+                        <img src="{{ product.screenshot_url }}" alt="" loading="lazy">
+                    {% endif %}
+                    <h3>{{ product.name }}</h3>
+                    <div class="ext-badges">
+                        <span class="badge">{{ trans('core.admin.extensions.type_' ~ product.type) }}</span>
+                    </div>
+                    {% if product.description %}<p class="ext-description">{{ product.description }}</p>{% endif %}
+                    <p><strong>{{ product.repo ? trans('core.admin.shop.free') : money(product.price_cents, product.currency) }}</strong></p>
+                    {% if product.repo or master_license %}
+                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/install') }}">
+                            {{ csrf_field() }}
+                            <button type="submit">{{ trans(product.repo ? 'core.admin.shop.install_free' : 'core.admin.shop.install') }}</button>
+                        </form>
+                    {% else %}
+                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}">
+                            {{ csrf_field() }}
+                            <button type="submit">{{ trans('core.admin.shop.buy') }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+
 {% if enabled %}
 <section class="card-box">
     <h2>{{ trans('core.admin.shop.master_title') }}</h2>
@@ -41,38 +86,4 @@
     {% endif %}
 </section>
 {% endif %}
-
-<section class="card-box">
-    <p>{{ trans('core.admin.shop.intro') }}</p>
-
-    {% if not enabled %}
-        <p class="empty">{{ trans('core.admin.shop.no_server') }}</p>
-    {% elseif products is empty %}
-        <p class="empty">{{ trans('core.admin.shop.none') }}</p>
-    {% else %}
-        <div class="columns">
-            {% for product in products %}
-                <div class="card-box">
-                    {% if product.screenshot_url %}
-                        <img src="{{ product.screenshot_url }}" alt="" loading="lazy">
-                    {% endif %}
-                    <h3>{{ product.name }}</h3>
-                    {% if product.description %}<p>{{ product.description }}</p>{% endif %}
-                    <p><strong>{{ product.repo ? trans('core.admin.shop.free') : money(product.price_cents, product.currency) }}</strong></p>
-                    {% if product.repo or master_license %}
-                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/install') }}">
-                            {{ csrf_field() }}
-                            <button type="submit">{{ trans(product.repo ? 'core.admin.shop.install_free' : 'core.admin.shop.install') }}</button>
-                        </form>
-                    {% else %}
-                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}">
-                            {{ csrf_field() }}
-                            <button type="submit">{{ trans('core.admin.shop.buy') }}</button>
-                        </form>
-                    {% endif %}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-</section>
 {% endblock %}

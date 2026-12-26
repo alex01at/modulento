@@ -14,10 +14,22 @@ use RuntimeException;
  * fails loudly: no license server configured, or one that is unreachable,
  * just means an empty catalog, not a broken page.
  *
- * @phpstan-type CatalogProduct array{id: string, name: string, description: string, price_cents: int, currency: string, screenshot_url: ?string, repo: ?string}
+ * @phpstan-type CatalogProduct array{id: string, name: string, description: string, price_cents: int, currency: string, screenshot_url: ?string, repo: ?string, type: string}
  */
 final class ShopCatalog
 {
+    /**
+     * Products whose id does not follow the usual naming ("ext-<id>" for
+     * an extension, the bare id for a theme): product id => extension id.
+     */
+    private const EXTENSIONS = ['club' => 'club', 'formbuilder' => 'formbuilder', 'ext-custom-fields' => 'fields'];
+
+    /**
+     * Extensions that are an app. The catalog does not say so, and what is
+     * not installed has no extension.json to ask: anything else is an addon.
+     */
+    private const APPS = ['auction', 'blog', 'card', 'club', 'dating', 'freelancer', 'jobs'];
+
     public function __construct(private HttpClient $http, private string $licenseServerUrl)
     {
     }
@@ -50,11 +62,34 @@ final class ShopCatalog
                     'currency' => $product['currency'],
                     'screenshot_url' => is_string($product['screenshot_url'] ?? null) ? $product['screenshot_url'] : null,
                     'repo' => $product['price_cents'] === 0 ? $product['repo'] : null,
+                    'type' => self::typeOf($product['id']),
                 ];
             }
         }
 
         return $products;
+    }
+
+    /** @return array{0: string, 1: string} kind ("extension" or "theme") and id of the package a product installs */
+    public static function packageOf(string $productId): array
+    {
+        return match (true) {
+            isset(self::EXTENSIONS[$productId]) => ['extension', self::EXTENSIONS[$productId]],
+            str_starts_with($productId, 'ext-') => ['extension', substr($productId, 4)],
+            default => ['theme', $productId],
+        };
+    }
+
+    /** "app", "addon" or "theme", as Administration -> Extensions names it. */
+    private static function typeOf(string $productId): string
+    {
+        [$kind, $id] = self::packageOf($productId);
+
+        return match (true) {
+            $kind === 'theme' => 'theme',
+            in_array($id, self::APPS, true) => 'app',
+            default => 'addon',
+        };
     }
 
     /** Never trusts an external response further than this - a malformed entry is left out, not fatal to the rest. */
