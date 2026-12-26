@@ -179,7 +179,7 @@ async def main():
         await b.click('.impersonation button')
         check('the way back leads to the administration account page', (await b.location()) == account_url)
         await b.goto(BASE + '/admin')
-        check('the administration opens again after the way back', 'Übersicht' in (await b.eval('document.body.innerText')) or await b.exists('.sidebar, .admin-menu, .header-nav'))
+        check('the administration opens again after the way back', 'Dashboard' in (await b.eval('document.body.innerText')) or await b.exists('.sidebar, .admin-menu, .header-nav'))
         # 8. subscriptions: a plan made in the administration is offered, and the account's page is there
         slug = 'szenario-' + uuid.uuid4().hex[:6]
         await b.goto(BASE + '/admin/subscriptions')

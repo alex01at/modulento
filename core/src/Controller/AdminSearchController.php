@@ -9,7 +9,8 @@ use Modulento\Core\Support\AdminSearch;
 /**
  * Administration -> the search box in the top bar of either admin layout
  * (_tools.twig, shared by layout_header.twig and layout_sidebar.twig):
- * finds both admin menu entries ("functions") and handbook chapters.
+ * finds admin menu entries ("functions"), handbook chapters and whatever an
+ * extension adds through Registrar::adminSearch().
  */
 final class AdminSearchController extends Controller
 {
@@ -22,6 +23,7 @@ final class AdminSearchController extends Controller
             'query' => $query,
             'functions' => $results['functions'],
             'handbook' => $results['handbook'],
+            'more' => $results['more'],
         ]);
     }
 }

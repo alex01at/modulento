@@ -3353,6 +3353,71 @@ $pdo->exec("DELETE FROM provider WHERE id = 950");
 $pdo->exec("DELETE FROM account WHERE email = 'queue-test@example.test'");
 $pdo->exec("DELETE FROM role_permission WHERE role_id = {$roleId} AND permission IN ('core.admin.access', 'core.orders.manage')");
 
+// --- Dashboard: key figures and the cards of every menu entry (AdminOverview) ---
+$r = $get('/admin', 3);
+preg_match_all('/class="overview-card" href="([^"]+)"/', $r['body'], $cards);
+preg_match_all('/<div role="group".*?<\/div>/s', $r['body'], $menus);
+preg_match_all('/<a href="([^"]+)"/', implode('', $menus[0]), $entries);
+sort($cards[1]);
+sort($entries[1]);
+check('dashboard cards: every entry of the menu has exactly one card', count($cards[1]) > 20 && $cards[1] === $entries[1]);
+check('dashboard cards: with a description, in a coloured group, help together with system', str_contains($r['body'], 'Startseite &amp; Inhaltsseiten bearbeiten')
+    && str_contains($r['body'], 'overview-group accent-grey') && str_contains($r['body'], 'System &amp; Support'));
+check('dashboard figures: the core shows its own while no extension has any', preg_match('/overview-figures.*?\d+ Konten.*?<\/ul>/s', $r['body']) === 1);
+check('dashboard cards: every described entry has its text in German and English', (function () use ($config): bool {
+    $de = require $config['app']['root'] . '/core/lang/de.php';
+    $en = require $config['app']['root'] . '/core/lang/en.php';
+    $described = (new ReflectionClassConstant(Modulento\Core\Support\CoreDashboard::class, 'DESCRIBED'))->getValue();
+
+    return array_filter($described, fn (string $name) => !isset($de['core.admin.overview.desc.' . $name], $en['core.admin.overview.desc.' . $name])) === [];
+})());
+$pdo->exec("INSERT INTO role_permission VALUES ({$roleId}, 'core.admin.access'), ({$roleId}, 'core.pages.manage')");
+$r = $get('/admin', 1);
+check('dashboard cards: only what the account may open', str_contains($r['body'], 'class="overview-card" href="/admin/pages"') && !str_contains($r['body'], 'class="overview-card" href="/admin/accounts"')
+    && !preg_match('/overview-figures.*?Konten.*?<\/ul>/s', $r['body']));
+$pdo->exec("DELETE FROM role_permission WHERE role_id = {$roleId} AND permission IN ('core.admin.access', 'core.pages.manage')");
+
+$_SESSION['account_id'] = 3;
+$overviewApp = new Modulento\Core\App($config, $pdo);
+$overviewApp->translator->load($config['app']['root'] . '/core/lang', 'core');
+$overviewApp->addAdminMenu('core.admin.menu.pages', '/admin/pages', 'core.pages.manage', 'content');
+$overviewApp->addAdminMenu('core.admin.menu.roles', '/admin/roles', 'core.roles.manage', 'people');
+$overviewApp->addAdminMenu('core.admin.menu.media', '/admin/media', 'core.media.manage', 'content');
+$overview = $overviewApp->adminOverview;
+$overview->addGroup('x.first', 'core.admin.menu.accounts', 'no-such-colour');
+$overview->addGroup('x.empty', 'core.admin.menu.accounts', 'blue');
+$overview->addCard('/admin/roles', 'core.admin.menu.roles');
+$overview->addCard('/admin/media', null, fn () => throw new RuntimeException('broken'), 'x.first');
+$overview->addCard('/admin/roles', null, fn () => ['label_key' => 'core.admin.overview.open', 'replace' => ['count' => 3], 'tone' => 'purple'], 'x.first');
+$overview->addCard('/admin/media', null, null, null, 'core.admin.menu.accounts');
+$overview->addCard('/admin/roles');
+$overview->addCard('/admin/nowhere', 'core.admin.menu.roles', null, 'x.first');
+$overview->addFigure('core.a', null, '/admin/pages', 'core.pages.manage', fn () => ['label_key' => 'core.admin.menu.pages']);
+$logBefore = ini_set('error_log', '/dev/null');
+$groups = $overview->groups($overviewApp);
+check('dashboard cards: an extension places an entry in its own group, first and in its order; an empty group and an unknown path stay out',
+    array_column($groups, 'id') === ['x.first', 'content'] && array_column($groups[0]['cards'], 'path') === ['/admin/media', '/admin/roles'] && $groups[0]['accent'] === 'grey');
+check('dashboard cards: a card may have a title of its own', $groups[0]['cards'][0]['label'] === $overviewApp->translator->trans('core.admin.menu.accounts'));
+check('dashboard cards: a badge that fails is left out, the others stay, and an unknown tone is neutral', $groups[0]['cards'][0]['badge'] === null
+    && $groups[0]['cards'][1]['badge']['tone'] === 'neutral' && str_contains($groups[0]['cards'][1]['badge']['text'], '3') && $groups[0]['cards'][1]['description'] !== null);
+$overview->addFigure('x.broken', null, '/admin/pages', 'core.pages.manage', fn () => throw new RuntimeException('broken'));
+check('dashboard figures: a failing figure does not push out those of the core', count($overview->figures($overviewApp)) === 1);
+$overview->addFigure('x.own', null, '/admin/roles', 'core.roles.manage', fn () => ['label_key' => 'core.admin.menu.roles']);
+check('dashboard figures: one of an extension replaces those of the core', array_column($overview->figures($overviewApp), 'path') === ['/admin/roles']);
+$overviewApp->addAdminSearch('core.admin.menu.accounts', 'core.accounts.manage', fn (string $query) => [['label' => 'Treffer ' . $query, 'path' => '/x']], 'core.admin.menu.accounts');
+$overviewApp->addAdminSearch('core.admin.menu.media', 'core.accounts.manage', fn () => throw new RuntimeException('broken'));
+$more = Modulento\Core\Support\AdminSearch::search($overviewApp, 'abc')['more'];
+check('admin search: results of an extension are added, a failing one is left out', count($more) === 1 && $more[0]['results'][0]['label'] === 'Treffer abc');
+check('admin search: an extension may word the hint of the box', Modulento\Core\Support\AdminSearch::placeholder($overviewApp) === $overviewApp->translator->trans('core.admin.menu.accounts'));
+unset($_SESSION['account_id']);
+check('admin search: nothing of an extension without its permission', Modulento\Core\Support\AdminSearch::search((function () use ($config, $pdo) {
+    $app = new Modulento\Core\App($config, $pdo);
+    $app->addAdminSearch('x', 'core.accounts.manage', fn () => [['label' => 'geheim', 'path' => '/x']]);
+
+    return $app;
+})(), 'abc')['more'] === []);
+ini_set('error_log', (string) $logBefore);
+
 // --- Dashboard: quick actions and the system health panel -----------------------
 $r = $get('/admin', 3);
 check('dashboard: an administrator sees every quick action', str_contains($r['body'], 'href="/admin/pages/new"') && str_contains($r['body'], 'href="/admin/accounts/new"')

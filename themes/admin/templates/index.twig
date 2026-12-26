@@ -4,7 +4,15 @@
 {% block title %}{{ trans('core.admin.title') }} – {{ site_name }}{% endblock %}
 
 {% block admin %}
-{% include '@admin/_page_header.twig' with {heading: trans('core.admin.dashboard.title'), subtitle: trans('core.admin.dashboard.intro')} only %}
+<h1 class="overview-title">{{ trans('core.admin.dashboard.title') }}</h1>
+
+{% if figures is not empty %}
+    <ul class="overview-figures">
+        {% for figure in figures %}
+            <li><a href="{{ url(figure.path) }}">{{ icons.menu(figure.path, figure.icon) }}<span>{{ figure.text }}</span></a></li>
+        {% endfor %}
+    </ul>
+{% endif %}
 
 {% if action_queue is not empty %}
     <div class="dashboard-banner">
@@ -33,6 +41,28 @@
         </ul>
     </section>
 {% endif %}
+
+{% for group in card_groups %}
+    <section class="overview-group accent-{{ group.accent }}" aria-labelledby="overview-{{ loop.index }}">
+        <h2 id="overview-{{ loop.index }}">{{ group.label }}</h2>
+        <ul class="overview-cards">
+            {% for card in group.cards %}
+                <li>
+                    <a class="overview-card" href="{{ url(card.path) }}">
+                        <span class="overview-icon" aria-hidden="true">{{ icons.menu(card.path, card.icon) }}</span>
+                        <span class="overview-text">
+                            <span class="overview-head">
+                                <span class="overview-label">{{ card.label }}</span>
+                                {% if card.badge %}<span class="overview-badge tone-{{ card.badge.tone }}">{{ card.badge.text }}</span>{% endif %}
+                            </span>
+                            {% if card.description %}<span class="overview-description">{{ card.description }}</span>{% endif %}
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endfor %}
 
 <div class="dashboard-columns">
     <div>

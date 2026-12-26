@@ -14,6 +14,61 @@ use Modulento\Core\App;
  */
 final class CoreDashboard
 {
+    /** Menu entries with a line of their own on the dashboard: "core.admin.overview.desc.<name>". */
+    private const DESCRIBED = [
+        'settings', 'translations', 'payments', 'pages', 'widgets', 'media',
+        'requests', 'offer-page', 'menu', 'design', 'badwords', 'orders',
+        'messages', 'withdrawals', 'reviews', 'account-ratings', 'reports', 'offers',
+        'categories', 'custom-fields', 'providers', 'accounts', 'roles', 'extensions',
+        'modules', 'dashboard-layout', 'themes', 'shop', 'demo-data', 'tasks',
+        'updates', 'backup', 'export', 'docs', 'credits', 'support',
+        'handbook',
+    ];
+
+    /** What the core itself adds to the cards and the key figures of the dashboard (AdminOverview). */
+    public static function registerOverview(App $app): void
+    {
+        $overview = $app->adminOverview;
+        foreach (self::DESCRIBED as $name) {
+            $path = $name === 'handbook' ? '/handbook' : '/admin/' . $name;
+            $overview->addCard($path, 'core.admin.overview.desc.' . $name);
+        }
+        // One round of counting serves every card and the figure.
+        $queue = null;
+        $pending = function (App $app) use (&$queue): array {
+            return $queue ??= array_column(self::actionQueue($app), 'pending', 'path');
+        };
+        foreach (['providers', 'offers', 'requests', 'messages', 'reports'] as $name) {
+            $overview->addCard('/admin/' . $name, null, function (App $app) use ($pending, $name): ?array {
+                $count = $pending($app)['/admin/' . $name] ?? 0;
+
+                return $count > 0 ? ['label_key' => 'core.admin.overview.open', 'replace' => ['count' => $count], 'tone' => 'error'] : null;
+            });
+        }
+        // Reads what the last check found; asking again is systemHealth()'s job.
+        $overview->addCard('/admin/updates', null, function (App $app): ?array {
+            $count = ($app->config['update']['repo'] ?? '') !== '' ? count((new UpdateChecks($app))->available()) : 0;
+
+            return $count > 0 ? ['label_key' => 'core.admin.overview.available', 'replace' => ['count' => $count], 'tone' => 'info'] : null;
+        });
+
+        $overview->addFigure('core.accounts', null, '/admin/accounts', 'core.accounts.manage', function (App $app): array {
+            $count = $app->accounts->list('', 1, 1)['total'];
+
+            return ['label_key' => 'core.admin.overview.accounts' . ($count === 1 ? '_one' : ''), 'replace' => ['count' => $count]];
+        });
+        $overview->addFigure('core.pages', null, '/admin/pages', 'core.pages.manage', function (App $app): array {
+            $count = count($app->pages->all());
+
+            return ['label_key' => 'core.admin.overview.pages' . ($count === 1 ? '_one' : ''), 'replace' => ['count' => $count]];
+        });
+        $overview->addFigure('core.pending', null, '/admin/notices', 'core.admin.access', function (App $app) use ($pending): ?array {
+            $count = array_sum($pending($app));
+
+            return $count > 0 ? ['label_key' => 'core.admin.overview.pending' . ($count === 1 ? '_one' : ''), 'replace' => ['count' => $count]] : null;
+        });
+    }
+
     /**
      * Figures for the areas the account may manage, filtered to the ones
      * actually waiting for a decision - an empty array hides the tile

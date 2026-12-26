@@ -56,6 +56,7 @@ use Modulento\Core\Review\AccountRatings;
 use Modulento\Core\Review\Reviews;
 use Modulento\Core\Subscription\Subscriptions;
 use Modulento\Core\Support\AdminDashboard;
+use Modulento\Core\Support\AdminOverview;
 use Modulento\Core\Support\Modules;
 use Modulento\Core\Support\Auth;
 use Modulento\Core\Support\CurlHttpClient;
@@ -121,6 +122,7 @@ final class App
     public readonly Reports $reports;
     public readonly Modules $modules;
     public readonly AdminDashboard $adminDashboard;
+    public readonly AdminOverview $adminOverview;
     public readonly Avatars $avatars;
     public readonly Branding $branding;
     public readonly Library $media;
@@ -189,6 +191,8 @@ final class App
     private array $adminGroupLabels = [];
     /** @var array<int, array{permission: string, provider: \Closure}> */
     private array $adminNotices = [];
+    /** @var list<array{label_key: string, permission: string, provider: \Closure, placeholder_key: ?string}> */
+    private array $adminSearches = [];
     /** @var list<\Closure> */
     private array $additionalOfferQuotaProviders = [];
     /** @var array<int, array{label_key: string, path: string}> */
@@ -279,6 +283,7 @@ final class App
         $this->reports = new Reports($db);
         $this->modules = new Modules($this->settings);
         $this->adminDashboard = new AdminDashboard($this->settings);
+        $this->adminOverview = new AdminOverview();
         $this->notifications = new Notifications($db, $this->modules);
         $this->subscriptions = new Subscriptions();
         $this->consent = new Consent();
@@ -531,6 +536,18 @@ final class App
     public function addAdminNotice(string $permission, \Closure $provider): void
     {
         $this->adminNotices[] = ['permission' => $permission, 'provider' => $provider];
+    }
+
+    /** One more kind of result for the administration's search box (Registrar::adminSearch()). */
+    public function addAdminSearch(string $labelKey, string $permission, \Closure $provider, ?string $placeholderKey = null): void
+    {
+        $this->adminSearches[] = ['label_key' => $labelKey, 'permission' => $permission, 'provider' => $provider, 'placeholder_key' => $placeholderKey];
+    }
+
+    /** @return list<array{label_key: string, permission: string, provider: \Closure, placeholder_key: ?string}> only what the account may use */
+    public function adminSearches(): array
+    {
+        return array_values(array_filter($this->adminSearches, fn (array $search) => $this->auth->can($search['permission'])));
     }
 
     /**

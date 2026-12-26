@@ -29,6 +29,7 @@
     {# The same script as on the site: a "show" button next to every password field. #}
     <script src="{{ admin_asset('password-toggle.js') }}" defer data-show="{{ trans('core.password.show') }}" data-hide="{{ trans('core.password.hide') }}"></script>
     <script src="{{ admin_asset('header-menu.js') }}" defer></script>
+    <script src="{{ admin_asset('admin-search.js') }}" defer></script>
     {% block head %}{% endblock %}
 </head>
 <body class="layout-{{ admin_layout() }}">

@@ -9,7 +9,7 @@
 <header class="header" data-header>
     <div class="header-bar">
         <a class="brand" href="{{ url('/admin') }}">
-            <span class="brand-mark">{{ icons.icon('brand') }}</span>
+            {% if site_favicon() %}<img class="brand-picture" src="{{ site_favicon() }}" alt="" width="36" height="36">{% else %}<span class="brand-mark">{{ icons.icon('brand') }}</span>{% endif %}
             <span class="brand-name">{{ site_name }}</span>
         </a>
         <nav id="header-nav" class="header-nav" aria-label="{{ trans('core.nav.admin') }}">

@@ -9,11 +9,24 @@
     <section class="card-box">
         <p class="empty">{{ trans('core.admin.search.empty_hint') }}</p>
     </section>
-{% elseif functions is empty and handbook is empty %}
+{% elseif functions is empty and handbook is empty and more is empty %}
     <section class="card-box">
         <p class="empty">{{ trans('core.admin.search.none', {query: query}) }}</p>
     </section>
 {% else %}
+    {% for group in more %}
+        <section class="card-box">
+            <h2>{{ group.label }}</h2>
+            <ul class="search-results">
+                {% for item in group.results %}
+                    <li>
+                        <a href="{{ url(item.path) }}">{{ item.label }}</a>
+                        {% if item.hint is defined and item.hint %}<p class="muted">{{ item.hint }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endfor %}
     {% if functions is not empty %}
         <section class="card-box">
             <h2>{{ trans('core.admin.search.functions') }}</h2>

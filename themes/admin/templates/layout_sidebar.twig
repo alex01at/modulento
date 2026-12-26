@@ -5,7 +5,7 @@
 <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
         <a class="brand" href="{{ url(can('core.admin.access') ? '/admin' : '/account') }}">
-            <span class="brand-mark">{{ icons.icon('brand') }}</span>
+            {% if site_favicon() %}<img class="brand-picture" src="{{ site_favicon() }}" alt="" width="36" height="36">{% else %}<span class="brand-mark">{{ icons.icon('brand') }}</span>{% endif %}
             <span class="brand-name">{{ site_name }}</span>
         </a>
         <button type="button" class="sidebar-close" data-sidebar-close>

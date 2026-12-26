@@ -511,6 +511,70 @@ final class Registrar
     }
 
     /**
+     * A coloured group of cards on the admin dashboard, before the core's
+     * own groups and in the order of these calls. It stays invisible until
+     * adminDashboardCard() puts a menu entry into it that the account sees.
+     *
+     * @param string $accent one of AdminOverview::ACCENTS (blue, green,
+     *        indigo, violet, orange, teal, grey); anything else is grey
+     */
+    public function adminDashboardGroup(string $id, string $labelKey, string $accent = 'blue'): void
+    {
+        $this->app->adminOverview->addGroup($this->prefixed($id, 'Dashboard group'), $labelKey, $accent);
+    }
+
+    /**
+     * What the admin dashboard says about a menu entry. Every entry of the
+     * menu has a card there anyway, with its label, icon and permission;
+     * this adds to it. $path is the entry's own, as given to adminMenu();
+     * an app may also place one of the core's (e.g. "/admin/accounts").
+     *
+     * @param string|Closure(App): ?array{label_key: string, replace?: array<string, scalar>}|null $description
+     *        one short line: a language key, or a closure where it holds a figure
+     * @param ?Closure(App): ?array{label_key: string, replace?: array<string, scalar>, tone?: string} $badge
+     *        runs only when the dashboard is shown; null shows no badge. Tone:
+     *        neutral, info, success, warning, error
+     * @param ?string $group one of this extension's adminDashboardGroup()s,
+     *        or a section of the menu ("system" ...); left out, the entry
+     *        stays in the section it has in the menu
+     * @param ?string $labelKey a title for the card alone, where the menu's
+     *        own would be ambiguous among all the others
+     */
+    public function adminDashboardCard(string $path, string|Closure|null $description = null, ?Closure $badge = null, ?string $group = null, ?string $labelKey = null): void
+    {
+        $this->app->adminOverview->addCard($path, $description, $badge, $group, $labelKey);
+    }
+
+    /**
+     * A key figure in the bar at the top of the admin dashboard, linked to
+     * $path, e.g. "142 active members". As soon as an extension has one to
+     * show, the core's own general figures step back.
+     *
+     * @param ?string $icon the inside of an <svg>, as in adminMenu()
+     * @param Closure(App): ?array{label_key: string, replace?: array<string, scalar>} $data
+     *        runs only when the dashboard is shown, and only for an account
+     *        with $permission; null leaves the figure out
+     */
+    public function adminDashboardFigure(string $id, ?string $icon, string $path, string $permission, Closure $data): void
+    {
+        $this->app->adminOverview->addFigure($this->prefixed($id, 'Dashboard figure'), $icon, $path, $permission, $data);
+    }
+
+    /**
+     * Lets the administration's search box find something of this extension,
+     * e.g. members by name. Only for an account that holds $permission.
+     *
+     * @param Closure(string $query, App): list<array{label: string, path: string, hint?: string}> $provider
+     *        $query is never empty; return a sensible number of matches only
+     * @param ?string $placeholderKey the search box's own hint, where it
+     *        should name what else can be found
+     */
+    public function adminSearch(string $labelKey, string $permission, Closure $provider, ?string $placeholderKey = null): void
+    {
+        $this->app->addAdminSearch($labelKey, $permission, $provider, $placeholderKey);
+    }
+
+    /**
      * Renames one of the menu's own sections, e.g. "marketplace" to
      * something that matches what this app actually calls it ("Jobbörse",
      * "Auction house"). Only for an **app** (never an addon): what "the

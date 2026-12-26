@@ -23,20 +23,49 @@ final class AdminSearch
     /**
      * @return array{
      *     functions: list<array{label: string, path: string, group: string}>,
-     *     handbook: list<array{title: string, slug: string, snippet: string}>
+     *     handbook: list<array{title: string, slug: string, snippet: string}>,
+     *     more: list<array{label: string, results: list<array{label: string, path: string, hint?: string}>}>
      * }
      */
     public static function search(App $app, string $query): array
     {
         $query = trim($query);
         if ($query === '') {
-            return ['functions' => [], 'handbook' => []];
+            return ['functions' => [], 'handbook' => [], 'more' => []];
         }
 
         return [
             'functions' => self::searchFunctions($app, $query),
             'handbook' => self::searchHandbook($app, $query),
+            'more' => self::searchExtensions($app, $query),
         ];
+    }
+
+    /** What the search box says it finds: an extension's own wording where one is given. */
+    public static function placeholder(App $app): string
+    {
+        $own = array_filter(array_column($app->adminSearches(), 'placeholder_key'));
+
+        return $app->translator->trans(reset($own) ?: 'core.admin.search.placeholder');
+    }
+
+    /** @return list<array{label: string, results: list<array{label: string, path: string, hint?: string}>}> */
+    private static function searchExtensions(App $app, string $query): array
+    {
+        $groups = [];
+        foreach ($app->adminSearches() as $search) {
+            try {
+                $results = ($search['provider'])($query, $app);
+            } catch (\Throwable $e) {
+                error_log('Admin search, ' . $search['label_key'] . ': ' . $e->getMessage());
+                continue;
+            }
+            if ($results !== []) {
+                $groups[] = ['label' => $app->translator->trans($search['label_key']), 'results' => $results];
+            }
+        }
+
+        return $groups;
     }
 
     /** @return list<array{label: string, path: string, group: string}> */

@@ -7,7 +7,9 @@
     {% if can('core.admin.access') %}
     <form method="get" action="{{ url('/admin/search') }}" class="topbar-search" role="search">
         <label for="admin-search-q" class="visually-hidden">{{ trans('core.admin.search.title') }}</label>
-        <input id="admin-search-q" type="search" name="q" value="{{ query is defined ? query : '' }}" placeholder="{{ trans('core.admin.search.placeholder') }}">
+        {{ icons.icon('search') }}
+        <input id="admin-search-q" type="search" name="q" value="{{ query is defined ? query : '' }}" placeholder="{{ admin_search_placeholder() }}"
+               data-admin-search data-key="{{ trans('core.admin.search.key') }}">
     </form>
     {% endif %}
     {% for language in locale_urls() %}
@@ -31,6 +33,11 @@
         </div>
         {% endif %}
         {# The same menu as on the site: picture, settings, colour scheme, log out. #}
+        {% set roleNames = account_role_names() %}
+        <span class="topbar-person">
+            <strong>{{ account.display_name ?: account.email }}</strong>
+            <span>{{ (roleNames|slice(0, 1)|merge([site_name]))|join(' • ') }}</span>
+        </span>
         {% include 'layout/_account_menu.twig' %}
     {% endif %}
 </nav>

@@ -97,6 +97,14 @@ final class View
         $this->twig->addFunction(new TwigFunction('locale_dir', fn () => $app->locales->direction($translator->locale())));
         // The request path without its language prefix, e.g. to mark the
         // menu entry of the current page.
+        $this->twig->addFunction(new TwigFunction('admin_search_placeholder', fn (): string => AdminSearch::placeholder($app)));
+        // The names of the logged-in account's roles, for the administration's top bar.
+        $this->twig->addFunction(new TwigFunction('account_role_names', function () use ($app, $auth): array {
+            $stmt = $app->db->prepare('SELECT r.name FROM account_role ar JOIN role r ON r.id = ar.role_id WHERE ar.account_id = :id ORDER BY r.id');
+            $stmt->execute(['id' => (int) ($auth->account()['id'] ?? 0)]);
+
+            return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+        }));
         $this->twig->addFunction(new TwigFunction('current_path', fn () => $app->path));
         $this->twig->addFunction(new TwigFunction(
             'url',

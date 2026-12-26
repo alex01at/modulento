@@ -25,6 +25,8 @@ final class AdminController extends Controller
             // below - this banner is a safety alert, not a dashboard
             // preference, and stays even if that tile is hidden.
             'action_queue' => CoreDashboard::actionQueue($app),
+            'figures' => $app->adminOverview->figures($app),
+            'card_groups' => $app->adminOverview->groups($app),
             'main_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'main')),
             'side_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'side')),
             'setup_steps' => $this->setupSteps(),
