@@ -1900,6 +1900,66 @@ $brand('logo_dark/delete', null);
 check('branding: removing the dark logo falls back to the light one, shown only once', $pdo->query("SELECT value FROM setting WHERE name = 'core.logo_dark'")->fetchColumn() === ''
     && !str_contains($get('/')['body'], 'site-logo-dark'));
 
+$tempFile = function (string $content): string {
+    $file = tempnam(sys_get_temp_dir(), 'img');
+    file_put_contents($file, $content);
+
+    return $file;
+};
+$branded = fn (string $kind) => (string) $pdo->query("SELECT value FROM setting WHERE name = 'core.{$kind}'")->fetchColumn();
+$evilSvg = <<<'SVG'
+<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY ns "http://www.w3.org/2000/svg"><!ENTITY f SYSTEM "file:///etc/passwd">]>
+<svg xmlns="&ns;" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 100" onload="alert(1)">
+<script>alert(2)</script><style>@import url("https://evil.example/a.css"); .a{fill:url(#g)} .b{fill:ur\l(https://evil.example/b)}</style>
+<defs><linearGradient id="g"><stop offset="0" stop-color="#123456"/></linearGradient></defs>
+<foreignObject><body xmlns="http://www.w3.org/1999/xhtml"><iframe src="https://evil.example"/></body></foreignObject>
+<a xlink:href="javascript:alert(3)"><path class="a" d="M0 0h300v100z" ONCLICK="alert(4)" style="fill:url('https://evil.example/c')"/></a>
+<image href="https://evil.example/d.png"/><image href="data:image/png;base64,iVBORw0KGgo="/><use xlink:href="#g"/><use href="https://evil.example/e.svg#x"/>
+<set attributeName="href" to="javascript:alert(5)"/><text>&f;Verein &amp; Co</text><!-- kept out --></svg>
+SVG;
+$brand('logo_light', $tempFile($evilSvg));
+$svgName = $branded('logo_light');
+$svg = (string) @file_get_contents($config['app']['uploads'] . '/branding/' . $svgName);
+check('branding (svg): stored as SVG, with its drawing, styles, own references and embedded pictures', str_ends_with($svgName, '.svg') && str_contains($svg, 'M0 0h300v100z') && str_contains($svg, 'fill:url(#g)')
+    && str_contains($svg, 'xlink:href="#g"') && str_contains($svg, 'data:image/png;base64') && str_contains($svg, 'Verein &amp; Co'));
+check('branding (svg): nothing that runs or loads anything is left', preg_match('/script|alert|onload|onclick|foreignObject|iframe|evil|@import|DOCTYPE|ENTITY|<set|root:|kept out/i', $svg) === 0);
+check('branding (svg): gets a size from its viewBox, so that it keeps its shape', str_contains($svg, 'width="300" height="100"'));
+$body = $get('/')['body'];
+check('branding (svg): the header shows it, link previews leave it out', str_contains($body, 'src="/media/branding/' . $svgName . '"') && !str_contains($body, 'og:image'));
+check('branding (svg): one without namespace is completed, a given size stays', ($bare = Modulento\Core\Support\SvgImage::clean('<svg width="10" height="20" viewBox="0 0 1 2"><path d="M0 0"/></svg>')) !== null
+    && str_contains($bare, 'xmlns="http://www.w3.org/2000/svg"') && str_contains($bare, 'width="10" height="20"'));
+foreach (['broken' => '<svg xmlns="http://www.w3.org/2000/svg"><g></svg>', 'a page with an SVG in it' => '<html><svg xmlns="http://www.w3.org/2000/svg"/></html>'] as $what => $content) {
+    $_SESSION = [];
+    $brand('logo_light', $tempFile($content));
+    check("branding (svg): {$what} is refused, the logo before stays", $branded('logo_light') === $svgName && str_contains($_SESSION['_flash']['error'] ?? '', 'SVG-Datei'));
+}
+
+$png = (string) file_get_contents($makeImage(32, 32));
+$dib = pack('VVVvvVVVVVV', 40, 16, 32, 1, 32, 0, 0, 0, 0, 0, 0) . str_repeat("\x10\x20\x30\xff", 256) . str_repeat("\0", 64);
+$makeIco = function (array $pictures, string $tail = ''): string {
+    $directory = $data = '';
+    foreach ($pictures as [$edge, $picture]) {
+        $directory .= pack('CCCCvvVV', $edge, $edge, 0, 0, 1, 32, strlen($picture), 6 + 16 * count($pictures) + strlen($data));
+        $data .= $picture;
+    }
+
+    return pack('vvv', 0, 1, count($pictures)) . $directory . $data . $tail;
+};
+$isPng = str_starts_with($png, "\x89PNG");
+$icoPictures = $isPng ? [[16, $dib], [32, $png]] : [[16, $dib]];
+$brand('favicon', $tempFile($makeIco($icoPictures, '<?php evil();')));
+$icoName = $branded('favicon');
+check('branding (ico): kept as an icon file with every size, without what was hung on to it', str_ends_with($icoName, '.ico')
+    && file_get_contents($config['app']['uploads'] . '/branding/' . $icoName) === $makeIco($icoPictures) && str_contains($get('/')['body'], '<link rel="icon" href="/media/branding/' . $icoName . '">'));
+foreach (['something other than pictures' => $makeIco([[16, str_repeat('<script>', 40)]]), 'a picture cut short' => substr($makeIco([[16, $dib]]), 0, -400)] as $what => $content) {
+    $_SESSION = [];
+    $brand('favicon', $tempFile($content));
+    check("branding (ico): {$what} is refused", $branded('favicon') === $icoName && ($_SESSION['_flash']['error'] ?? '') !== '');
+}
+$_SESSION = [];
+$brand('logo_light', $tempFile($makeIco([[16, $dib]])));
+check('branding (ico): not for a logo, and the message says what is possible', $branded('logo_light') === $svgName && str_contains($_SESSION['_flash']['error'] ?? '', 'beim Favicon auch ICO'));
+
 $brand('favicon', $makeImage(300, 300));
 $favicon = $pdo->query("SELECT value FROM setting WHERE name = 'core.favicon'")->fetchColumn();
 check('branding: the favicon is linked on site and administration pages', $favicon !== false

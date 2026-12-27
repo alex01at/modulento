@@ -38,7 +38,8 @@
     {% endfor %}
     {# A page overrides this with its own picture, e.g. an offer's first image; the path it gives is made absolute the same way. #}
     {% set page_image %}{% block meta_image %}{{ site_logo('light') }}{% endblock %}{% endset %}
-    {% if page_image %}
+    {# Social networks show no SVG, so a logo of that kind is left out. #}
+    {% if page_image and page_image|trim|slice(-4) != '.svg' %}
         <meta property="og:image" content="{{ site_url }}{{ page_image }}">
         <meta name="twitter:card" content="summary">
         <meta name="twitter:image" content="{{ site_url }}{{ page_image }}">

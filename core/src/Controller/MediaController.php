@@ -12,7 +12,7 @@ namespace Modulento\Core\Controller;
  */
 final class MediaController extends Controller
 {
-    private const TYPES = ['webp' => 'image/webp', 'jpg' => 'image/jpeg', 'png' => 'image/png'];
+    private const TYPES = ['webp' => 'image/webp', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon'];
 
     public function offerImage(array $params): void
     {
@@ -43,10 +43,12 @@ final class MediaController extends Controller
             return;
         }
 
-        header('Content-Type: ' . self::TYPES[pathinfo($file, PATHINFO_EXTENSION)]);
+        $type = pathinfo($file, PATHINFO_EXTENSION);
+        header('Content-Type: ' . self::TYPES[$type]);
         // The name is random and never reused, so the file never changes.
         header('Cache-Control: public, max-age=31536000, immutable');
-        header("Content-Security-Policy: default-src 'none'");
+        // An SVG opened on its own is a document: its styles may apply, nothing in it may run or load.
+        header("Content-Security-Policy: default-src 'none'" . ($type === 'svg' ? "; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox" : ''));
         header('Content-Length: ' . filesize($file));
         readfile($file);
     }

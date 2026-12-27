@@ -69,7 +69,7 @@
                 </p>
                 <form method="post" action="{{ url('/admin/branding/' ~ kind) }}" enctype="multipart/form-data" class="button-row">
                     {{ csrf_field() }}
-                    <input id="branding_{{ kind }}" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
+                    <input id="branding_{{ kind }}" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml,.svg{{ kind == 'favicon' ? ',image/x-icon,image/vnd.microsoft.icon,.ico' }}" required>
                     <button type="submit" class="btn-sm">{{ trans('core.admin.branding.upload') }}</button>
                 </form>
                 {% if own %}

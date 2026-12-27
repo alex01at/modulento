@@ -7,7 +7,8 @@ namespace Modulento\Core\Support;
 /**
  * The site's own look in place of the defaults: a logo (for a light and,
  * optionally, a separate dark background) and a favicon. Like offer
- * pictures they are decoded and written anew - never stored as uploaded -
+ * pictures they are decoded and written anew - never stored as uploaded,
+ * an SVG or ICO file neither (see SvgImage and IcoImage) -
  * and kept outside the web root under a random name. Which file belongs to
  * which kind is recorded in Settings ("core.<kind>"), not in a table of
  * its own: there is at most one of each.
@@ -34,10 +35,7 @@ final class Branding
     public function set(string $kind, array $upload): ?string
     {
         if (!in_array($kind, self::KINDS, true)) {
-            return 'core.offer.image.error.type';
-        }
-        if (!function_exists('imagecreatefromstring') || !function_exists('imagecreatetruecolor')) {
-            return 'core.offer.image.error.unavailable';
+            return 'core.admin.branding.error.type';
         }
         if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_file($upload['tmp_name'] ?? '')) {
             return in_array($upload['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
@@ -50,17 +48,31 @@ final class Branding
 
         // What the file is is read from its content, never from the name
         // or the type the browser claims.
+        $content = (string) file_get_contents($upload['tmp_name']);
+        if (SvgImage::looksLikeOne($content)) {
+            $svg = SvgImage::clean($content);
+
+            return $svg === null || strlen($svg) > self::MAX_BYTES ? 'core.admin.branding.error.svg' : $this->store($kind, 'svg', $svg);
+        }
         $info = @getimagesize($upload['tmp_name']);
+        if ($kind === 'favicon' && $info !== false && $info[2] === IMAGETYPE_ICO) {
+            $ico = IcoImage::rebuild($content);
+
+            return $ico === null ? 'core.admin.branding.error.ico' : $this->store($kind, 'ico', $ico);
+        }
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagecreatetruecolor')) {
+            return 'core.offer.image.error.unavailable';
+        }
         if ($info === false || !in_array($info[2], self::ACCEPTED, true)) {
-            return 'core.offer.image.error.type';
+            return 'core.admin.branding.error.type';
         }
         if ($info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > self::MAX_PIXELS) {
             return 'core.offer.image.error.dimensions';
         }
 
-        $source = @imagecreatefromstring((string) file_get_contents($upload['tmp_name']));
+        $source = @imagecreatefromstring($content);
         if ($source === false) {
-            return 'core.offer.image.error.type';
+            return 'core.admin.branding.error.type';
         }
 
         // A favicon is square; a logo keeps its own shape. Neither is
@@ -71,16 +83,24 @@ final class Branding
             : $this->resized($source, self::LOGO_MAX_EDGE);
 
         $extension = function_exists('imagewebp') ? 'webp' : 'png';
+        ob_start();
+        $written = $extension === 'webp' ? imagewebp($target, null, 90) : imagepng($target, null, 6);
+        $picture = (string) ob_get_clean();
+        imagedestroy($source);
+        imagedestroy($target);
+
+        return $written && $picture !== '' ? $this->store($kind, $extension, $picture) : 'core.offer.image.error.storage';
+    }
+
+    /** Writes the new file, then lets go of the one it replaces. */
+    private function store(string $kind, string $extension, string $content): ?string
+    {
         $name = bin2hex(random_bytes(16));
         if (!is_dir($this->uploadDir) && !@mkdir($this->uploadDir, 0755, true) && !is_dir($this->uploadDir)) {
             return 'core.offer.image.error.storage';
         }
         $path = "{$this->uploadDir}/{$name}.{$extension}";
-        $written = $extension === 'webp' ? imagewebp($target, $path, 90) : imagepng($target, $path, 6);
-        imagedestroy($source);
-        imagedestroy($target);
-
-        if (!$written) {
+        if (@file_put_contents($path, $content) !== strlen($content)) {
             @unlink($path);
 
             return 'core.offer.image.error.storage';
@@ -123,7 +143,7 @@ final class Branding
     /** The file behind a requested name, if the upload code created it. */
     public function path(string $file): ?string
     {
-        if (preg_match('/^[a-f0-9]{32}\.(webp|png)$/', $file) !== 1) {
+        if (preg_match('/^[a-f0-9]{32}\.(webp|png|svg|ico)$/', $file) !== 1) {
             return null;
         }
         $path = $this->uploadDir . '/' . $file;
