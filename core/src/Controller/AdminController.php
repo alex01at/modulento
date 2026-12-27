@@ -16,17 +16,22 @@ final class AdminController extends Controller
         $app = $this->app;
 
         $resolved = array_values(array_filter(array_map(
-            fn (array $widget) => ['template' => $widget['template'], 'zone' => $widget['zone'], 'data' => ($widget['data'])($app)],
+            fn (array $widget) => ['id' => $widget['id'], 'template' => $widget['template'], 'zone' => $widget['zone'], 'data' => ($widget['data'])($app)],
             $app->adminDashboard->visible()
         ), fn (array $widget) => $widget['data'] !== []));
 
+        // As with the figures: the core's general charts step back once an
+        // extension has one of its own to show.
+        $charts = array_filter($resolved, fn (array $widget) => $widget['zone'] === 'charts');
+        $ownCharts = array_filter($charts, fn (array $widget) => !str_starts_with($widget['id'], 'core.'));
+
         $this->render('@admin/index.twig', [
-            // Independent of the "Zu erledigen" tile's own show/hide setting
-            // below - this banner is a safety alert, not a dashboard
-            // preference, and stays even if that tile is hidden.
-            'action_queue' => CoreDashboard::actionQueue($app),
+            // What waits for a decision is a safety alert, not a dashboard
+            // preference: whoever hides the "Zu erledigen" tile gets this
+            // banner instead.
+            'action_queue' => in_array('core.action_queue', $app->adminDashboard->hiddenIds(), true) ? CoreDashboard::actionQueue($app) : [],
             'figures' => $app->adminOverview->figures($app),
-            'card_groups' => $app->adminOverview->groups($app),
+            'chart_widgets' => array_values($ownCharts !== [] ? $ownCharts : $charts),
             'main_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'main')),
             'side_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'side')),
             'setup_steps' => $this->setupSteps(),
@@ -38,7 +43,7 @@ final class AdminController extends Controller
     {
         $app = $this->app;
         $hidden = $app->adminDashboard->hiddenIds();
-        $zones = ['main' => [], 'side' => []];
+        $zones = ['charts' => [], 'main' => [], 'side' => []];
         foreach ($app->adminDashboard->effectiveOrder() as $id) {
             $widget = $app->adminDashboard->all()[$id] ?? null;
             if ($widget !== null) {
@@ -106,26 +111,26 @@ final class AdminController extends Controller
     }
 
     /**
-     * One section of the menu as tiles: where the top-level entries of the
-     * header layout lead. A section the account sees nothing of does not
+     * One section of the menu as cards in coloured groups, with the key
+     * figures that belong to it: where the section's own entry in the menu
+     * leads. A section the account sees nothing of does not
      * exist for it.
      */
     public function section(array $params): void
     {
-        $items = array_values(array_filter(
-            $this->app->adminMenu(),
-            fn (array $item) => $item['group'] === $params['id'] && $this->app->auth->can($item['permission'])
-        ));
+        $id = (string) $params['id'];
+        $groups = $this->app->adminOverview->groups($this->app, $id);
 
-        if ($items === []) {
+        if ($groups === []) {
             http_response_code(404);
             $this->render('error.twig', ['status' => 404, 'message_key' => 'core.error.not_found']);
             return;
         }
 
         $this->render('@admin/section.twig', [
-            'group' => ['id' => $params['id'], 'label_key' => 'core.admin.group.' . $params['id']],
-            'items' => $items,
+            'section' => ['id' => $id, 'label_key' => $this->app->adminMenuGroupLabels()[$id] ?? 'core.admin.group.' . $id],
+            'figures' => $this->app->adminOverview->figures($this->app, $id),
+            'card_groups' => $groups,
         ]);
     }
 

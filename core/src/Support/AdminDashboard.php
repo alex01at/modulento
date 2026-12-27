@@ -15,15 +15,18 @@ use Closure;
  * also von selbst (am Ende ihrer Zone) auf, ohne dass jemand das freischalten
  * müsste.
  *
- * Eine Kachel gehört zu einer von zwei Zonen ('main'/'side', die zwei Spalten
- * von index.twig); die Reihenfolge wird nur innerhalb derselben Zone
+ * Eine Kachel gehört zu einer von drei Zonen ('charts', die Reihe mit den
+ * Diagrammen, und 'main'/'side', die zwei Spalten darunter); die Reihenfolge wird nur innerhalb derselben Zone
  * verändert - eine Kachel kann nicht die Zone wechseln, das feste
- * zweispaltige Layout bleibt so einfach wie es ist.
+ * Layout bleibt so einfach wie es ist.
  */
 final class AdminDashboard
 {
     private const ORDER_SETTING = 'core.admin_dashboard_order';
     private const HIDDEN_SETTING = 'core.admin_dashboard_hidden';
+
+    /** Kern-Kacheln, die erst jemand einschalten muss - das Dashboard soll von sich aus schlank sein. */
+    private const HIDDEN_BY_DEFAULT = ['core.quick_actions'];
 
     /** @var array<string, array{label_key: string, template: string, data: Closure, zone: string}> */
     private array $widgets = [];
@@ -58,7 +61,7 @@ final class AdminDashboard
     public function hiddenIds(): array
     {
         return array_values(array_intersect(
-            array_filter(explode(',', $this->settings->get(self::HIDDEN_SETTING, ''))),
+            array_filter(explode(',', $this->settings->get(self::HIDDEN_SETTING, implode(',', self::HIDDEN_BY_DEFAULT)))),
             array_keys($this->widgets)
         ));
     }

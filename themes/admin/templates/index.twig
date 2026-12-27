@@ -7,9 +7,19 @@
 <h1 class="overview-title">{{ trans('core.admin.dashboard.title') }}</h1>
 
 {% if figures is not empty %}
-    <ul class="overview-figures">
+    <ul class="stat-tiles">
         {% for figure in figures %}
-            <li><a href="{{ url(figure.path) }}">{{ icons.menu(figure.path, figure.icon) }}<span>{{ figure.text }}</span></a></li>
+            <li>
+                <a class="stat-tile" href="{{ url(figure.path) }}">
+                    <span class="stat-tile-icon" aria-hidden="true">{{ icons.menu(figure.path, figure.icon) }}</span>
+                    {% if figure.value is not null %}
+                        <span class="stat-tile-value">{{ figure.value }}</span>
+                        <span class="stat-tile-caption">{{ figure.caption }}</span>
+                    {% else %}
+                        <span class="stat-tile-text">{{ figure.text }}</span>
+                    {% endif %}
+                </a>
+            </li>
         {% endfor %}
     </ul>
 {% endif %}
@@ -20,7 +30,7 @@
             <span class="dashboard-icon dashboard-icon-warning" aria-hidden="true">{{ icons.icon('warning') }}</span>
             <p><strong>{{ trans('core.admin.dashboard.banner', {count: action_queue|length}) }}</strong></p>
         </div>
-        <a href="#action-queue" class="btn-sm">{{ trans('core.admin.dashboard.banner_link') }}</a>
+        <a href="{{ url('/admin/notices') }}" class="btn-sm">{{ trans('core.admin.dashboard.banner_link') }}</a>
     </div>
 {% endif %}
 
@@ -42,27 +52,13 @@
     </section>
 {% endif %}
 
-{% for group in card_groups %}
-    <section class="overview-group accent-{{ group.accent }}" aria-labelledby="overview-{{ loop.index }}">
-        <h2 id="overview-{{ loop.index }}">{{ group.label }}</h2>
-        <ul class="overview-cards">
-            {% for card in group.cards %}
-                <li>
-                    <a class="overview-card" href="{{ url(card.path) }}">
-                        <span class="overview-icon" aria-hidden="true">{{ icons.menu(card.path, card.icon) }}</span>
-                        <span class="overview-text">
-                            <span class="overview-head">
-                                <span class="overview-label">{{ card.label }}</span>
-                                {% if card.badge %}<span class="overview-badge tone-{{ card.badge.tone }}">{{ card.badge.text }}</span>{% endif %}
-                            </span>
-                            {% if card.description %}<span class="overview-description">{{ card.description }}</span>{% endif %}
-                        </span>
-                    </a>
-                </li>
-            {% endfor %}
-        </ul>
-    </section>
-{% endfor %}
+{% if chart_widgets is not empty %}
+    <div class="dashboard-charts">
+        {% for widget in chart_widgets %}
+            {% include widget.template with widget.data only %}
+        {% endfor %}
+    </div>
+{% endif %}
 
 <div class="dashboard-columns">
     <div>
@@ -70,7 +66,7 @@
             {% include widget.template with widget.data %}
         {% endfor %}
 
-        {% if main_widgets is empty and side_widgets is empty %}
+        {% if main_widgets is empty and side_widgets is empty and chart_widgets is empty %}
             <section class="card-box">
                 {% if admin_menu is empty %}
                     <p>{{ trans('core.admin.intro') }}</p>

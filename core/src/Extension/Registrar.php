@@ -12,6 +12,7 @@ use Modulento\Core\Cookie\ConsentProvider;
 use Modulento\Core\Order\OrderFlow;
 use Modulento\Core\Order\PaymentMethod;
 use Modulento\Core\Subscription\SubscriptionProvider;
+use Modulento\Core\Support\AdminChart;
 use Modulento\Core\Support\Router;
 
 /**
@@ -350,6 +351,25 @@ final class Registrar
     }
 
     /**
+     * A small column chart on the admin dashboard, one column per month. A
+     * tile like those of adminDashboardSection(), so it can be hidden and
+     * moved, but the core draws it. $data returns "months" (AdminChart::months()),
+     * "series" (one or two, each with "label_key" and one value per month,
+     * nothing below zero), and optionally "money" (the values are cents),
+     * "path" and "link_key". An empty array, or only zeros, shows nothing.
+     * As soon as an extension has a chart to show, the core's step back.
+     *
+     * @param Closure(App): array<string, mixed> $data
+     */
+    public function adminDashboardChart(string $id, string $labelKey, Closure $data): void
+    {
+        $this->app->adminDashboard->register(
+            $this->prefixed($id, 'Admin dashboard chart'), $labelKey, '@admin/dashboard/chart.twig',
+            fn (App $app): array => AdminChart::prepare($app, $labelKey, $data($app)), 'charts'
+        );
+    }
+
+    /**
      * An entry in the logged-in account's own navigation, e.g. a profile
      * page the extension adds. $visible, if given, is checked on every
      * request - e.g. jobs' own "Firmenprofil" link only for an employer
@@ -511,7 +531,7 @@ final class Registrar
     }
 
     /**
-     * A coloured group of cards on the admin dashboard, before the core's
+     * A coloured group of cards on the page of a menu section, before the core's
      * own groups and in the order of these calls. It stays invisible until
      * adminDashboardCard() puts a menu entry into it that the account sees.
      *
@@ -524,15 +544,15 @@ final class Registrar
     }
 
     /**
-     * What the admin dashboard says about a menu entry. Every entry of the
-     * menu has a card there anyway, with its label, icon and permission;
+     * What the page of its section says about a menu entry. Every entry of
+     * the menu has a card there anyway, with its label, icon and permission;
      * this adds to it. $path is the entry's own, as given to adminMenu();
      * an app may also place one of the core's (e.g. "/admin/accounts").
      *
      * @param string|Closure(App): ?array{label_key: string, replace?: array<string, scalar>}|null $description
      *        one short line: a language key, or a closure where it holds a figure
      * @param ?Closure(App): ?array{label_key: string, replace?: array<string, scalar>, tone?: string} $badge
-     *        runs only when the dashboard is shown; null shows no badge. Tone:
+     *        runs only when that page is shown; null shows no badge. Tone:
      *        neutral, info, success, warning, error
      * @param ?string $group one of this extension's adminDashboardGroup()s,
      *        or a section of the menu ("system" ...); left out, the entry
@@ -546,13 +566,15 @@ final class Registrar
     }
 
     /**
-     * A key figure in the bar at the top of the admin dashboard, linked to
-     * $path, e.g. "142 active members". As soon as an extension has one to
+     * A key figure on the admin dashboard, and above the cards of the
+     * section $path belongs to, e.g. "142 active members". As soon as an extension has one to
      * show, the core's own general figures step back.
      *
      * @param ?string $icon the inside of an <svg>, as in adminMenu()
-     * @param Closure(App): ?array{label_key: string, replace?: array<string, scalar>} $data
-     *        runs only when the dashboard is shown, and only for an account
+     * @param Closure(App): ?array{label_key: string, replace?: array<string, scalar>, value?: scalar, caption_key?: string} $data
+     *        "label_key" is the whole phrase; "value" and "caption_key" give
+     *        the dashboard the number large and its caption below it. It
+     *        runs only when it is shown, and only for an account
      *        with $permission; null leaves the figure out
      */
     public function adminDashboardFigure(string $id, ?string $icon, string $path, string $permission, Closure $data): void

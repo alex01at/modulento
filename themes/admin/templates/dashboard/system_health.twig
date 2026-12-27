@@ -3,13 +3,6 @@
     <dl class="dashboard-health">
         <dt>{{ trans('core.admin.dashboard.health_version') }}</dt>
         <dd>{{ health.version }}</dd>
-        <dt>{{ trans('core.admin.dashboard.health_accounts') }}</dt>
-        <dd>{{ health.account_count }}</dd>
-        <dt>{{ trans('core.admin.dashboard.health_extensions') }}</dt>
-        <dd>
-            {{ health.apps is empty ? trans('core.admin.dashboard.health_no_app') : health.apps|join(', ') }}
-            {% if health.addons is not empty %}· {{ health.addons|join(', ') }}{% endif %}
-        </dd>
         <dt>{{ trans('core.admin.dashboard.health_cron') }}</dt>
         <dd>{{ health.cron_last ?? trans('core.admin.tasks.never') }}</dd>
     </dl>

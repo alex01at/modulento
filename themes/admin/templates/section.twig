@@ -1,20 +1,35 @@
 {% extends '@admin/layout.twig' %}
 {% import '@admin/_icons.twig' as icons %}
 
-{% block title %}{{ trans(group.label_key) }} – {{ trans('core.admin.title') }} – {{ site_name }}{% endblock %}
+{% block title %}{{ trans(section.label_key) }} – {{ trans('core.admin.title') }} – {{ site_name }}{% endblock %}
 
-{# One section of the menu as tiles, the content of the header layout's top-level entries. #}
+{# One section of the menu as cards in coloured groups: where the section's
+   own entry in the menu leads. #}
 {% block admin %}
-{% include '@admin/_page_header.twig' with {heading: trans(group.label_key)} only %}
+{% include '@admin/_page_header.twig' with {heading: trans(section.label_key)} only %}
 
-<ul class="tiles">
-    {% for item in items %}
-        <li>
-            <a class="tile" href="{{ url(item.path) }}">
-                <span class="tile-icon">{{ icons.menu(item.path, item.icon ?? null) }}</span>
-                <span class="tile-label">{{ trans(item.label_key) }}</span>
-            </a>
-        </li>
-    {% endfor %}
-</ul>
+{% include '@admin/_figures.twig' with {figures: figures} only %}
+
+{% for group in card_groups %}
+    <section class="overview-group accent-{{ group.accent }}" aria-labelledby="overview-{{ loop.index }}">
+        {# A single group would only repeat the title of the page. #}
+        <h2 id="overview-{{ loop.index }}"{% if card_groups|length == 1 %} class="visually-hidden"{% endif %}>{{ group.label }}</h2>
+        <ul class="overview-cards">
+            {% for card in group.cards %}
+                <li>
+                    <a class="overview-card" href="{{ url(card.path) }}">
+                        <span class="overview-icon" aria-hidden="true">{{ icons.menu(card.path, card.icon) }}</span>
+                        <span class="overview-text">
+                            <span class="overview-head">
+                                <span class="overview-label">{{ card.label }}</span>
+                                {% if card.badge %}<span class="overview-badge tone-{{ card.badge.tone }}">{{ card.badge.text }}</span>{% endif %}
+                            </span>
+                            {% if card.description %}<span class="overview-description">{{ card.description }}</span>{% endif %}
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endfor %}
 {% endblock %}

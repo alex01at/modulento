@@ -1,0 +1,34 @@
+{# Columns per month (Support/AdminChart). Heights are SVG attributes, not
+   styles (CSP); the values are shown on hover, and as a table for everyone. #}
+<section class="card-box chart">
+    <div class="dashboard-section-head">
+        <h2>{{ trans(title_key) }}</h2>
+        {% if path and link_key %}<a href="{{ url(path) }}">{{ trans(link_key) }}</a>{% endif %}
+    </div>
+    {% if series|length > 1 %}
+        <ul class="chart-legend">
+            {% for label_key in series %}<li><span class="chart-key chart-series-{{ loop.index }}" aria-hidden="true"></span>{{ trans(label_key) }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+    <div class="chart-plot" aria-hidden="true">
+        <span class="chart-top">{{ top }}</span>
+        {% for column in columns %}
+            <div class="chart-column">
+                <div class="chart-bars">
+                    {% for bar in column.bars %}
+                        <svg class="chart-bar chart-series-{{ loop.index }}">{% if bar.height > 0 %}<rect x="0" y="{{ 100 - bar.height }}%" width="100%" height="110%" rx="4"/>{% endif %}</svg>
+                    {% endfor %}
+                </div>
+                <span class="chart-label">{{ column.label }}</span>
+                <span class="chart-tip"><strong>{{ column.title }}</strong>{% for bar in column.bars %}<span>{% if series|length > 1 %}<span class="chart-key chart-series-{{ loop.index }}"></span>{% endif %}{{ bar.text }}</span>{% endfor %}</span>
+            </div>
+        {% endfor %}
+    </div>
+    <details class="chart-table">
+        <summary>{{ trans('core.admin.chart.table') }}</summary>
+        <table>
+            <thead><tr><th scope="col">{{ trans('core.admin.chart.month') }}</th>{% for label_key in series %}<th scope="col">{{ trans(label_key) }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for column in columns %}<tr><th scope="row">{{ column.title }}</th>{% for bar in column.bars %}<td>{{ bar.text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+    </details>
+</section>

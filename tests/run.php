@@ -3353,17 +3353,24 @@ $pdo->exec("DELETE FROM provider WHERE id = 950");
 $pdo->exec("DELETE FROM account WHERE email = 'queue-test@example.test'");
 $pdo->exec("DELETE FROM role_permission WHERE role_id = {$roleId} AND permission IN ('core.admin.access', 'core.orders.manage')");
 
-// --- Dashboard: key figures and the cards of every menu entry (AdminOverview) ---
+// --- Sections: the cards of every menu entry; dashboard: figures and charts (AdminOverview, AdminChart) ---
 $r = $get('/admin', 3);
-preg_match_all('/class="overview-card" href="([^"]+)"/', $r['body'], $cards);
+$sectionPages = implode('', array_map(fn (string $id): string => $get('/admin/section/' . $id, 3)['body'], Modulento\Core\App::ADMIN_GROUPS));
+check('dashboard: stays lean, the cards are on the pages of the sections', !str_contains($r['body'], 'overview-card') && str_contains($r['body'], 'class="stat-tiles"'));
+preg_match_all('/class="overview-card" href="([^"]+)"/', $sectionPages, $cards);
 preg_match_all('/<div role="group".*?<\/div>/s', $r['body'], $menus);
 preg_match_all('/<a href="([^"]+)"/', implode('', $menus[0]), $entries);
+check('sidebar: every section leads to its page', in_array('/admin/section/content', $entries[1], true) && in_array('/admin/section/system', $entries[1], true));
+$entries[1] = array_values(array_filter($entries[1], fn (string $path) => !str_starts_with($path, '/admin/section/')));
 sort($cards[1]);
 sort($entries[1]);
 check('dashboard cards: every entry of the menu has exactly one card', count($cards[1]) > 20 && $cards[1] === $entries[1]);
-check('dashboard cards: with a description, in a coloured group, help together with system', str_contains($r['body'], 'Startseite &amp; Inhaltsseiten bearbeiten')
-    && str_contains($r['body'], 'overview-group accent-grey') && str_contains($r['body'], 'System &amp; Support'));
-check('dashboard figures: the core shows its own while no extension has any', preg_match('/overview-figures.*?\d+ Konten.*?<\/ul>/s', $r['body']) === 1);
+check('dashboard cards: with a description, in a coloured group, help together with system', str_contains($sectionPages, 'Startseite &amp; Inhaltsseiten bearbeiten')
+    && str_contains($sectionPages, 'overview-group accent-grey') && str_contains($sectionPages, 'System &amp; Support'));
+check('dashboard figures: the core shows its own while no extension has any', preg_match('/stat-tile-value">\d+<\/span>\s*<span class="stat-tile-caption">Konten</', $r['body']) === 1);
+check('section: the figures that belong to it stand above its cards', preg_match('/overview-figures.*?\d+ Konten.*?<\/ul>/s', $get('/admin/section/people', 3)['body']) === 1
+    && !str_contains($get('/admin/section/content', 3)['body'], ' Konten<'));
+check('dashboard chart: new accounts per month, without inline styles', str_contains($r['body'], 'Neue Konten pro Monat') && substr_count($r['body'], 'class="chart-column"') % 12 === 0 && !str_contains($r['body'], 'style='));
 check('dashboard cards: every described entry has its text in German and English', (function () use ($config): bool {
     $de = require $config['app']['root'] . '/core/lang/de.php';
     $en = require $config['app']['root'] . '/core/lang/en.php';
@@ -3372,8 +3379,8 @@ check('dashboard cards: every described entry has its text in German and English
     return array_filter($described, fn (string $name) => !isset($de['core.admin.overview.desc.' . $name], $en['core.admin.overview.desc.' . $name])) === [];
 })());
 $pdo->exec("INSERT INTO role_permission VALUES ({$roleId}, 'core.admin.access'), ({$roleId}, 'core.pages.manage')");
-$r = $get('/admin', 1);
-check('dashboard cards: only what the account may open', str_contains($r['body'], 'class="overview-card" href="/admin/pages"') && !str_contains($r['body'], 'class="overview-card" href="/admin/accounts"')
+$r = $get('/admin/section/content', 1);
+check('dashboard cards: only what the account may open', $get('/admin/section/people', 1)['status'] === 404 && !str_contains($get('/admin', 1)['body'], 'Neue Konten pro Monat') && str_contains($r['body'], 'class="overview-card" href="/admin/pages"') && !str_contains($r['body'], 'class="overview-card" href="/admin/accounts"')
     && !preg_match('/overview-figures.*?Konten.*?<\/ul>/s', $r['body']));
 $pdo->exec("DELETE FROM role_permission WHERE role_id = {$roleId} AND permission IN ('core.admin.access', 'core.pages.manage')");
 
@@ -3404,6 +3411,15 @@ $overview->addFigure('x.broken', null, '/admin/pages', 'core.pages.manage', fn (
 check('dashboard figures: a failing figure does not push out those of the core', count($overview->figures($overviewApp)) === 1);
 $overview->addFigure('x.own', null, '/admin/roles', 'core.roles.manage', fn () => ['label_key' => 'core.admin.menu.roles']);
 check('dashboard figures: one of an extension replaces those of the core', array_column($overview->figures($overviewApp), 'path') === ['/admin/roles']);
+check('dashboard figures: a section shows only those that lead into it', $overview->figures($overviewApp, 'content') === [] && count($overview->figures($overviewApp, 'people')) === 1);
+$overviewApp->addAdminMenu('core.admin.menu.accounts', '/admin/accounts', 'core.accounts.manage', 'people');
+check('section cards: what an app leaves over is "more", not the title of the page again', array_column($overview->groups($overviewApp, 'people'), 'label', 'id')['people'] === $overviewApp->translator->trans('core.admin.group.more'));
+check('section cards: filtered by the menu, whatever group a card is in', array_column($overview->groups($overviewApp, 'people'), 'id') === ['x.first', 'people']);
+check('dashboard chart: twelve months up to now, across the turn of the year', count(Modulento\Core\Support\AdminChart::months()) === 12 && Modulento\Core\Support\AdminChart::months(13)[0] === gmdate('Y') - 1 . '-' . gmdate('m')
+    && array_slice(Modulento\Core\Support\AdminChart::months(), -1) === [gmdate('Y-m')]);
+$chart = Modulento\Core\Support\AdminChart::prepare($overviewApp, 'x', ['months' => ['2026-01', '2026-02'], 'money' => true, 'series' => [['label_key' => 'a', 'values' => [120000, 0]], ['label_key' => 'b', 'values' => [50000, 200000]]]]);
+check('dashboard chart: heights against a round top, amounts as money', $chart['columns'][0]['bars'][0]['height'] === 60.0 && $chart['columns'][1]['bars'][1]['height'] === 100.0 && preg_match('/1[.,]200[.,]00/', $chart['columns'][0]['bars'][0]['text']) === 1);
+check('dashboard chart: nothing but zeros shows nothing', Modulento\Core\Support\AdminChart::prepare($overviewApp, 'x', ['months' => ['2026-01'], 'series' => [['label_key' => 'a', 'values' => [0]]]]) === [] && Modulento\Core\Support\AdminChart::prepare($overviewApp, 'x', []) === []);
 $overviewApp->addAdminSearch('core.admin.menu.accounts', 'core.accounts.manage', fn (string $query) => [['label' => 'Treffer ' . $query, 'path' => '/x']], 'core.admin.menu.accounts');
 $overviewApp->addAdminSearch('core.admin.menu.media', 'core.accounts.manage', fn () => throw new RuntimeException('broken'));
 $more = Modulento\Core\Support\AdminSearch::search($overviewApp, 'abc')['more'];
@@ -3420,16 +3436,18 @@ ini_set('error_log', (string) $logBefore);
 
 // --- Dashboard: quick actions and the system health panel -----------------------
 $r = $get('/admin', 3);
+check('dashboard: the quick actions are off until somebody turns them on', !str_contains($r['body'], 'Häufige Aktionen') && preg_match('/value="core.quick_actions"\s*>/', $get('/admin/dashboard-layout', 3)['body']) === 1);
+$post('/admin/dashboard-layout', ['visible' => ['core.quick_actions', 'core.system_health']], 3);
+$r = $get('/admin', 3);
+$pdo->exec("DELETE FROM setting WHERE name = 'core.admin_dashboard_hidden'");
 check('dashboard: an administrator sees every quick action', str_contains($r['body'], 'href="/admin/pages/new"') && str_contains($r['body'], 'href="/admin/accounts/new"')
     && str_contains($r['body'], 'href="/admin/media"') && str_contains($r['body'], 'href="/admin/settings"'));
 $accountCount = (int) $pdo->query('SELECT COUNT(*) FROM account')->fetchColumn();
-check('dashboard: system health shows the dev version, the real account count, and no app while none is enabled',
-    str_contains($r['body'], '>0.0.0<') && str_contains($r['body'], '>' . $accountCount . '<') && str_contains($r['body'], 'Keine App aktiv'));
+check('dashboard: system health shows the dev version',
+    str_contains($r['body'], '>0.0.0<'));
+check('dashboard: the figure of the accounts is the real count', str_contains($r['body'], '<span class="stat-tile-value">' . $accountCount . '</span>'));
 check('dashboard: no cron run yet says so', str_contains($r['body'], 'noch nie'));
 $extensionBefore = $pdo->query("SELECT * FROM extension WHERE id = 'freelancer'")->fetch();
-$pdo->exec("DELETE FROM extension WHERE id = 'freelancer'");
-$pdo->exec("INSERT INTO extension VALUES ('freelancer', '0.1.0', 1)");
-check('dashboard: an enabled app is named', str_contains($get('/admin', 3)['body'], 'freelancer'));
 $pdo->exec("INSERT INTO task_run (name, last_finished_at, last_status) VALUES ('core.notifications.send', '2026-06-01 08:00:00', 'ok')");
 check('dashboard: the last cron run is shown once a task has run', str_contains($get('/admin', 3)['body'], '2026-06-01 08:00:00'));
 $pdo->exec("DELETE FROM task_run");
@@ -4395,7 +4413,7 @@ $pdo->exec('DELETE FROM rate_limit_attempt');
 
 // --- Admin dashboard: show/hide + reorder (AdminDashboard, /admin/dashboard-layout) ---
 $pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
-$allDashboardIds = ['core.action_queue', 'core.recent_orders', 'core.quick_actions', 'core.system_health', 'example.admin_dashboard'];
+$allDashboardIds = ['core.action_queue', 'core.recent_orders', 'core.quick_actions', 'core.system_health', 'core.chart_accounts', 'core.chart_orders', 'example.admin_dashboard'];
 
 check('dashboard-layout: the page needs the settings permission', $get('/admin/dashboard-layout', 1)['status'] === 403);
 $layout = $get('/admin/dashboard-layout', 3);
@@ -4425,10 +4443,10 @@ check('dashboard-layout: move("up") swaps it back', strpos($get('/admin', 3)['bo
 // are empty for this account and never render, so HTML position alone
 // could not tell a real skip from a no-op).
 $orderBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
-check('dashboard-layout: default order is registration order (core first, then the extension)', $orderBefore === 'core.action_queue,core.recent_orders,core.quick_actions,core.system_health,example.admin_dashboard');
+check('dashboard-layout: default order is registration order (core first, then the extension)', $orderBefore === 'core.action_queue,core.recent_orders,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,example.admin_dashboard');
 $post('/admin/dashboard-layout/move', ['id' => 'core.recent_orders', 'direction' => 'down'], 3);
 $orderAfter = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
-check('dashboard-layout: moving "down" skips the two side-zone tiles in between and swaps with the next main-zone one', $orderAfter === 'core.action_queue,example.admin_dashboard,core.quick_actions,core.system_health,core.recent_orders');
+check('dashboard-layout: moving "down" skips the two side-zone tiles in between and swaps with the next main-zone one', $orderAfter === 'core.action_queue,example.admin_dashboard,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,core.recent_orders');
 
 $pdo->exec("DELETE FROM setting WHERE name IN ('core.admin_dashboard_order', 'core.admin_dashboard_hidden')");
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'example'");
@@ -5508,13 +5526,13 @@ check('admin layout: the header bar with its mega menus replaces the sidebar', s
     && str_contains($r['body'], 'class="mega-toggle"') && str_contains($r['body'], 'href="/admin/section/content"') && !str_contains($r['body'], 'id="sidebar"'));
 check('admin layout: the header bar is the same on every administration page', str_contains($get('/admin/settings', 3)['body'], '<body class="layout-header">') && str_contains($get('/admin/roles', 3)['body'], 'data-header'));
 $r = $get('/admin/section/content', 3);
-check('admin layout: a section shows its entries as tiles in the content area', $r['status'] === 200 && str_contains($r['body'], 'class="tiles"')
-    && str_contains($r['body'], 'class="tile" href="/admin/pages"') && str_contains($r['body'], '<h1>Inhalte</h1>'));
+check('admin layout: a section shows its entries as cards in the content area', $r['status'] === 200 && str_contains($r['body'], 'class="overview-cards"')
+    && str_contains($r['body'], 'class="overview-card" href="/admin/pages"') && str_contains($r['body'], '<h1>Inhalte</h1>'));
 // Account 2 gets a limited administrator role for these two checks: the
 // administration, and the pages - but no accounts, roles or settings.
 $pdo->exec("INSERT INTO role_permission VALUES (1, 'core.admin.access'), (1, 'core.pages.manage')");
 check('admin layout: a section without entries for the account does not exist', $get('/admin/section/people', 2)['status'] === 404 && $get('/admin/section/nope', 3)['status'] === 404);
-check('admin layout: a section shows only what the account may open', substr_count($get('/admin/section/help', 2)['body'], 'class="tile" href=') === 3 && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/docs"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/handbook"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/credits"'));
+check('admin layout: a section shows only what the account may open', substr_count($get('/admin/section/help', 2)['body'], 'class="overview-card" href=') === 3 && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/docs"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/handbook"') && str_contains($get('/admin/section/help', 2)['body'], 'href="/admin/credits"'));
 
 // --- Admin search: functions (permission-filtered) and handbook chapters ---
 check('admin search: a function the account may open is found, one it may not is left out', str_contains($get('/admin/search?q=Seiten', 2)['body'], 'href="/admin/pages"')

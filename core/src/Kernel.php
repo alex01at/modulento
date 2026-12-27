@@ -358,6 +358,8 @@ final class Kernel
         $app->adminDashboard->register('core.recent_orders', 'core.admin.dashboard.recent_orders', '@admin/dashboard/recent_orders.twig', fn (App $app) => CoreDashboard::recentOrders($app), 'main');
         $app->adminDashboard->register('core.quick_actions', 'core.admin.dashboard.quick_actions', '@admin/dashboard/quick_actions.twig', fn (App $app) => CoreDashboard::quickActions($app), 'side');
         $app->adminDashboard->register('core.system_health', 'core.admin.dashboard.health', '@admin/dashboard/system_health.twig', fn (App $app) => CoreDashboard::systemHealth($app), 'side');
+        $app->adminDashboard->register('core.chart_accounts', 'core.admin.dashboard.chart.accounts', '@admin/dashboard/chart.twig', fn (App $app) => CoreDashboard::accountsChart($app), 'charts');
+        $app->adminDashboard->register('core.chart_orders', 'core.admin.dashboard.chart.orders', '@admin/dashboard/chart.twig', fn (App $app) => CoreDashboard::ordersChart($app), 'charts');
         CoreDashboard::registerOverview($app);
         if ($modules->enabled('avatars')) {
             $router->get('/media/avatars/{file}', [MediaController::class, 'avatar'], Router::PUBLIC);

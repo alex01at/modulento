@@ -9,13 +9,14 @@ use Modulento\Core\App;
 use Throwable;
 
 /**
- * The overview at the top of the admin dashboard (/admin): a bar of key
- * figures, and every menu entry the account may open as a card, in coloured
- * groups. The cards come from the administration's menu itself, so an entry
+ * What the administration shows about itself: key figures, on the dashboard
+ * (/admin) and above the section they belong to, and on the page of a
+ * section (/admin/section/{id}) every menu entry the account may open as a
+ * card, in coloured groups. The cards come from the administration's menu itself, so an entry
  * is there exactly once and only if its permission and its feature allow it;
  * what is registered here merely adds to an entry (description, badge, group).
  *
- * The closures run only when the dashboard is shown, and one that fails is
+ * The closures run only when their page is shown, and one that fails is
  * logged and left out - a figure must never take the administration down.
  */
 final class AdminOverview
@@ -67,10 +68,12 @@ final class AdminOverview
      * The core's own figures stand in only while no extension has any to
      * show: what counts on a club's or a shop's dashboard is its own.
      *
-     * @return list<array{icon: ?string, path: string, text: string}>
+     * @param ?string $section only the figures that lead into this section of the menu
+     * @return list<array{icon: ?string, path: string, text: string, value: ?string, caption: ?string}>
      */
-    public function figures(App $app): array
+    public function figures(App $app, ?string $section = null): array
     {
+        $paths = $section !== null ? array_column($this->entries($app, $section), 'path') : null;
         $own = $core = [];
         foreach ($this->figures as $id => $figure) {
             $isCore = str_starts_with($id, 'core.');
@@ -79,19 +82,39 @@ final class AdminOverview
             }
             $text = $this->text($app, $id, $figure['data']);
             if ($text !== null) {
-                $entry = ['icon' => $figure['icon'], 'path' => $figure['path'], 'text' => $text['text']];
+                $entry = ['icon' => $figure['icon'], 'path' => $figure['path'], 'text' => $text['text'], 'value' => $text['value'], 'caption' => $text['caption']];
                 $isCore ? $core[] = $entry : $own[] = $entry;
             }
         }
 
-        return $own !== [] ? $own : $core;
+        return array_values(array_filter($own !== [] ? $own : $core, fn (array $entry) => $paths === null || in_array($entry['path'], $paths, true)));
     }
 
     /**
+     * The menu entries the account may open, each path once.
+     *
+     * @return array<string, array<string, mixed>> path => entry
+     */
+    private function entries(App $app, ?string $section): array
+    {
+        $items = [];
+        foreach ($app->adminMenu() as $item) {
+            if (($section === null || $item['group'] === $section) && $app->auth->can($item['permission'])) {
+                $items[$item['path']] ??= $item;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param ?string $section only the entries of this section of the menu;
+     *        whatever group their cards are in - an app may well put its own
+     *        settings under "system"
      * @return list<array{id: string, label: string, accent: string,
      *     cards: list<array{path: string, icon: ?string, label: string, description: ?string, badge: ?array{text: string, tone: string}}>}>
      */
-    public function groups(App $app): array
+    public function groups(App $app, ?string $section = null): array
     {
         $labels = $app->adminMenuGroupLabels();
         $groups = [];
@@ -102,12 +125,7 @@ final class AdminOverview
             $groups[$id] = ['id' => $id, 'label' => $app->translator->trans($labels[$id] ?? ($id === 'system' ? 'core.admin.overview.system' : 'core.admin.group.' . $id)), 'accent' => $accent, 'cards' => []];
         }
 
-        $items = [];
-        foreach ($app->adminMenu() as $item) {
-            if ($app->auth->can($item['permission'])) {
-                $items[$item['path']] ??= $item;
-            }
-        }
+        $items = $this->entries($app, $section);
         // First the entries somebody placed, in that order; then the rest as in the menu.
         $placed = array_keys(array_filter($this->cards, fn (array $card) => isset($groups[$card['group'] ?? ''])));
         $order = array_unique([...array_values(array_intersect($placed, array_keys($items))), ...array_keys($items)]);
@@ -128,10 +146,17 @@ final class AdminOverview
             ];
         }
 
-        return array_values(array_filter($groups, fn (array $group) => $group['cards'] !== []));
+        $groups = array_filter($groups, fn (array $group) => $group['cards'] !== []);
+        // Beside the groups of an app, what is left over would carry the
+        // title of the whole page once more.
+        if ($section !== null && isset($groups[$section]) && count($groups) > 1) {
+            $groups[$section]['label'] = $app->translator->trans('core.admin.group.more');
+        }
+
+        return array_values($groups);
     }
 
-    /** @return array{text: string, tone: string}|null */
+    /** @return array{text: string, tone: string, value: ?string, caption: ?string}|null */
     private function text(App $app, string $id, Closure $data): ?array
     {
         try {
@@ -144,6 +169,9 @@ final class AdminOverview
             return [
                 'text' => $app->translator->trans($result['label_key'], $result['replace'] ?? []),
                 'tone' => in_array($tone, self::TONES, true) ? $tone : 'neutral',
+                // Number and caption apart, for the large tiles of the dashboard.
+                'value' => isset($result['value'], $result['caption_key']) ? (string) $result['value'] : null,
+                'caption' => isset($result['value'], $result['caption_key']) ? $app->translator->trans($result['caption_key']) : null,
             ];
         } catch (Throwable $e) {
             error_log('Admin overview, ' . $id . ': ' . $e->getMessage());

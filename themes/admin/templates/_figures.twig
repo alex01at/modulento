@@ -1,0 +1,9 @@
+{# The key figures as one bar, above the cards of a section. #}
+{% import '@admin/_icons.twig' as icons %}
+{% if figures is not empty %}
+    <ul class="overview-figures">
+        {% for figure in figures %}
+            <li><a href="{{ url(figure.path) }}">{{ icons.menu(figure.path, figure.icon) }}<span>{{ figure.text }}</span></a></li>
+        {% endfor %}
+    </ul>
+{% endif %}
