@@ -132,12 +132,13 @@ final class ShopCatalog
      * the browser, plus a reference to poll checkStatus() with afterwards.
      * $successUrl may contain the literal substring "{reference}" - the
      * license server fills it in, since the reference does not exist yet
-     * when this call is made.
+     * when this call is made. $coupon is a discount code, or empty; one the
+     * server does not take stops the purchase instead of costing the full price.
      *
      * @return array{reference: string, checkout_url: string}
      * @throws \RuntimeException a language key, on anything other than success
      */
-    public function startPurchase(string $productId, string $domain, string $successUrl, string $cancelUrl): array
+    public function startPurchase(string $productId, string $domain, string $successUrl, string $cancelUrl, string $coupon = ''): array
     {
         if ($this->licenseServerUrl === '') {
             throw new RuntimeException('core.admin.shop.error.no_server');
@@ -147,13 +148,15 @@ final class ShopCatalog
             'POST',
             rtrim($this->licenseServerUrl, '/') . '/v1/purchase/start',
             ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
-            json_encode(['product' => $productId, 'domain' => $domain, 'success_url' => $successUrl, 'cancel_url' => $cancelUrl], JSON_UNESCAPED_SLASHES)
+            json_encode(['product' => $productId, 'domain' => $domain, 'success_url' => $successUrl, 'cancel_url' => $cancelUrl]
+                + ($coupon !== '' ? ['coupon' => $coupon] : []), JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)
         );
 
         $body = json_decode($response['body'], true);
         if ($response['status'] !== 200 || !is_array($body) || !is_string($body['reference'] ?? null) || !is_string($body['checkout_url'] ?? null)) {
             throw new RuntimeException(match (is_array($body) ? (string) ($body['error'] ?? '') : '') {
                 'not_for_sale' => 'core.admin.shop.error.not_for_sale',
+                'invalid_coupon' => 'core.admin.shop.error.invalid_coupon',
                 'rate_limited' => 'core.admin.shop.error.rate_limited',
                 default => 'core.admin.shop.error.unreachable',
             });

@@ -63,6 +63,39 @@ final class LicenseServerClient implements ReleaseSource
     }
 
     /**
+     * What the license server makes of a key entered as a master license.
+     * Asked for a product that cannot exist: the server refuses a key sold
+     * for one product (without binding it to this domain), while a master
+     * license passes that check and only then fails for want of a release.
+     *
+     * @return string "ok", "not_master" (a key for one product, or an unknown
+     *         one), "expired", "revoked", "domain_mismatch", "rate_limited",
+     *         or "unreachable" for anything that settles nothing
+     */
+    public function checkMaster(#[\SensitiveParameter] string $key): string
+    {
+        $response = $this->http->request(
+            'POST',
+            rtrim($this->serverUrl, '/') . '/v1/releases/latest',
+            ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+            (string) json_encode(['license_key' => $key, 'product' => LicenseKeys::MASTER_ID, 'domain' => $this->domain], JSON_UNESCAPED_SLASHES)
+        );
+        $body = json_decode($response['body'], true);
+        $error = is_array($body) ? ($body['error'] ?? null) : null;
+
+        // Status and wording together: a gateway's own 502 or 404 page says nothing about the key.
+        return match ([$response['status'], $error]) {
+            [502, 'unreachable'] => 'ok',
+            [404, 'not_found'] => 'not_master',
+            [403, 'expired'] => 'expired',
+            [403, 'revoked'] => 'revoked',
+            [403, 'domain_mismatch'] => 'domain_mismatch',
+            [429, 'rate_limited'] => 'rate_limited',
+            default => 'unreachable',
+        };
+    }
+
+    /**
      * The same lookup as latest(), but for a repository the license server
      * caches without any license key at all (the operator's own free, open
      * extensions and themes - see the server's "public_cache" product

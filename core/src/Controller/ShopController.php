@@ -6,6 +6,7 @@ namespace Modulento\Core\Controller;
 
 use Modulento\Core\Site\SiteUpdates;
 use Modulento\Core\Support\CurlHttpClient;
+use Modulento\Core\Support\LicenseServerClient;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Session;
 use Modulento\Core\Support\ShopCatalog;
@@ -29,6 +30,9 @@ final class ShopController extends Controller
 {
     private const STARTED = 'core.shop.started_purchases';
 
+    /** Fingerprint of the master license the license server has confirmed as one. */
+    private const MASTER_CHECKED = 'core.shop.master_checked';
+
     public function index(array $params): void
     {
         $app = $this->app;
@@ -48,28 +52,79 @@ final class ShopController extends Controller
             $purchase = $status + ['reference' => $reference];
         }
 
+        $masterRefused = $this->dropFalseMaster();
         $masterKey = $app->licenseKeys->findMaster();
 
         $this->render('@admin/shop.twig', [
             'enabled' => (string) ($app->config['update']['license_server'] ?? '') !== '',
             'products' => array_values(array_filter($catalog->fetch(), fn (array $product): bool => !$this->isInstalled($product['id']))),
             'purchase' => $purchase,
+            'coupon_product' => is_string($_GET['coupon'] ?? null) ? $_GET['coupon'] : '',
             'master_license' => $masterKey !== null ? '••••' . substr($masterKey, -4) : null,
+            'master_refused' => $masterRefused,
         ]);
     }
 
-    /** Stores (or replaces) the master license key - no product id of its own, see License\LicenseKeys::saveMaster(). */
+    /**
+     * Stores (or replaces) the master license key, once the license server
+     * has confirmed that it is one: a key for a single product would show
+     * "Install" for everything and then fail for all but that one. No product id of its own, see License\LicenseKeys::saveMaster().
+     */
     public function saveMasterLicense(array $params): void
     {
         $key = trim((string) ($_POST['license_key'] ?? ''));
         if ($key === '') {
             Session::flash('error', $this->trans('core.license.error.invalid'));
+        } elseif (($answer = $this->checkMaster($key)) !== 'ok') {
+            Session::flash('error', $this->trans('core.admin.shop.error.master.' . $answer));
         } else {
             $this->app->licenseKeys->saveMaster($key);
+            $this->app->settings->set(self::MASTER_CHECKED, hash('sha256', $key));
             Session::flash('success', $this->trans('core.admin.shop.master_saved'));
         }
 
         $this->redirect('/admin/shop');
+    }
+
+    /**
+     * A master license stored before keys were checked on entry: asks once,
+     * and takes it out if it is none. Any other answer leaves it alone.
+     *
+     * @return string|null the removed key, masked
+     */
+    private function dropFalseMaster(): ?string
+    {
+        $key = $this->app->licenseKeys->findMaster();
+        if ($key === null || hash_equals($this->app->settings->get(self::MASTER_CHECKED), hash('sha256', $key))) {
+            return null;
+        }
+        $answer = $this->checkMaster($key);
+        if ($answer === 'ok') {
+            $this->app->settings->set(self::MASTER_CHECKED, hash('sha256', $key));
+        }
+        if ($answer !== 'not_master') {
+            return null;
+        }
+        $this->app->licenseKeys->removeMaster();
+
+        return '••••' . substr($key, -4);
+    }
+
+    private function checkMaster(#[\SensitiveParameter] string $key): string
+    {
+        $app = $this->app;
+        $server = (string) ($app->config['update']['license_server'] ?? '');
+        if ($server === '') {
+            return 'unreachable';
+        }
+
+        // The same domain as in App: a different spelling would count as a move.
+        return (new LicenseServerClient(
+            $app->config['update']['license_http'] ?? new CurlHttpClient(),
+            $server,
+            (string) ($app->config['app']['url'] ?? ''),
+            $app->licenseKeys
+        ))->checkMaster($key);
     }
 
     public function removeMasterLicense(array $params): void
@@ -85,7 +140,8 @@ final class ShopController extends Controller
      * license: copies the master key under this product's own id (so it
      * shows up and keeps working under Administration -> Extensions and
      * themes exactly like one entered by hand) and installs
-     * "license:<id>" the same way PackageController::install() does.
+     * "license:<id>" the same way PackageController::install() does. If
+     * that fails, the product keeps the key it had before, or none.
      */
     public function install(array $params): void
     {
@@ -98,6 +154,7 @@ final class ShopController extends Controller
             return;
         }
 
+        $previousKey = $app->licenseKeys->find($productId);
         $repo = $this->catalog()->freeRepo($productId);
         if ($repo === null) {
             $masterKey = $app->licenseKeys->findMaster();
@@ -120,6 +177,9 @@ final class ShopController extends Controller
             }
             Session::flash('success', $this->trans('core.package.installed.' . $result['kind'], ['id' => $result['id'], 'version' => $result['version']]));
         } catch (UpdateException $e) {
+            if (str_starts_with($repo, 'license:') && !$this->isInstalled($productId)) {
+                $previousKey !== null ? $app->licenseKeys->save($productId, $previousKey) : $app->licenseKeys->remove($productId);
+            }
             Session::flash('error', $this->trans($e->messageKey, $e->params));
         }
 
@@ -150,11 +210,13 @@ final class ShopController extends Controller
                 $params['product'],
                 (string) ($app->config['app']['url'] ?? ''),
                 $app->url('/admin/shop', absolute: true) . '?purchase={reference}',
-                $app->url('/admin/shop', absolute: true)
+                $app->url('/admin/shop', absolute: true),
+                mb_substr(trim(is_string($_POST['coupon'] ?? null) ? $_POST['coupon'] : ''), 0, 100)
             );
         } catch (RuntimeException $e) {
             Session::flash('error', $this->trans($e->getMessage()));
-            $this->redirect('/admin/shop');
+            // Back with the field for the code still open, to correct a slip.
+            $this->redirect('/admin/shop' . ($e->getMessage() === 'core.admin.shop.error.invalid_coupon' ? '?coupon=' . rawurlencode($params['product']) : ''));
             return;
         }
 

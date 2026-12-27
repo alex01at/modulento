@@ -6411,10 +6411,56 @@ check('shop install: without a master license, refused with its own error, no ke
 $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (no master yet): the input form shows, not a masked value', str_contains($r['body'], 'id="license_key"') && !str_contains($r['body'], 'Hinterlegt:'));
 
+// The catalog as before, plus the license server's verdict on a key.
+$verdictHttp = fn (int $status, string $body) => new class ($status, $body, $twoProductsHttp()) implements Modulento\Core\Support\HttpClient {
+    public array $asked = [];
+
+    public function __construct(private int $status, private string $body, private FakeLicenseHttp $catalog)
+    {
+    }
+
+    public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+    {
+        if (!str_ends_with($url, '/v1/releases/latest')) {
+            return $this->catalog->request($method, $url, $headers, $body);
+        }
+        $this->asked[] = json_decode((string) $body, true);
+
+        return ['status' => $this->status, 'body' => $this->body];
+    }
+};
+$masterHttp = fn () => $verdictHttp(502, '{"error":"unreachable"}');
+$productKeyHttp = fn () => $verdictHttp(404, '{"error":"not_found"}');
+
+foreach ([
+    'a key for one product' => [404, '{"error":"not_found"}', 'keine Masterlizenz'],
+    'an expired one' => [403, '{"error":"expired"}', 'abgelaufen'],
+    'a revoked one' => [403, '{"error":"revoked"}', 'gesperrt'],
+    'one of another domain' => [403, '{"error":"domain_mismatch"}', 'andere Domain'],
+    'too many attempts' => [429, '{"error":"rate_limited"}', 'Zu viele Versuche'],
+    'a gateway error page' => [502, '<h1>Bad Gateway</h1>', 'nicht prüfen'],
+    'a 404 page' => [404, '<h1>Not Found</h1>', 'nicht prüfen'],
+    'no answer' => [0, '', 'nicht prüfen'],
+    'a release for a product that cannot exist' => [200, '{"version":"1.0.0"}', 'nicht prüfen'],
+] as $what => [$status, $answer, $wording]) {
+    $_SESSION = [];
+    request($pdo, $shopConfig($verdictHttp($status, $answer)), 'POST', '/admin/shop/master', 3, ['license_key' => 'mlk_live_no_master']);
+    check("shop master: {$what} is refused with its reason, nothing stored", str_contains($_SESSION['_flash']['error'] ?? '', $wording) && $app->licenseKeys->findMaster() === null);
+}
+
 $_SESSION = [];
-$masterSaveResponse = request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/master', 3, ['license_key' => 'mlk_live_master_abcdef']);
+$checkHttp = $masterHttp();
+$masterSaveResponse = request($pdo, $shopConfig($checkHttp), 'POST', '/admin/shop/master', 3, ['license_key' => 'mlk_live_master_abcdef']);
 check('shop master: saving redirects back to the shop page', $masterSaveResponse['status'] === 302);
 check('shop master: the key is really stored (found under the reserved master slot)', $app->licenseKeys->findMaster() === 'mlk_live_master_abcdef');
+check('shop master: the server was asked about the key, for a product that cannot exist and with the same domain updates use', $checkHttp->asked === [
+    ['license_key' => 'mlk_live_master_abcdef', 'product' => Modulento\Core\License\LicenseKeys::MASTER_ID, 'domain' => (string) $config['app']['url']],
+]);
+request($pdo, $shopConfig($productKeyHttp()), 'POST', '/admin/shop/master', 3, ['license_key' => 'mlk_live_no_master']);
+check('shop master: a refused key leaves the stored master license alone', $app->licenseKeys->findMaster() === 'mlk_live_master_abcdef');
+$checkHttp = $productKeyHttp();
+request($pdo, $shopConfig($checkHttp), 'GET', '/admin/shop', 3);
+check('shop master: a confirmed one is not asked about again', $checkHttp->asked === [] && $app->licenseKeys->findMaster() !== null);
 
 $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (master on file): shown masked, never in full', str_contains($r['body'], 'Hinterlegt:') && str_contains($r['body'], '••••cdef') && !str_contains($r['body'], 'mlk_live_master_abcdef'));
@@ -6431,7 +6477,10 @@ $pdo->exec("DELETE FROM package WHERE kind = 'extension' AND id = 'exklusiv'");
 check('shop install: no key copied yet under this product\'s own id before the actual attempt', $app->licenseKeys->find('ext-exklusiv') === null);
 $_SESSION = [];
 $installResponse = request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/ext-exklusiv/install', 3, []);
-check('shop install: the master key is copied under the product\'s own id either way - it keeps working under Administration -> Extensions afterwards, exactly like one entered by hand', $app->licenseKeys->find('ext-exklusiv') === 'mlk_live_master_abcdef');
+check('shop install: a failed install leaves no copy of the master key under the product', ($_SESSION['_flash']['error'] ?? '') !== '' && $app->licenseKeys->find('ext-exklusiv') === null);
+$app->licenseKeys->save('ext-exklusiv', 'mlk_live_bought_one');
+request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/ext-exklusiv/install', 3, []);
+check('shop install: a failed install gives the product back the key it had', $app->licenseKeys->find('ext-exklusiv') === 'mlk_live_bought_one');
 check('shop install: redirects back to the shop page, not a crash, regardless of how the install itself turns out (no fixture serves a real licensed release here)', $installResponse['status'] === 302);
 
 $removeResponse = request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/master/remove', 3, []);
@@ -6439,6 +6488,20 @@ check('shop master: removing clears it, findMaster() answers null again', $remov
 $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (master removed): back to "Kaufen" for everything, the input form shows again', str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && str_contains($r['body'], 'id="license_key"'));
 $app->licenseKeys->remove('ext-exklusiv');
+
+// A key stored as master license before keys were checked on entry.
+$app->licenseKeys->saveMaster('mlk_live_old_product_wxyz');
+$r = request($pdo, $shopConfig($verdictHttp(0, '')), 'GET', '/admin/shop', 3);
+check('shop master (stored unchecked): stays while the server does not answer', $app->licenseKeys->findMaster() !== null && str_contains($r['body'], '••••wxyz'));
+$r = request($pdo, $shopConfig($productKeyHttp()), 'GET', '/admin/shop', 3);
+check('shop master (stored unchecked): a key for one product is taken out with a note, everything is for sale again', $app->licenseKeys->findMaster() === null
+    && str_contains($r['body'], '••••wxyz ist keine Masterlizenz') && str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && !str_contains($r['body'], '/ext-exklusiv/install'));
+$app->licenseKeys->saveMaster('mlk_live_old_master');
+$checkHttp = $masterHttp();
+request($pdo, $shopConfig($checkHttp), 'GET', '/admin/shop', 3);
+request($pdo, $shopConfig($checkHttp), 'GET', '/admin/shop', 3);
+check('shop master (stored unchecked): a real one stays and is asked about once', $app->licenseKeys->findMaster() === 'mlk_live_old_master' && count($checkHttp->asked) === 1);
+$app->licenseKeys->removeMaster();
 
 // --- Shop: filter by app, addon and theme, and products named differently --
 $typesHttp = fn (array $ids) => new FakeLicenseHttp(200, json_encode(['products' => array_map(
@@ -6498,6 +6561,17 @@ check('shop buy: sends the product, this installation\'s own domain, and a succe
 $buyFailHttp = new FakeLicenseHttp(404, json_encode(['error' => 'not_for_sale']));
 $r = request($pdo, $shopConfig($buyFailHttp), 'POST', '/admin/shop/nope/buy', 3, []);
 check('shop buy: a product that cannot be bought redirects back with its own error, not a broken page', $r['status'] === 302 && str_contains($_SESSION['_flash']['error'] ?? '', 'nicht (mehr) verkauft'));
+
+check('shop buy: without a discount code none is sent', !array_key_exists('coupon', $sentBody));
+request($pdo, $shopConfig($buyOkHttp), 'POST', '/admin/shop/ext-exklusiv/buy', 3, ['coupon' => ' SOMMER20 ']);
+check('shop buy: a discount code goes along to the server', json_decode($buyOkHttp->lastRequest['body'], true)['coupon'] === 'SOMMER20');
+request($pdo, $shopConfig($buyOkHttp), 'POST', '/admin/shop/ext-exklusiv/buy', 3, ['coupon' => ['x']]);
+check('shop buy: a code that is no text is left out', !array_key_exists('coupon', json_decode($buyOkHttp->lastRequest['body'], true)));
+$badCouponHttp = new FakeLicenseHttp(400, json_encode(['error' => 'invalid_coupon']));
+$r = request($pdo, $shopConfig($badCouponHttp), 'POST', '/admin/shop/ext-exklusiv/buy', 3, ['coupon' => 'FALSCH']);
+check('shop buy: a code the server refuses is named as the reason', $r['status'] === 302 && str_contains($_SESSION['_flash']['error'] ?? '', 'Rabattcode'));
+$body = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop?coupon=ext-exklusiv', 3)['body'];
+check('shop: every product for sale takes a discount code, the field is open where one was refused', substr_count($body, 'name="coupon"') === substr_count($body, '/buy"') && substr_count($body, '<details open') === 1);
 
 check('shop buy: needs its permission', request($pdo, $shopConfig($buyOkHttp), 'POST', '/admin/shop/ext-exklusiv/buy', 1, [])['status'] === 403);
 

@@ -21,6 +21,10 @@
     </section>
 {% endif %}
 
+{% if master_refused %}
+    <p class="flash flash-error">{{ trans('core.admin.shop.master_refused', {masked: master_refused}) }}</p>
+{% endif %}
+
 <section class="card-box">
     <p>{{ trans('core.admin.shop.intro') }}</p>
 
@@ -55,8 +59,14 @@
                             <button type="submit">{{ trans(product.repo ? 'core.admin.shop.install_free' : 'core.admin.shop.install') }}</button>
                         </form>
                     {% else %}
-                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}">
+                        <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}" class="stack-form">
                             {{ csrf_field() }}
+                            <details{{ coupon_product == product.id ? ' open' }}>
+                                <summary>{{ trans('core.admin.shop.coupon_have') }}</summary>
+                                <label for="coupon_{{ product.id }}">{{ trans('core.admin.shop.coupon') }}</label>
+                                <input id="coupon_{{ product.id }}" name="coupon" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                                <small>{{ trans('core.admin.shop.coupon_hint') }}</small>
+                            </details>
                             <button type="submit">{{ trans('core.admin.shop.buy') }}</button>
                         </form>
                     {% endif %}
