@@ -21,7 +21,7 @@
     {% elseif has_catalogue() and not account_default_hidden('become_provider') %}
         <a href="{{ url('/account/provider') }}">{{ trans('core.provider.create') }}</a>
     {% endif %}
-    {% if module('requests') and not account_default_hidden('requests') %}
+    {% if module('requests') and has_marketplace() and not account_default_hidden('requests') %}
         {% if show_provider %}
             <a href="{{ url('/requests') }}">{{ trans('core.request.open.title') }}</a>
             <a href="{{ url('/account/applications') }}">{{ trans('core.request.applications.mine_title') }}</a>
@@ -29,7 +29,7 @@
             <a href="{{ url('/account/requests') }}">{{ trans('core.request.mine.title') }}</a>
         {% endif %}
     {% endif %}
-    {% if module('reviews') %}
+    {% if module('reviews') and has_marketplace() %}
         <a href="{{ url('/account/ratings') }}">{{ trans('core.account_rating.nav') }}</a>
     {% endif %}
     {% for link in account_links() %}

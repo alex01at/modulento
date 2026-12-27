@@ -57,9 +57,11 @@
                 <label for="smtp_username">{{ trans('core.admin.settings.smtp_username') }}</label>
                 <input id="smtp_username" name="smtp_username" value="{{ settings.smtp_username }}" autocomplete="off">
             </div>
+            {# "new-password", not "off": browsers ignore "off" and would fill in the saved sign-in of
+               the administrator, which saving would then store as the password of the mail server. #}
             <div class="field">
                 <label for="smtp_password">{{ trans('core.admin.settings.smtp_password') }}</label>
-                <input id="smtp_password" name="smtp_password" type="password" autocomplete="off"
+                <input id="smtp_password" name="smtp_password" type="password" autocomplete="new-password"
                     placeholder="{{ settings.smtp_password_hint ? trans('core.admin.settings.smtp_password_set', {hint: settings.smtp_password_hint}) : '' }}">
                 <small>{{ trans('core.admin.settings.smtp_password_hint') }}</small>
             </div>
@@ -73,6 +75,11 @@
                     <option value="open" {{ settings.registration == 'open' ? 'selected' }}>{{ trans('core.admin.settings.registration_open') }}</option>
                     <option value="closed" {{ settings.registration == 'closed' ? 'selected' }}>{{ trans('core.admin.settings.registration_closed') }}</option>
                 </select>
+            </div>
+            <div class="field">
+                <label for="currency">{{ trans('core.admin.settings.currency') }}</label>
+                <input id="currency" name="currency" value="{{ settings.currency }}" maxlength="3" pattern="[A-Za-z]{3}" required>
+                <small>{{ trans('core.admin.settings.currency_hint') }}</small>
             </div>
             <div class="field">
                 <label for="poll_seconds">{{ trans('core.admin.settings.poll_seconds') }}</label>
@@ -116,11 +123,6 @@
                     <small>{{ trans('core.admin.settings.request_approval_hint') }}</small>
                 </div>
             {% endif %}
-            <div class="field">
-                <label for="currency">{{ trans('core.admin.settings.currency') }}</label>
-                <input id="currency" name="currency" value="{{ settings.currency }}" maxlength="3" pattern="[A-Za-z]{3}" required>
-                <small>{{ trans('core.admin.settings.currency_hint') }}</small>
-            </div>
         </div>
 
         <h3>{{ trans('core.admin.settings.badges') }}</h3>
@@ -180,7 +182,7 @@
             </div>
             <div class="field">
                 <label for="google_client_secret">{{ trans('core.admin.settings.google_client_secret') }}</label>
-                <input id="google_client_secret" name="google_client_secret" type="password" autocomplete="off"
+                <input id="google_client_secret" name="google_client_secret" type="password" autocomplete="new-password"
                     placeholder="{{ settings.google_client_secret_hint ? trans('core.admin.settings.google_client_secret_set', {hint: settings.google_client_secret_hint}) : '' }}">
                 <small>{{ trans('core.admin.settings.google_client_secret_hint') }}</small>
             </div>

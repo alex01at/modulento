@@ -432,7 +432,7 @@ final class LayoutController extends Controller
                     'fields' => HomeLayout::textFields($extra)[$block['type']] ?? [],
                     'label_key' => $block['label_key'],
                     'deletable' => true,
-                    'add_types' => HomeLayout::typeLabels($extra),
+                    'add_types' => $app->addableBlockTypes(),
                     'permission' => $pageId === null ? 'core.settings.manage' : 'core.pages.manage',
                     'return_path' => $returnPath,
                 ]);

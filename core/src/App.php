@@ -187,6 +187,8 @@ final class App
     private ?View $view = null;
     /** @var array<int, array{label_key: string, path: string, permission: string}> */
     private array $adminMenu = [];
+    /** Entries outside the "marketplace" section that only make sense with one, see hasMarketplace(). */
+    private const MARKETPLACE_PATHS = ['/admin/requests', '/admin/offer-page', '/admin/reviews', '/admin/account-ratings'];
     /** @var array<string, string> menu group id => language key overriding "core.admin.group.<id>" */
     private array $adminGroupLabels = [];
     /** @var array<int, array{permission: string, provider: \Closure}> */
@@ -288,7 +290,7 @@ final class App
         $this->subscriptions = new Subscriptions();
         $this->consent = new Consent();
         $this->badWords = new BadWords($this->settings);
-        $this->homeLayout = new HomeLayout($this->settings, fn (): ?string => $this->themes->activeFile('home-layout.json'));
+        $this->homeLayout = new HomeLayout($this->settings, fn (): ?string => $this->themes->activeFile('home-layout.json'), fn (): bool => $this->hasMarketplace());
         $this->drafts = new Drafts($db, $this->settings, $this->homeLayout, $this->pages, fn (): array => $this->pageBlockTypes());
         $this->widgets = new Widgets($this->settings);
         $this->design = new Design($this->settings);
@@ -498,8 +500,53 @@ final class App
         if ($this->offers->types() !== []) {
             return $this->adminMenu;
         }
+        $hidden = $this->hasMarketplace() ? [] : self::MARKETPLACE_PATHS;
 
-        return array_values(array_filter($this->adminMenu, fn (array $item) => $item['group'] !== 'marketplace'));
+        return array_values(array_filter(
+            $this->adminMenu,
+            fn (array $item) => $item['group'] !== 'marketplace' && !in_array($item['path'], $hidden, true)
+        ));
+    }
+
+    /**
+     * Whether people offer something to each other here at all. A fresh
+     * installation has no app yet and is not taken for a marketplace: menus,
+     * settings and the start page leave out what only one would need. An app
+     * without an offer type of its own (business cards, say) still counts,
+     * unless it hides the provider side altogether, like a club does.
+     * Only about what is shown - routes and data stay as they are. Not to be
+     * asked from an extension's register(): others may not be loaded yet.
+     */
+    public function hasMarketplace(): bool
+    {
+        if ($this->offers->types() !== []) {
+            return true;
+        }
+        if ($this->accountDefaultHidden('provider')) {
+            return false;
+        }
+        foreach ($this->extensions->loaded() as $manifest) {
+            if ($manifest->type === 'app') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The blocks an administrator can add to a page, with the language key of
+     * their name: catalogue blocks only where there is a catalogue. Ones
+     * already on a page stay there either way.
+     *
+     * @return array<string, string>
+     */
+    public function addableBlockTypes(): array
+    {
+        return array_diff_key(
+            HomeLayout::typeLabels($this->pageBlockTypes()),
+            $this->hasMarketplace() ? [] : array_flip(HomeLayout::MARKETPLACE_TYPES)
+        );
     }
 
     /**

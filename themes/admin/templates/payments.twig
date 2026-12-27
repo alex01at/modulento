@@ -42,12 +42,12 @@
         <div class="field-grid">
             <div class="field">
                 <label for="stripe_secret_key">{{ trans('core.admin.payments.stripe.secret_key') }}</label>
-                <input id="stripe_secret_key" name="stripe_secret_key" type="password" value="" maxlength="255" autocomplete="off" {{ not encryption ? 'disabled' }}>
+                <input id="stripe_secret_key" name="stripe_secret_key" type="password" value="" maxlength="255" autocomplete="new-password" {{ not encryption ? 'disabled' }}>
                 <small>{{ stripe.secret_key_hint ? trans('core.admin.payments.key_set', {end: stripe.secret_key_hint}) : trans('core.admin.payments.key_missing') }}</small>
             </div>
             <div class="field">
                 <label for="stripe_webhook_secret">{{ trans('core.admin.payments.stripe.webhook_secret') }}</label>
-                <input id="stripe_webhook_secret" name="stripe_webhook_secret" type="password" value="" maxlength="255" autocomplete="off" {{ not encryption ? 'disabled' }}>
+                <input id="stripe_webhook_secret" name="stripe_webhook_secret" type="password" value="" maxlength="255" autocomplete="new-password" {{ not encryption ? 'disabled' }}>
                 <small>{{ stripe.webhook_secret_hint ? trans('core.admin.payments.key_set', {end: stripe.webhook_secret_hint}) : trans('core.admin.payments.key_missing') }}</small>
             </div>
         </div>

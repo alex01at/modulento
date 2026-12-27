@@ -49,7 +49,7 @@
                     <li><a href="{{ url('/account/provider') }}">{{ trans('core.provider.title') }}</a></li>
                     <li><a href="{{ url('/account/payments') }}">{{ trans('core.payment.settings.title') }}</a></li>
                 {% endif %}
-                {% if module('requests') and not account_default_hidden('requests') %}
+                {% if module('requests') and has_marketplace() and not account_default_hidden('requests') %}
                     {% if show_provider %}
                         <li><a href="{{ url('/requests') }}">{{ trans('core.request.open.title') }}</a></li>
                         <li><a href="{{ url('/account/applications') }}">{{ trans('core.request.applications.mine_title') }}</a></li>

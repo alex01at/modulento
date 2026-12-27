@@ -300,7 +300,7 @@ final class View
         // Every block type offered in the "+" menu, with its language key - home/page only, since the
         // offer page's own block types are fixed (just "text", see block_fields() above).
         $this->twig->addFunction(new TwigFunction('block_types', fn (string $page): array => match ($page) {
-            'home', 'page' => \Modulento\Core\Content\HomeLayout::typeLabels($app->pageBlockTypes()),
+            'home', 'page' => $app->addableBlockTypes(),
             default => ['text' => 'core.offer_page.type.text'],
         }));
         // What a block's own template is included with: "block" itself, plus whatever an
@@ -364,6 +364,8 @@ final class View
         // Seconds between two asks for new messages; 0 switches the asking off (Administration → Settings).
         $this->twig->addFunction(new TwigFunction('poll_seconds', fn (): int => (int) $app->settings->get('core.poll_seconds', '60')));
         $this->twig->addFunction(new TwigFunction('has_catalogue', fn () => $app->offers->types() !== []));
+        // Wider than has_catalogue(): also an app without offer types whose people present themselves.
+        $this->twig->addFunction(new TwigFunction('has_marketplace', fn (): bool => $app->hasMarketplace()));
         // Unlike has_catalogue() (any offer type at all), this is true only
         // once at least one registered type can actually be ordered - an
         // app like jobs has a catalogue (so a provider profile still makes

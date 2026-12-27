@@ -6,6 +6,7 @@ namespace Modulento\Core\Controller;
 
 use Modulento\Core\Support\Branding;
 use Modulento\Core\Support\CoreDashboard;
+use Modulento\Core\Support\Modules;
 use Modulento\Core\Support\News;
 use Modulento\Core\Support\Session;
 use PDO;
@@ -105,7 +106,7 @@ final class AdminController extends Controller
 
     public function modules(array $params): void
     {
-        $modules = $this->app->modules->all();
+        $modules = array_diff_key($this->app->modules->all(), array_flip($this->unlistedModules()));
         $this->render('@admin/modules.twig', ['modules' => array_map(
             fn (string $id, string $key) => ['id' => $id, 'key' => $key, 'enabled' => $this->app->modules->enabled($id)],
             array_keys($modules),
@@ -113,9 +114,18 @@ final class AdminController extends Controller
         )]);
     }
 
+    /** @return string[] */
+    private function unlistedModules(): array
+    {
+        return $this->app->hasMarketplace() ? [] : Modules::MARKETPLACE;
+    }
+
     public function saveModules(array $params): void
     {
         $chosen = is_array($_POST['modules'] ?? null) ? array_filter($_POST['modules'], 'is_string') : [];
+        // What the form did not list stays as it was.
+        $kept = array_filter($this->unlistedModules(), fn (string $id): bool => $this->app->modules->enabled($id));
+        $chosen = array_merge(array_diff($chosen, $this->unlistedModules()), $kept);
         $this->app->modules->save(array_values(array_intersect(array_keys($this->app->modules->all()), $chosen)));
         Session::flash('success', $this->trans('core.admin.modules.saved'));
         $this->redirect('/admin/modules');

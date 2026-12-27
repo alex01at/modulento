@@ -59,7 +59,7 @@
             <input id="client_id" name="client_id" value="{{ paypal.client_id }}" maxlength="255" autocomplete="off" required>
             <label for="secret">{{ trans('core.payment.paypal.secret') }}</label>
             {# Never filled in again: a stored secret is not sent back to a browser. #}
-            <input id="secret" name="secret" type="password" value="" maxlength="255" autocomplete="off" {{ not paypal.has_secret ? 'required' }}>
+            <input id="secret" name="secret" type="password" value="" maxlength="255" autocomplete="new-password" {{ not paypal.has_secret ? 'required' }}>
             <small>{{ trans(paypal.has_secret ? 'core.payment.paypal.secret_set' : 'core.payment.paypal.secret_hint') }}</small>
             <label class="checkbox">
                 <input type="checkbox" name="sandbox" value="1" {{ paypal.sandbox ? 'checked' }}>

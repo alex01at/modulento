@@ -3145,6 +3145,7 @@ $post('/admin/providers/' . $provider(9)['id'] . '/decide', ['decision' => 'appr
 $providerAId = (int) $provider(1)['id'];
 $providerBId = (int) $provider(9)['id'];
 $post('/admin/pages/new', ['status' => 'published', 'role' => 'terms', 'text' => ['de' => $text('AGB')]], 3);
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'"); // an app, so the site counts as a marketplace
 check('requests: an approved provider sees "open requests" in the account nav, a plain account sees "my requests"',
     str_contains($get('/account/settings', 1)['body'], 'Offene Anfragen') && !str_contains($get('/account/settings', 1)['body'], 'Meine Anfragen')
     && str_contains($get('/account/settings', 8)['body'], 'Meine Anfragen') && !str_contains($get('/account/settings', 8)['body'], 'Offene Anfragen')
@@ -3156,6 +3157,7 @@ $applicationRow = fn (string $where = '1 = 1') => $pdo->query("SELECT * FROM req
 $requestForm = ['category_id' => (string) $requestCatId, 'title' => 'Website für Fotostudio', 'description' => 'Ich brauche eine kleine Website mit Galerie.', 'budget_min' => '300', 'budget_max' => '600', 'needed_by' => '2026-12-01'];
 
 check('requests: the module is on by default, with its own nav link and admin menu', str_contains($get('/', null)['body'], 'href="/requests"') && str_contains($get('/admin', 3)['body'], 'href="/admin/requests"'));
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 check('request: needs a login to create one', $get('/account/requests/new', null)['body'] === '');
 $post('/account/requests/new', ['title' => '', 'description' => '', 'category_id' => '0'] + $requestForm, 8);
 check('request: needs a title, description and category', $requestRow() === false);
@@ -4387,6 +4389,7 @@ ini_restore('error_log');
 @unlink($mailLog);
 
 // --- Modules: optional functions of the core ------------------------------------
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'"); // an app, so the site counts as a marketplace
 check('modules: the page needs the settings permission', $get('/admin/modules', 1)['status'] === 403 && $post('/admin/modules', ['modules' => []], 2)['status'] === 403);
 $r = $get('/admin/modules', 3);
 check('modules: everything but the proof of identity is on until switched off', $r['status'] === 200 && substr_count($r['body'], 'name="modules[]"') === 12 && substr_count($r['body'], ' checked') === 11);
@@ -4420,6 +4423,43 @@ check('modules: switched on again, everything is back', str_contains($get('/', n
     && str_contains($get('/account/settings', 2)['body'], 'action="/account/identity"') && $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_enabled'")->fetchColumn() === 'identity');
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 $pdo->exec("DELETE FROM setting WHERE name IN ('core.modules_disabled', 'core.modules_enabled')");
+$pdo->exec('DELETE FROM rate_limit_attempt');
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
+
+// --- Without an app nothing takes the site for a marketplace (App::hasMarketplace()) ---
+$enabledBefore = $pdo->query('SELECT id FROM extension WHERE enabled = 1')->fetchAll(PDO::FETCH_COLUMN);
+$layoutBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn();
+$pdo->exec('UPDATE extension SET enabled = 0');
+$pdo->exec("DELETE FROM setting WHERE name = 'core.home_layout'");
+$adminBody = $get('/admin', 3)['body'];
+$accountBody = $get('/account/settings', 1)['body'];
+check('no app: no requests in the main menu or the account, no ratings either', !str_contains($get('/', null)['body'], 'href="/requests"')
+    && !str_contains($accountBody, 'href="/account/requests"') && !str_contains($accountBody, 'href="/account/ratings"') && !str_contains($get('/account', 1)['body'], 'href="/account/requests"'));
+check('no app: the administration leaves out what only a marketplace needs', array_filter(['requests', 'offer-page', 'reviews', 'account-ratings', 'offers', 'orders'], fn (string $name) => str_contains($adminBody, 'href="/admin/' . $name . '"')) === []
+    && str_contains($adminBody, 'href="/admin/pages"'));
+$settingsBody = $get('/admin/settings', 3)['body'];
+check('no app: no settings tab for providers and offers, the currency is among the general ones', !str_contains($settingsBody, '?tab=catalogue"')
+    && strpos($settingsBody, 'id="currency"') < strpos($settingsBody, 'id="catalogue"'));
+check('no app: the start page begins with its title only, and offers no catalogue blocks', array_column((new Modulento\Core\App($config, $pdo))->homeLayout->blocks(), 'type') === ['hero']
+    && !str_contains($get('/admin/home', 3)['body'], 'value="offers"') && str_contains($get('/admin/home', 3)['body'], 'value="text"'));
+$modulesBody = $get('/admin/modules', 3)['body'];
+check('no app: the modules list leaves the selling ones out', !str_contains($modulesBody, 'value="withdrawal"') && !str_contains($modulesBody, 'value="requests"') && str_contains($modulesBody, 'value="avatars"'));
+$post('/admin/modules', ['modules' => ['avatars']], 3);
+$modulesAfter = new Modulento\Core\Support\Modules(new Modulento\Core\Support\Settings($pdo));
+check('no app: and saving that list does not switch them off unseen', $modulesAfter->enabled('withdrawal') && $modulesAfter->enabled('requests') && $modulesAfter->enabled('avatars') && !$modulesAfter->enabled('inbox'));
+$pdo->exec("DELETE FROM setting WHERE name IN ('core.modules_disabled', 'core.modules_enabled')");
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
+$adminBody = $get('/admin', 3)['body'];
+check('with a selling app everything is there', str_contains($get('/', null)['body'], 'href="/requests"') && str_contains($adminBody, 'href="/admin/requests"') && str_contains($adminBody, 'href="/admin/offers"')
+    && str_contains($get('/admin/settings', 3)['body'], '?tab=catalogue"') && str_contains($get('/admin/modules', 3)['body'], 'value="withdrawal"')
+    && count((new Modulento\Core\Content\HomeLayout(new Modulento\Core\Support\Settings($pdo), null, fn (): bool => true))->blocks()) === 4);
+$pdo->exec('UPDATE extension SET enabled = 0');
+foreach ($enabledBefore as $id) {
+    $pdo->prepare('UPDATE extension SET enabled = 1 WHERE id = ?')->execute([$id]);
+}
+if ($layoutBefore !== false) {
+    $pdo->prepare("INSERT INTO setting (name, value) VALUES ('core.home_layout', ?)")->execute([$layoutBefore]);
+}
 $pdo->exec('DELETE FROM rate_limit_attempt');
 
 // --- Admin dashboard: show/hide + reorder (AdminDashboard, /admin/dashboard-layout) ---
@@ -4657,6 +4697,7 @@ check('packages: uploads cannot be made by an account without the permission', $
 // The home page: its blocks in the order an administrator sets, texts per language, cleaned on the way in.
 $homeBlocks = fn () => json_decode((string) $pdo->query("SELECT value FROM setting WHERE name = 'core.home_layout'")->fetchColumn(), true);
 $idOf = fn (string $type) => array_values(array_filter($homeBlocks() ?? [], fn (array $b) => $b['type'] === $type))[0]['id'] ?? null;
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'"); // an app, so the site counts as a marketplace
 check('home editor: the default page shows a title area and the latest offers, the editor needs its permission', str_contains($get('/', null)['body'], 'Willkommen bei')
     && $get('/admin/home', 3)['status'] === 200 && $get('/admin/home', 1)['status'] === 403);
 $post('/admin/home', ['action' => 'add', 'add_type' => 'text'], 3);
@@ -4688,6 +4729,7 @@ $post('/admin/home', ['action' => 'save', 'blocks' => [$textId => ['texts' => ['
 check('home editor: an unchecked block is not shown', str_contains($get('/', null)['body'], 'Über uns') === false && str_contains($get('/', null)['body'], 'Hallo Testwelt'));
 $post('/admin/home', ['action' => 'delete:' . $textId], 3);
 check('home editor: a block can be removed', $idOf('text') === null);
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'texts' => ['de' => ['title' => 'Hallo']]]]], 3);
 $post('/admin/home', ['action' => 'add', 'add_type' => 'links'], 3);
 $post('/admin/home', ['action' => 'add', 'add_type' => 'image'], 3);
@@ -5286,6 +5328,7 @@ check('home editor: a visitor without the permission cannot change it', !$pdo->q
 // be relabelled, reordered and hidden the same way, but not removed, as they have no path of their own.
 $menuItems = fn () => json_decode((string) $pdo->query("SELECT value FROM setting WHERE name = 'core.custom_menu'")->fetchColumn(), true);
 $customItems = fn () => array_values(array_filter($menuItems() ?? [], fn (array $i) => !str_starts_with($i['id'], 'core.') && !str_starts_with($i['id'], 'ext.')));
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'"); // an app, so the site counts as a marketplace
 check('menu editor: empty at first, the editor needs its permission', ($menuItems() ?? []) === []
     && $get('/admin/menu', 3)['status'] === 200 && $get('/admin/menu', 1)['status'] === 403);
 check('menu editor: the fixed "requests" entry (on by default) is listed, locked, with no delete button of its own',
@@ -5327,18 +5370,21 @@ check('menu editor: an entry without a label is left out for the visitor, but st
 check('menu editor: dragging an entry needs the permission too', $post('/admin/menu/reorder', ['order' => [$menuId, 'core.requests', $secondId]], 1)['status'] === 403);
 $r = $post('/admin/menu/reorder', ['order' => [$menuId, 'core.requests', $secondId]], 3);
 $byId = fn () => array_column($menuItems(), null, 'id');
+// The entries this is about, without those the app adds itself.
+$menuOrder = fn () => array_values(array_intersect(array_column($menuItems(), 'id'), [$menuId, 'core.requests', $secondId]));
 check('menu editor: dragging saves the new order right away, as JSON, leaving every entry\'s own fields untouched',
     $r['status'] === 200 && str_contains($r['body'], '"ok":true')
-    && array_column($menuItems(), 'id') === [$menuId, 'core.requests', $secondId]
+    && $menuOrder() === [$menuId, 'core.requests', $secondId]
     && $byId()[$menuId]['texts']['de']['label'] === 'Impressum');
 $post('/admin/menu/reorder', ['order' => ['core.requests', $secondId]], 3);
 check('menu editor: an id the request does not name (here: menuId left out) keeps its place at the end, nothing is lost',
-    array_column($menuItems(), 'id') === ['core.requests', $secondId, $menuId]);
+    $menuOrder() === ['core.requests', $secondId, $menuId]);
 $post('/admin/menu', ['action' => 'delete:' . $secondId], 3);
 $post('/admin/menu', ['action' => 'delete:' . $menuId], 3);
 check('menu editor: a custom entry can be removed, the fixed one stays', $customItems() === [] && str_contains($get('/admin/menu', 3)['body'], 'item-core.requests'));
 $post('/admin/menu', ['action' => 'add'], 1);
 check('menu editor: a visitor without the permission cannot change it', $customItems() === []);
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 
 // Design: colours, font and radius, written as a stylesheet the pages load; only administrators change them.
 check('design: the pages load the stylesheet of the values, and the default values are the theme\'s', str_contains($get('/', null)['body'], '<link rel="stylesheet" href="/design/')
@@ -7580,7 +7626,7 @@ $pdo->exec('DELETE FROM subscription_plan WHERE id = ' . $cardPlan);
 $pdo->exec("DELETE FROM provider WHERE account_id IN (30, 32)");
 $pdo->exec('DELETE FROM category WHERE id = ' . $cardCatId);
 $pdo->exec('DELETE FROM account WHERE id IN (30, 31, 32)');
-$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'card'");
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 
 // --- Social login: Google ---------------------------------------------------
 // No check here reaches the network: Google's token and userinfo endpoints

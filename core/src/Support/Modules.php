@@ -31,6 +31,9 @@ final class Modules
     /** Only for some sites, so off until an operator wants them. */
     public const OFF_BY_DEFAULT = ['identity'];
 
+    /** Only of use where something is offered - left out of the list elsewhere, see App::hasMarketplace(). */
+    public const MARKETPLACE = ['reviews', 'contact', 'withdrawal', 'requests'];
+
     private const SETTING = 'core.modules_disabled';
     /** Those of OFF_BY_DEFAULT that were switched on. */
     private const SETTING_ON = 'core.modules_enabled';

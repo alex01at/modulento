@@ -38,8 +38,14 @@ final class HomeLayout
     private const MAX_BODY = 60000;
     private const MEDIA_PATTERN = '#^/media/library/[a-f0-9]{32}\.(webp|png)$#';
 
-    /** @param Closure(): ?string $themeFile the layout a theme brings for a site that has none of its own */
-    public function __construct(private Settings $settings, private ?Closure $themeFile = null)
+    /** Blocks that show nothing without a catalogue. */
+    public const MARKETPLACE_TYPES = ['categories', 'offers', 'providers'];
+
+    /**
+     * @param Closure(): ?string $themeFile the layout a theme brings for a site that has none of its own
+     * @param Closure(): bool $marketplace whether the start of a site without any layout includes the catalogue
+     */
+    public function __construct(private Settings $settings, private ?Closure $themeFile = null, private ?Closure $marketplace = null)
     {
     }
 
@@ -114,8 +120,13 @@ final class HomeLayout
             $data = $file !== null ? json_decode((string) file_get_contents($file), true) : null;
         }
         if (!is_array($data)) {
+            $hero = ['id' => 'default-hero', 'type' => 'hero', 'enabled' => true, 'texts' => [], 'settings' => []];
+            if ($this->marketplace !== null && !($this->marketplace)()) {
+                return [$hero];
+            }
+
             return [
-                ['id' => 'default-hero', 'type' => 'hero', 'enabled' => true, 'texts' => [], 'settings' => []],
+                $hero,
                 ['id' => 'default-categories', 'type' => 'categories', 'enabled' => true, 'texts' => [], 'settings' => []],
                 ['id' => 'default-offers', 'type' => 'offers', 'enabled' => true, 'texts' => [], 'settings' => ['count' => 6]],
                 ['id' => 'default-providers', 'type' => 'providers', 'enabled' => true, 'texts' => [], 'settings' => ['count' => 3]],

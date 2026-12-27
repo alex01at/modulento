@@ -47,7 +47,7 @@ final class CustomMenu
             $items[] = ['id' => 'core.offers', 'path' => '/offers', 'label_key' => 'core.nav.offers'];
             $items[] = ['id' => 'core.providers', 'path' => '/providers', 'label_key' => 'core.nav.providers'];
         }
-        if ($app->modules->enabled('requests')) {
+        if ($app->modules->enabled('requests') && $app->hasMarketplace()) {
             $items[] = ['id' => 'core.requests', 'path' => '/requests', 'label_key' => 'core.nav.requests'];
         }
         foreach ($app->navigation() as $link) {

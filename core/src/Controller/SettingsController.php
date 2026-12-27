@@ -23,8 +23,8 @@ final class SettingsController extends Controller
         $smtpPassword = $encryptedSmtpPassword !== '' ? $app->secrets->decrypt($encryptedSmtpPassword) : null;
 
         $this->render('@admin/settings.twig', [
-            'tab' => $this->tab(self::TABS),
-            'tabs' => self::TABS,
+            'tab' => $this->tab($this->tabs()),
+            'tabs' => $this->tabs(),
             'settings' => [
                 'site_name' => $app->siteName(),
                 'mail_from' => $app->settings->get('core.mail_from', $app->config['mail']['from']),
@@ -59,6 +59,12 @@ final class SettingsController extends Controller
         ]);
     }
 
+    /** @return string[] the tabs that apply here: approvals and badges only where something is offered */
+    private function tabs(): array
+    {
+        return array_values(array_diff(self::TABS, $this->app->hasMarketplace() ? [] : ['catalogue']));
+    }
+
     public function save(array $params): void
     {
         $app = $this->app;
@@ -71,7 +77,7 @@ final class SettingsController extends Controller
             || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false
             || !in_array($default, $app->locales->available(), true)) {
             Session::flash('error', $this->trans('core.admin.settings.invalid'));
-            $this->redirect('/admin/settings?tab=' . $this->tab(self::TABS));
+            $this->redirect('/admin/settings?tab=' . $this->tab($this->tabs()));
             return;
         }
 
@@ -148,7 +154,7 @@ final class SettingsController extends Controller
         $app->translator->setLocale($locale);
 
         Session::flash('success', $this->trans('core.admin.settings.saved'));
-        $this->redirect('/admin/settings?tab=' . $this->tab(self::TABS));
+        $this->redirect('/admin/settings?tab=' . $this->tab($this->tabs()));
     }
 
     /** Sends a short test mail to the administrator's own address, with the current settings already saved above. */
@@ -165,7 +171,7 @@ final class SettingsController extends Controller
                 ? $this->trans('core.admin.settings.test_mail_failed_detail', ['detail' => $result['detail']])
                 : $this->trans('core.admin.settings.test_mail_failed'));
         }
-        $this->redirect('/admin/settings?tab=' . $this->tab(self::TABS));
+        $this->redirect('/admin/settings?tab=' . $this->tab($this->tabs()));
     }
 
     /**

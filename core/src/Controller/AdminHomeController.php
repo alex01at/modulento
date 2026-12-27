@@ -23,7 +23,7 @@ final class AdminHomeController extends Controller
                 fn (array $block) => $block + ['label_key' => $labels[$block['type']] ?? ('core.home.type.' . $block['type'])],
                 $app->drafts->document('home')['blocks'] ?? []
             ),
-            'types' => $labels,
+            'types' => $app->addableBlockTypes(),
             'fields' => HomeLayout::textFields($extra),
             'pictures' => array_map(fn (array $row) => ['url' => Library::url($row['file']), 'title' => $row['title']],
                 $app->media->list(1, 200)['rows']),
