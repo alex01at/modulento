@@ -49,7 +49,7 @@ final class ShopController extends Controller
             if ($status['status'] === 'completed' && $status['license_key'] !== null && $status['product'] !== null) {
                 $app->licenseKeys->save($status['product'], $status['license_key']);
             }
-            $purchase = $status + ['reference' => $reference];
+            $purchase = $status + ['reference' => $reference, 'installable' => $status['product'] !== null && !$this->isInstalled($status['product'])];
         }
 
         $masterRefused = $this->dropFalseMaster();
@@ -62,6 +62,8 @@ final class ShopController extends Controller
             'coupon_product' => is_string($_GET['coupon'] ?? null) ? $_GET['coupon'] : '',
             'master_license' => $masterKey !== null ? '••••' . substr($masterKey, -4) : null,
             'master_refused' => $masterRefused,
+            // Bought or entered by hand: to be installed, not bought once more.
+            'licensed' => array_column($app->licenseKeys->usable(), 'id'),
         ]);
     }
 
@@ -136,12 +138,13 @@ final class ShopController extends Controller
 
     /**
      * Installs a product without Stripe. A free one comes from its own
-     * repository and needs no key at all. Any other needs the master
-     * license: copies the master key under this product's own id (so it
-     * shows up and keeps working under Administration -> Extensions and
-     * themes exactly like one entered by hand) and installs
-     * "license:<id>" the same way PackageController::install() does. If
-     * that fails, the product keeps the key it had before, or none.
+     * repository and needs no key at all. Any other needs its
+     * own key, as a purchase leaves it, or the master license: that one is
+     * copied under this product's own id (so it shows up and keeps working
+     * under Administration -> Extensions and themes exactly like one
+     * entered by hand). Installs "license:<id>" the same way
+     * PackageController::install() does. If that fails, the product keeps
+     * the key it had before, unless the server says it is not one for it.
      */
     public function install(array $params): void
     {
@@ -158,12 +161,14 @@ final class ShopController extends Controller
         $repo = $this->catalog()->freeRepo($productId);
         if ($repo === null) {
             $masterKey = $app->licenseKeys->findMaster();
-            if ($masterKey === null) {
+            if ($masterKey === null && $previousKey === null) {
                 Session::flash('error', $this->trans('core.admin.shop.error.no_master'));
                 $this->redirect('/admin/shop');
                 return;
             }
-            $app->licenseKeys->save($productId, $masterKey);
+            if ($masterKey !== null) {
+                $app->licenseKeys->save($productId, $masterKey);
+            }
             $repo = 'license:' . $productId;
         }
 
@@ -178,9 +183,11 @@ final class ShopController extends Controller
             Session::flash('success', $this->trans('core.package.installed.' . $result['kind'], ['id' => $result['id'], 'version' => $result['version']]));
         } catch (UpdateException $e) {
             if (str_starts_with($repo, 'license:') && !$this->isInstalled($productId)) {
-                $previousKey !== null ? $app->licenseKeys->save($productId, $previousKey) : $app->licenseKeys->remove($productId);
+                // A key of another product would keep "Buy" away for good.
+                $useless = $masterKey === null && $e->messageKey === 'core.update.error.license_unknown';
+                $previousKey !== null && !$useless ? $app->licenseKeys->save($productId, $previousKey) : $app->licenseKeys->remove($productId);
             }
-            Session::flash('error', $this->trans($e->messageKey, $e->params));
+            Session::flash('error', $this->trans(($useless ?? false) ? 'core.admin.shop.error.key_removed' : $e->messageKey, $e->params));
         }
 
         $this->redirect($next);

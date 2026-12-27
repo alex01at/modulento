@@ -6483,11 +6483,11 @@ request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/ext-exklusiv
 check('shop install: a failed install gives the product back the key it had', $app->licenseKeys->find('ext-exklusiv') === 'mlk_live_bought_one');
 check('shop install: redirects back to the shop page, not a crash, regardless of how the install itself turns out (no fixture serves a real licensed release here)', $installResponse['status'] === 302);
 
+$app->licenseKeys->remove('ext-exklusiv');
 $removeResponse = request($pdo, $shopConfig($twoProductsHttp()), 'POST', '/admin/shop/master/remove', 3, []);
 check('shop master: removing clears it, findMaster() answers null again', $removeResponse['status'] === 302 && $app->licenseKeys->findMaster() === null);
 $r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
 check('shop (master removed): back to "Kaufen" for everything, the input form shows again', str_contains($r['body'], '/admin/shop/ext-exklusiv/buy') && str_contains($r['body'], 'id="license_key"'));
-$app->licenseKeys->remove('ext-exklusiv');
 
 // A key stored as master license before keys were checked on entry.
 $app->licenseKeys->saveMaster('mlk_live_old_product_wxyz');
@@ -6585,6 +6585,34 @@ $completedHttp = new FakeLicenseHttp(200, json_encode(['status' => 'completed', 
 $r = request($pdo, $shopConfig($completedHttp), 'GET', '/admin/shop?purchase=pur_test123', 3);
 check('shop return: a completed purchase with a key saves it automatically, no copy-pasting', $r['status'] === 200 && str_contains($r['body'], 'Jetzt installieren'));
 check('shop return: the license key is really stored, not just reported as saved', (new Modulento\Core\License\LicenseKeys($pdo, $app->secrets))->find('ext-exklusiv') === 'mlk_live_fromshop');
+
+// The page after a purchase, with the catalog next to the purchase's answer.
+$boughtHttp = fn (array $latest) => new class ($latest, $twoProductsHttp()) implements Modulento\Core\Support\HttpClient {
+    public function __construct(private array $latest, private FakeLicenseHttp $catalog)
+    {
+    }
+
+    public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+    {
+        return match (true) {
+            str_contains($url, '/v1/purchase/status') => ['status' => 200, 'body' => '{"status":"completed","product":"ext-exklusiv","license_key":"mlk_live_fromshop"}'],
+            str_ends_with($url, '/v1/releases/latest') => ['status' => $this->latest[0], 'body' => $this->latest[1]],
+            default => $this->catalog->request($method, $url, $headers, $body),
+        };
+    }
+};
+$r = request($pdo, $shopConfig($boughtHttp([0, ''])), 'GET', '/admin/shop?purchase=pur_test123', 3);
+check('shop return: the bought product is installed from the message and from its tile, not bought again', substr_count($r['body'], '/admin/shop/ext-exklusiv/install"') === 2 && !str_contains($r['body'], '/ext-exklusiv/buy'));
+check('shop return: every other product is still for sale', str_contains($r['body'], '/admin/shop/audigo/buy') && !str_contains($r['body'], '/admin/shop/audigo/install'));
+$r = request($pdo, $shopConfig($twoProductsHttp()), 'GET', '/admin/shop', 3);
+check('shop: a product with a key of its own stays installable on later visits', substr_count($r['body'], '/admin/shop/ext-exklusiv/install"') === 1 && !str_contains($r['body'], '/ext-exklusiv/buy'));
+foreach (['no answer' => [0, '', true], 'an expired key' => [403, '{"error":"expired"}', true], 'a key of another product' => [404, '{"error":"not_found"}', false]] as $what => [$status, $answer, $kept]) {
+    $_SESSION = [];
+    request($pdo, $shopConfig($boughtHttp([$status, $answer])), 'POST', '/admin/shop/ext-exklusiv/install', 3, []);
+    $flash = $_SESSION['_flash']['error'] ?? '';
+    check("shop install (own key): needs no master license; {$what} " . ($kept ? 'keeps the key' : 'takes it out, so that it can be bought'), $flash !== '' && !str_contains($flash, 'Masterlizenz')
+        && ($app->licenseKeys->find('ext-exklusiv') !== null) === $kept && str_contains($flash, 'gehört nicht zu') === !$kept);
+}
 
 $alreadySavedHttp = new FakeLicenseHttp(200, json_encode(['status' => 'completed', 'product' => 'ext-exklusiv', 'license_key' => null]));
 $r = request($pdo, $shopConfig($alreadySavedHttp), 'GET', '/admin/shop?purchase=pur_test123', 3);

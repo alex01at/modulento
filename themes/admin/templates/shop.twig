@@ -12,7 +12,12 @@
             <p><a href="{{ url('/admin/shop') }}?purchase={{ purchase.reference }}">{{ trans('core.admin.shop.purchase_refresh') }}</a></p>
         {% elseif purchase.status == 'completed' and purchase.license_key %}
             <p class="flash flash-success">{{ trans('core.admin.shop.purchase_done', {product: purchase.product}) }}</p>
-            <p><a href="{{ url('/admin/packages') }}">{{ trans('core.admin.shop.go_install') }}</a></p>
+            {% if purchase.installable %}
+                <form method="post" action="{{ url('/admin/shop/' ~ purchase.product ~ '/install') }}">
+                    {{ csrf_field() }}
+                    <button type="submit">{{ trans('core.admin.shop.go_install') }}</button>
+                </form>
+            {% endif %}
         {% elseif purchase.status == 'completed' %}
             <p class="flash flash-success">{{ trans('core.admin.shop.purchase_already_saved') }}</p>
         {% else %}
@@ -53,11 +58,14 @@
                     </div>
                     {% if product.description %}<p class="ext-description">{{ product.description }}</p>{% endif %}
                     <p><strong>{{ product.repo ? trans('core.admin.shop.free') : money(product.price_cents, product.currency) }}</strong></p>
-                    {% if product.repo or master_license %}
+                    {% if product.repo or master_license or product.id in licensed %}
                         <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/install') }}">
                             {{ csrf_field() }}
                             <button type="submit">{{ trans(product.repo ? 'core.admin.shop.install_free' : 'core.admin.shop.install') }}</button>
                         </form>
+                        {% if not product.repo and not master_license %}
+                            <p><small>{{ trans('core.admin.shop.licensed') }} <a href="{{ url('/admin/extensions') }}">{{ trans('core.admin.shop.licensed_manage') }}</a></small></p>
+                        {% endif %}
                     {% else %}
                         <form method="post" action="{{ url('/admin/shop/' ~ product.id ~ '/buy') }}" class="stack-form">
                             {{ csrf_field() }}
