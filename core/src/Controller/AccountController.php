@@ -6,6 +6,7 @@ namespace Modulento\Core\Controller;
 
 use Modulento\Core\Account\Accounts;
 use Modulento\Core\Account\Avatars;
+use Modulento\Core\Account\DeviceName;
 use Modulento\Core\Account\IdentityVerification;
 use Modulento\Core\Account\LoginTokens;
 use Modulento\Core\Account\Preferences;
@@ -25,7 +26,6 @@ final class AccountController extends Controller
 {
     private const CHANGE_EMAIL_TTL_SECONDS = 86400;
     private const RECENT = 5;
-    private const DEVICE_NAME_LENGTH = 80;
     /** The tabs of the settings page; the first one is shown when none is named. */
     private const TABS = ['profile', 'security', 'orders', 'data'];
 
@@ -155,17 +155,13 @@ final class AccountController extends Controller
             'tabs' => $tabs,
             'avatar' => $this->app->modules->enabled('avatars') ? $this->app->avatars->url($this->accountId()) : null,
             'locales' => $this->app->locales->enabled(),
-            'color_schemes' => Preferences::COLOR_SCHEMES,
-            'is_admin' => $this->app->auth->can('core.admin.access'),
-            'admin_layout' => $this->app->preferences->adminLayout($this->accountId()),
-            'admin_layouts' => Preferences::ADMIN_LAYOUTS,
             'min_length' => PasswordPolicy::MIN_LENGTH,
             'is_last_admin' => $this->app->accounts->isLastAdmin($this->accountId()),
             'provider_status' => $this->app->providers->findByAccount($this->accountId())['status'] ?? null,
             'devices' => array_map(fn (array $device) => [
                 'created_at' => $device['created_at'],
                 'last_used_at' => $device['last_used_at'],
-                'browser' => $device['user_agent'] !== null ? mb_strimwidth($device['user_agent'], 0, self::DEVICE_NAME_LENGTH, '…') : null,
+                'browser' => $device['user_agent'] !== null ? DeviceName::of($device['user_agent']) : null,
                 'current' => $device['current'],
             ], $this->app->loginTokens->devices($this->accountId())),
             'remember_days' => intdiv(LoginTokens::TTL_SECONDS, 86400),
@@ -225,16 +221,15 @@ final class AccountController extends Controller
 
         // Chosen from the menu in the header: back to the page one was on,
         // which shows the result by itself. Only a path of this site.
-        $return = $_POST['return'] ?? null;
-        if (is_string($return) && str_starts_with($return, '/') && !str_starts_with($return, '//')
-            && !str_contains($return, '\\') && preg_match('/[\x00-\x20]/', $return) !== 1) {
+        $return = $this->safeReturn('');
+        if ($return !== '') {
             $this->redirect($return);
             return;
         }
         $this->back('success', 'core.account.appearance.saved');
     }
 
-    /** The frame of the administration. The route itself only admits administrators. */
+    /** The frame of the administration, chosen in the account menu. The route itself only admits administrators. */
     public function updateAdminLayout(array $params): void
     {
         $layout = $_POST['admin_layout'] ?? null;
@@ -246,7 +241,17 @@ final class AccountController extends Controller
 
         // "sidebar" is the default and needs no row.
         $this->app->preferences->set($this->accountId(), Preferences::ADMIN_LAYOUT, $layout !== 'sidebar' ? $layout : null);
-        $this->back('success', 'core.account.admin_layout.saved');
+
+        $return = $this->safeReturn('');
+        if ($return === '') {
+            $this->back('success', 'core.account.admin_layout.saved');
+            return;
+        }
+        // The administration shows the result by itself; a page of the site does not.
+        if ($return !== '/admin' && !str_starts_with($return, '/admin/')) {
+            Session::flash('success', $this->trans('core.account.admin_layout.saved'));
+        }
+        $this->redirect($return);
     }
 
     public function changePassword(array $params): void

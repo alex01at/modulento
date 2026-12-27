@@ -5514,12 +5514,19 @@ $_POST = [];
 // Administration layout: the sidebar by default, or a header bar with a mega menu,
 // chosen in the profile settings by administrators only.
 check('admin layout: the sidebar is the default', str_contains($get('/admin', 3)['body'], '<body class="layout-sidebar">') && str_contains($get('/admin', 3)['body'], 'id="sidebar"'));
-check('admin layout: only an administrator sees the choice in the profile settings', str_contains($get('/account/settings', 3)['body'], 'name="admin_layout" value="header"')
-    && !str_contains($get('/account/settings', 1)['body'], 'name="admin_layout"'));
+$menuOf = fn (string $body): string => preg_match('#<details class="account-menu">.*?</details>#s', $body, $m) === 1 ? $m[0] : '';
+foreach (['/admin' => 'the administration', '/account/settings' => 'the site'] as $layoutPath => $where) {
+    $layoutPage = $get($layoutPath, 3)['body'];
+    check('admin layout: an administrator chooses it in the account menu of ' . $where . ', and nowhere else',
+        preg_match('#name="return" value="' . $layoutPath . '">\s*<span id="account-menu-layout">Adminansicht</span>.*?name="admin_layout" value="sidebar" aria-pressed="true">Seitenmenü</button>\s*<button type="submit" name="admin_layout" value="header" aria-pressed="false">Kopfmenü</button>#s', $menuOf($layoutPage)) === 1
+        && substr_count($layoutPage, 'action="/account/admin-layout"') === 1);
+}
+check('admin layout: the account menu does not offer it without access to the administration', $menuOf($get('/account/settings', 1)['body']) !== ''
+    && !str_contains($get('/account/settings', 1)['body'], 'admin_layout'));
 check('admin layout: a visitor and an account without access cannot set it', $post('/account/admin-layout', ['admin_layout' => 'header'], null)['status'] === 403
     && $post('/account/admin-layout', ['admin_layout' => 'header'], 1)['status'] === 403 && $pdo->query("SELECT COUNT(*) FROM account_preference WHERE name = 'admin_layout'")->fetchColumn() == 0);
 $post('/account/admin-layout', ['admin_layout' => 'grid'], 3);
-check('admin layout: an unknown layout is refused', str_contains($_SESSION['_flash']['error'] ?? '', 'Aufbauten') && $pdo->query("SELECT COUNT(*) FROM account_preference WHERE name = 'admin_layout'")->fetchColumn() == 0);
+check('admin layout: an unknown layout is refused', str_contains($_SESSION['_flash']['error'] ?? '', 'Ansichten') && $pdo->query("SELECT COUNT(*) FROM account_preference WHERE name = 'admin_layout'")->fetchColumn() == 0);
 $post('/account/admin-layout', ['admin_layout' => 'header'], 3);
 $r = $get('/admin', 3);
 check('admin layout: the header bar with its mega menus replaces the sidebar', str_contains($r['body'], '<body class="layout-header">') && str_contains($r['body'], 'data-header')
@@ -5548,6 +5555,16 @@ check('admin search: a locale with no handbook of its own still finds the Englis
 check('admin search: an empty query shows the neutral hint, not an error', $get('/admin/search', 3)['status'] === 200 && str_contains($get('/admin/search', 3)['body'], 'Suchbegriff eingeben'));
 check('admin search: an unmatched query says so, echoing the term back', str_contains($get('/admin/search?q=xyzxyznomatch', 3)['body'], 'xyzxyznomatch'));
 check('admin layout: the tiles need the administration permission', $get('/admin/section/content', 1)['status'] === 403);
+$r = $post('/account/admin-layout', ['admin_layout' => 'header', 'return' => '/admin/pages'], 3);
+check('admin layout: chosen in the administration, the page one was on comes back without a message', $r['status'] === 302 && !isset($_SESSION['_flash']['success']));
+$post('/account/admin-layout', ['admin_layout' => 'header', 'return' => '/offers'], 3);
+check('admin layout: chosen on a page of the site, which does not change, a message says so', str_contains($_SESSION['_flash']['success'] ?? '', 'Adminansicht'));
+foreach (['//evil.example/admin', 'https://evil.example/', '/\\evil', "/admin\nb"] as $elsewhere) {
+    $controller = new class(new Modulento\Core\App($config, $pdo)) extends Modulento\Core\Controller\Controller {
+        public function target(mixed $path): string { return $this->safePath($path, ''); }
+    };
+    check('admin layout: never back to another site (' . json_encode($elsewhere) . ')', $controller->target($elsewhere) === '');
+}
 $post('/account/admin-layout', ['admin_layout' => 'sidebar'], 3);
 check('admin layout: back to the sidebar removes the choice', $pdo->query("SELECT COUNT(*) FROM account_preference WHERE name = 'admin_layout'")->fetchColumn() == 0
     && str_contains($get('/admin', 3)['body'], '<body class="layout-sidebar">'));
@@ -5616,6 +5633,17 @@ $rr = $get('/account/settings', 3);
 check('settings tabs: the profile is shown first, the other tabs are only hidden', preg_match('/id="tab-profile" class="account-tab"\s*>/', $rr['body']) === 1 && preg_match('/id="tab-security" class="account-tab" hidden>/', $rr['body']) === 1);
 check('settings tabs: a named tab is shown, an unknown one falls back to the first', preg_match('/id="tab-security" class="account-tab"\s*>/', $get('/account/settings?tab=security', 3)['body']) === 1
     && preg_match('/id="tab-profile" class="account-tab"\s*>/', $get('/account/settings?tab=nonsense', 3)['body']) === 1);
+check('settings: the page brings its own stylesheet, so it has a layout in every theme', preg_match('#<link rel="stylesheet" href="/assets/theme/account\.css#', $rr['body']) === 1
+    && preg_match('/\.account-tab\[hidden\] \{ display: none; \}/', (string) file_get_contents($root . '/themes/default/assets/account.css')) === 1);
+foreach ([
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' => 'Chrome · Linux',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' => 'Edge · Windows',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' => 'Safari · iPhone',
+    'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0' => 'Firefox · Android',
+    'curl/8.5.0' => 'curl/8.5.0',
+] as $userAgent => $deviceName) {
+    check('devices: a readable name, ' . $deviceName, Modulento\Core\Account\DeviceName::of($userAgent) === $deviceName);
+}
 // The tab a form returns to: the one it was sent from, else the one in the address, else the first.
 $tabOf = function (array $post, array $get, array $tabs): string {
     $_POST = $post;

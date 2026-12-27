@@ -1,0 +1,65 @@
+/* The profile settings (account/index.twig). A file of its own, linked by that
+   template: a theme without a rule for this page still gets the whole layout,
+   in its own colours. Card looks sit in :where(), so a theme's own
+   ".account-tab > section" wins over them. */
+.account-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; margin-top: 1.5rem; }
+.account-settings > .tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
+.account-settings > .tabs a { display: block; min-height: 0; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--text); font-size: .95rem; font-weight: 600; text-decoration: none; }
+.account-settings > .tabs a:hover { border-color: var(--accent); color: var(--text); }
+.account-settings > .tabs a[aria-current] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+
+.account-settings .account-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin: 0; }
+/* The display rule above would otherwise show every tab at once. */
+.account-settings .account-tab[hidden] { display: none; }
+:where(.account-settings .account-tab) > section { margin: 0; padding: 1.4rem 1.5rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
+.account-settings .account-tab > section { margin: 0; }
+.account-settings .account-tab h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 0 .35rem; font-size: 1.15rem; line-height: 1.35; }
+.account-settings .account-tab p { margin: 0; }
+.account-settings .account-hint { color: var(--muted); font-size: .92rem; }
+.account-settings .account-tab > section > form { margin: 1.1rem 0 0; }
+
+/* A form: two fields side by side where there is room (never three), one below the other on a phone. */
+.account-settings .account-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, 40%)), 1fr)); gap: 1rem 1.1rem; max-width: none; align-items: start; }
+.account-settings .account-field { display: grid; gap: .35rem; min-width: 0; margin: 0; }
+.account-settings .account-field label { margin: 0; font-weight: 600; font-size: .92rem; }
+.account-settings .account-field input, .account-settings .account-field select { width: 100%; min-width: 0; max-width: 100%; margin: 0; }
+.account-settings .account-wide { grid-column: 1 / -1; }
+.account-settings .account-form button[type="submit"] { justify-self: start; margin: .25rem 0 0; }
+.account-settings .account-place { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr); gap: 1.1rem; }
+
+/* Picture, name and address on top of the profile. */
+.account-settings .account-person { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.25rem; margin-bottom: 1.4rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--line); }
+.account-settings .account-person .avatar { display: grid; place-items: center; flex: none; width: 5rem; height: 5rem; margin: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); font-size: 2rem; font-weight: 700; object-fit: cover; }
+.account-settings .account-person-text { display: grid; gap: .3rem; flex: 1 1 16rem; min-width: 0; }
+.account-settings .account-person-text strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+.account-settings .account-person-mail { color: var(--muted); overflow-wrap: anywhere; }
+.account-settings .account-picture { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: .3rem; }
+.account-settings .account-picture form { margin: 0; }
+/* The file field itself is hidden from sight, its label is the button. */
+.account-settings .account-upload { display: inline-block; position: relative; margin: 0; padding: .4rem .85rem; border: 1px solid var(--field-line, var(--line)); border-radius: var(--radius); color: var(--text); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.account-settings .account-upload:hover { border-color: var(--accent); }
+.account-settings .account-upload:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.account-settings .account-tab form > p { margin: .7rem 0 0; }
+/* Not every theme gives a plain badge a ground of its own. */
+.account-settings .badge-none { border: 1px solid var(--line); color: var(--muted); }
+
+/* Remembered devices. */
+.account-settings .account-devices { display: grid; gap: 0; margin: 1rem 0 0; padding: 0; list-style: none; }
+.account-settings .account-devices li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem 1rem; margin: 0; padding: .7rem 0; border-top: 1px solid var(--line); }
+.account-settings .account-devices small { color: var(--muted); }
+
+/* Links to other pages of the account, one row each. */
+.account-settings .account-links { display: grid; margin: .75rem 0 0; padding: 0; list-style: none; }
+.account-settings .account-links li { margin: 0; border-top: 1px solid var(--line); }
+.account-settings .account-links a { display: block; padding: .7rem 0; font-weight: 600; }
+
+/* What cannot be undone. */
+.account-settings .account-tab > .account-danger { border-color: var(--error); }
+.account-settings .account-danger h2 { color: var(--error); }
+
+@media (min-width: 60rem) {
+    .account-settings { grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; }
+    .account-settings > .tabs { display: grid; gap: .3rem; position: sticky; top: 6rem; }
+    .account-settings > .tabs a { border-color: transparent; }
+}

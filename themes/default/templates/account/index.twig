@@ -2,118 +2,129 @@
 
 {% block title %}{{ trans('core.account.title') }} – {{ site_name }}{% endblock %}
 
-{# Four tabs on one page. Every tab is in the page, the others only hidden, so
-   a form of any tab can be sent at any time; its "tab" field brings the page
-   back to the same tab after saving. #}
+{# The layout of this page; form-actions.js sends the picture as soon as one is chosen. #}
+{% block head %}
+    <link rel="stylesheet" href="{{ theme_asset('account.css') }}">
+    <script src="{{ theme_asset('form-actions.js') }}" defer></script>
+{% endblock %}
+
+{# Up to four tabs on one page. Every tab is in the page, the others only hidden,
+   so a form of any tab can be sent at any time; its "tab" field brings the page
+   back to the same tab after saving. How the administration is arranged and the
+   colour scheme are chosen in the account menu (layout/_account_menu.twig). #}
 {% block content %}
 {% include 'account/_nav.twig' %}
 <h1>{{ trans('core.account.title') }}</h1>
 
+<div class="account-settings">
 <nav class="tabs" aria-label="{{ trans('core.account.title') }}">
     {% for name in tabs %}
         <a href="{{ url('/account/settings') }}?tab={{ name }}" {{ tab == name ? 'aria-current="page"' }}>{{ trans('core.account.tabs.' ~ name) }}</a>
     {% endfor %}
 </nav>
 
+<div class="account-panels">
 <div id="tab-profile" class="account-tab" {{ tab != 'profile' ? 'hidden' }}>
-    {% if module('avatars') %}
     <section>
-        <h2>{{ trans('core.account.avatar.title') }}</h2>
-        {% if avatar %}
-            <p><img class="avatar" src="{{ avatar }}" alt="{{ trans('core.account.avatar.title') }}" width="80" height="80"></p>
-        {% endif %}
-        <form method="post" action="{{ url('/account/avatar') }}" enctype="multipart/form-data" class="stack-form">
+        <h2 class="visually-hidden">{{ trans('core.account.profile.title') }}</h2>
+        <div class="account-person">
+            {% if module('avatars') and avatar %}
+                <img class="avatar" src="{{ avatar }}" alt="{{ trans('core.account.avatar.title') }}" width="80" height="80">
+            {% else %}
+                <span class="avatar" aria-hidden="true">{{ (account.display_name ?: account.email)|first|upper }}</span>
+            {% endif %}
+            <div class="account-person-text">
+                <strong>{{ account.display_name ?: account.email }}</strong>
+                {% if account.display_name %}<span class="account-person-mail">{{ account.email }}</span>{% endif %}
+                {% if module('avatars') %}
+                <div class="account-picture">
+                    <form method="post" action="{{ url('/account/avatar') }}" enctype="multipart/form-data">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="tab" value="profile">
+                        <label class="account-upload">
+                            {{ trans(avatar ? 'core.account.avatar.change' : 'core.account.avatar.choose') }}
+                            <input class="visually-hidden" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required data-autosubmit aria-describedby="avatar-hint">
+                        </label>
+                        <noscript><button type="submit">{{ trans('core.account.avatar.save') }}</button></noscript>
+                    </form>
+                    {% if avatar %}
+                        <form method="post" action="{{ url('/account/avatar/delete') }}">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="tab" value="profile">
+                            <button type="submit" class="link-button">{{ trans('core.account.avatar.delete') }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+                <small id="avatar-hint">{{ trans('core.account.avatar.hint') }}</small>
+                {% endif %}
+            </div>
+        </div>
+        <form method="post" action="{{ url('/account/profile') }}" class="account-form">
             {{ csrf_field() }}
             <input type="hidden" name="tab" value="profile">
-            <label for="avatar">{{ trans('core.account.avatar.file') }}</label>
-            <input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required>
-            <small>{{ trans('core.account.avatar.hint') }}</small>
-            <button type="submit">{{ trans('core.account.avatar.save') }}</button>
-        </form>
-        {% if avatar %}
-            <form method="post" action="{{ url('/account/avatar/delete') }}">
-                {{ csrf_field() }}
-                <input type="hidden" name="tab" value="profile">
-                <button type="submit" class="link-button">{{ trans('core.account.avatar.delete') }}</button>
-            </form>
-        {% endif %}
-    </section>
-    {% endif %}
-
-    <section>
-        <h2>{{ trans('core.account.profile.title') }}</h2>
-        <form method="post" action="{{ url('/account/profile') }}" class="stack-form">
-            {{ csrf_field() }}
-            <input type="hidden" name="tab" value="profile">
-            <label for="display_name">{{ trans('core.account.profile.display_name') }}</label>
-            <input id="display_name" name="display_name" value="{{ account.display_name }}" maxlength="100" autocomplete="name">
-
-            <label for="locale">{{ trans('core.nav.language') }}</label>
-            <select id="locale" name="locale">
-                {% for code in locales %}
-                    <option value="{{ code }}" {{ code == account.locale ? 'selected' }}>{{ locale_name(code) }}</option>
-                {% endfor %}
-            </select>
-
-            <button type="submit">{{ trans('core.account.save') }}</button>
+            <div class="account-field">
+                <label for="display_name">{{ trans('core.account.profile.display_name') }}</label>
+                <input id="display_name" name="display_name" value="{{ account.display_name }}" maxlength="100" autocomplete="name">
+            </div>
+            <div class="account-field">
+                <label for="locale">{{ trans('core.nav.language') }}</label>
+                <select id="locale" name="locale">
+                    {% for code in locales %}
+                        <option value="{{ code }}" {{ code == account.locale ? 'selected' }}>{{ locale_name(code) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="account-wide">{{ trans('core.account.save') }}</button>
         </form>
     </section>
 
     {% if has_order_flow() %}
     <section>
         <h2>{{ trans('core.account.billing.title') }}</h2>
-        <p><small>{{ trans('core.account.billing.hint') }}</small></p>
-        <form method="post" action="{{ url('/account/billing') }}" class="stack-form">
+        <p class="account-hint">{{ trans('core.account.billing.hint') }}</p>
+        <form method="post" action="{{ url('/account/billing') }}" class="account-form">
             {{ csrf_field() }}
             <input type="hidden" name="tab" value="profile">
-            <label for="company_name">{{ trans('core.account.billing.field.company_name') }}</label>
-            <input id="company_name" name="company_name" value="{{ billing.company_name ?? '' }}" maxlength="150" autocomplete="organization">
-
-            <label for="website">{{ trans('core.account.billing.field.website') }}</label>
-            <input id="website" name="website" type="url" value="{{ billing.website ?? '' }}" maxlength="255" autocomplete="url">
-
-            <label for="vat_id">{{ trans('core.account.billing.field.vat_id') }}</label>
-            <input id="vat_id" name="vat_id" value="{{ billing.vat_id ?? '' }}" maxlength="20">
-            <label for="tax_id">{{ trans('core.account.billing.field.tax_id') }}</label>
-            <input id="tax_id" name="tax_id" value="{{ billing.tax_id ?? '' }}" maxlength="50">
-
-            <label for="billing_street">{{ trans('core.provider.field.street') }}</label>
-            <input id="billing_street" name="street" value="{{ billing.street ?? '' }}" maxlength="200" autocomplete="street-address">
-            <label for="billing_postal_code">{{ trans('core.provider.field.postal_code') }}</label>
-            <input id="billing_postal_code" name="postal_code" value="{{ billing.postal_code ?? '' }}" maxlength="20" autocomplete="postal-code">
-            <label for="billing_city">{{ trans('core.provider.field.city') }}</label>
-            <input id="billing_city" name="city" value="{{ billing.city ?? '' }}" maxlength="100" autocomplete="address-level2">
-            <label for="billing_country">{{ trans('core.provider.field.country') }}</label>
-            <select id="billing_country" name="country" autocomplete="country">
-                <option value=""></option>
-                {% for code in countries %}
-                    <option value="{{ code }}" {{ billing and billing.country == code ? 'selected' }}>{{ trans('core.country.' ~ code) }}</option>
-                {% endfor %}
-            </select>
-
-            <button type="submit">{{ trans('core.account.save') }}</button>
-        </form>
-    </section>
-    {% endif %}
-
-    {% if is_admin %}
-    <section>
-        <h2>{{ trans('core.account.admin_layout.title') }}</h2>
-        <p>{{ trans('core.account.admin_layout.intro') }}</p>
-        <form method="post" action="{{ url('/account/admin-layout') }}" class="stack-form">
-            {{ csrf_field() }}
-            <input type="hidden" name="tab" value="profile">
-            <fieldset>
-                <legend>{{ trans('core.account.admin_layout.choose') }}</legend>
-                {% for layout in admin_layouts %}
-                    <label>
-                        <input type="radio" name="admin_layout" value="{{ layout }}" {{ layout == admin_layout ? 'checked' }}>
-                        {{ trans('core.account.admin_layout.' ~ layout) }}
-                    </label>
-                    <small>{{ trans('core.account.admin_layout.' ~ layout ~ '_hint') }}</small>
-                {% endfor %}
-            </fieldset>
-            <button type="submit">{{ trans('core.account.admin_layout.save') }}</button>
+            <div class="account-field">
+                <label for="company_name">{{ trans('core.account.billing.field.company_name') }}</label>
+                <input id="company_name" name="company_name" value="{{ billing.company_name ?? '' }}" maxlength="150" autocomplete="organization">
+            </div>
+            <div class="account-field">
+                <label for="website">{{ trans('core.account.billing.field.website') }}</label>
+                <input id="website" name="website" type="url" value="{{ billing.website ?? '' }}" maxlength="255" autocomplete="url">
+            </div>
+            <div class="account-field">
+                <label for="vat_id">{{ trans('core.account.billing.field.vat_id') }}</label>
+                <input id="vat_id" name="vat_id" value="{{ billing.vat_id ?? '' }}" maxlength="20">
+            </div>
+            <div class="account-field">
+                <label for="tax_id">{{ trans('core.account.billing.field.tax_id') }}</label>
+                <input id="tax_id" name="tax_id" value="{{ billing.tax_id ?? '' }}" maxlength="50">
+            </div>
+            <div class="account-field">
+                <label for="billing_street">{{ trans('core.provider.field.street') }}</label>
+                <input id="billing_street" name="street" value="{{ billing.street ?? '' }}" maxlength="200" autocomplete="street-address">
+            </div>
+            <div class="account-place">
+                <div class="account-field">
+                    <label for="billing_postal_code">{{ trans('core.account.billing.field.postal_code') }}</label>
+                    <input id="billing_postal_code" name="postal_code" value="{{ billing.postal_code ?? '' }}" maxlength="20" autocomplete="postal-code">
+                </div>
+                <div class="account-field">
+                    <label for="billing_city">{{ trans('core.provider.field.city') }}</label>
+                    <input id="billing_city" name="city" value="{{ billing.city ?? '' }}" maxlength="100" autocomplete="address-level2">
+                </div>
+            </div>
+            <div class="account-field">
+                <label for="billing_country">{{ trans('core.provider.field.country') }}</label>
+                <select id="billing_country" name="country" autocomplete="country">
+                    <option value=""></option>
+                    {% for code in countries %}
+                        <option value="{{ code }}" {{ billing and billing.country == code ? 'selected' }}>{{ trans('core.country.' ~ code) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="account-wide">{{ trans('core.account.save') }}</button>
         </form>
     </section>
     {% endif %}
@@ -122,116 +133,114 @@
 <div id="tab-security" class="account-tab" {{ tab != 'security' ? 'hidden' }}>
     <section>
         <h2>{{ trans('core.account.email.title') }}</h2>
-        <p>{{ trans('core.account.email.current', {email: account.email}) }}</p>
-        <form method="post" action="{{ url('/account/email') }}" class="stack-form">
+        <p class="account-hint">{{ trans('core.account.email.current', {email: account.email}) }}</p>
+        <form method="post" action="{{ url('/account/email') }}" class="account-form">
             {{ csrf_field() }}
             <input type="hidden" name="tab" value="security">
-            <label for="new_email">{{ trans('core.account.email.new') }}</label>
-            <input id="new_email" name="email" type="email" autocomplete="email" required>
-
-            <label for="email_current_password">{{ trans('core.account.current_password') }}</label>
-            <input id="email_current_password" name="current_password" type="password" autocomplete="current-password" required>
-
-            <button type="submit">{{ trans('core.account.email.submit') }}</button>
+            <div class="account-field">
+                <label for="new_email">{{ trans('core.account.email.new') }}</label>
+                <input id="new_email" name="email" type="email" autocomplete="email" required>
+            </div>
+            <div class="account-field">
+                <label for="email_current_password">{{ trans('core.account.current_password') }}</label>
+                <input id="email_current_password" name="current_password" type="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="account-wide">{{ trans('core.account.email.submit') }}</button>
         </form>
     </section>
 
     <section>
         <h2>{{ trans('core.account.password.title') }}</h2>
-        <form method="post" action="{{ url('/account/password') }}" class="stack-form">
+        <form method="post" action="{{ url('/account/password') }}" class="account-form">
             {{ csrf_field() }}
             <input type="hidden" name="tab" value="security">
-            <label for="password_current_password">{{ trans('core.account.current_password') }}</label>
-            <input id="password_current_password" name="current_password" type="password" autocomplete="current-password" required>
-
-            <label for="new_password">{{ trans('core.password.new', {min: min_length}) }}</label>
-            <input id="new_password" name="password" type="password" minlength="{{ min_length }}" autocomplete="new-password" required>
-
-            <label for="new_password_repeat">{{ trans('core.password.repeat') }}</label>
-            <input id="new_password_repeat" name="password_repeat" type="password" minlength="{{ min_length }}" autocomplete="new-password" required>
-
-            <button type="submit">{{ trans('core.account.password.submit') }}</button>
+            <div class="account-field account-wide">
+                <label for="password_current_password">{{ trans('core.account.current_password') }}</label>
+                <input id="password_current_password" name="current_password" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="account-field">
+                <label for="new_password">{{ trans('core.password.new', {min: min_length}) }}</label>
+                <input id="new_password" name="password" type="password" minlength="{{ min_length }}" autocomplete="new-password" required>
+            </div>
+            <div class="account-field">
+                <label for="new_password_repeat">{{ trans('core.password.repeat') }}</label>
+                <input id="new_password_repeat" name="password_repeat" type="password" minlength="{{ min_length }}" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="account-wide">{{ trans('core.account.password.submit') }}</button>
         </form>
-    </section>
-
-    <section>
-        <h2>{{ trans('core.account.identity.title') }}</h2>
-        <p>{{ trans('core.account.identity.intro') }}</p>
-        <p><span class="badge badge-{{ identity.status }}">{{ trans('core.account.identity.status.' ~ identity.status) }}</span></p>
-        {% if identity.status == 'rejected' and identity.note %}<p>{{ identity.note }}</p>{% endif %}
-        {% if identity.documents %}
-            <ul class="plain-list">
-                {% for document in identity.documents %}
-                    <li>{{ document.name }} <small>({{ document.created_at }} UTC)</small></li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-        {% if identity.status != 'pending' and identity.status != 'verified' %}
-            <form method="post" action="{{ url('/account/identity') }}" enctype="multipart/form-data" class="stack-form">
-                {{ csrf_field() }}
-                <input type="hidden" name="tab" value="security">
-                <label for="documents">{{ trans('core.account.identity.field.documents') }}</label>
-                <input id="documents" name="documents[]" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
-                <small>{{ trans('core.account.identity.field.documents_hint', {max: identity.max_files, megabytes: identity.megabytes}) }}</small>
-                <button type="submit">{{ trans('core.account.identity.submit') }}</button>
-            </form>
-        {% endif %}
     </section>
 
     {% if module('remember_login') %}
     <section>
         <h2>{{ trans('core.account.devices.title') }}</h2>
-        <p>{{ trans('core.account.devices.intro', {days: remember_days}) }}</p>
+        <p class="account-hint">{{ trans('core.account.devices.intro', {days: remember_days}) }}</p>
         {% if devices %}
-            <table>
-                <thead>
-                <tr>
-                    <th scope="col">{{ trans('core.account.devices.browser') }}</th>
-                    <th scope="col">{{ trans('core.account.devices.created') }}</th>
-                    <th scope="col">{{ trans('core.account.devices.last_used') }}</th>
-                </tr>
-                </thead>
-                <tbody>
+            <ul class="account-devices">
                 {% for device in devices %}
-                    <tr>
-                        <td>{{ device.browser ?? trans('core.account.devices.unknown') }}{% if device.current %} <small>({{ trans('core.account.devices.current') }})</small>{% endif %}</td>
-                        <td>{{ device.created_at }} UTC</td>
-                        <td>{{ device.last_used_at }} UTC</td>
-                    </tr>
+                    <li>
+                        <span><strong>{{ device.browser ?? trans('core.account.devices.unknown') }}</strong>{% if device.current %} <small>({{ trans('core.account.devices.current') }})</small>{% endif %}</span>
+                        <small>{{ trans('core.account.devices.created') }}: {{ device.created_at|slice(0, 16) }} · {{ trans('core.account.devices.last_used') }}: {{ device.last_used_at|slice(0, 16) }} UTC</small>
+                    </li>
                 {% endfor %}
-                </tbody>
-            </table>
+            </ul>
             <form method="post" action="{{ url('/account/sessions/revoke') }}">
                 {{ csrf_field() }}
                 <input type="hidden" name="tab" value="security">
                 <button type="submit">{{ trans('core.account.devices.revoke') }}</button>
+                <p><small>{{ trans('core.account.devices.revoke_hint') }}</small></p>
             </form>
-            <p><small>{{ trans('core.account.devices.revoke_hint') }}</small></p>
         {% else %}
             <p>{{ trans('core.account.devices.none') }}</p>
         {% endif %}
     </section>
     {% endif %}
+
+    <section>
+        <h2>{{ trans('core.account.identity.title') }} <span class="badge badge-{{ identity.status }}">{{ trans('core.account.identity.status.' ~ identity.status) }}</span></h2>
+        <p class="account-hint">{{ trans('core.account.identity.intro') }}</p>
+        {% if identity.status == 'rejected' and identity.note %}<p>{{ identity.note }}</p>{% endif %}
+        {% if identity.documents %}
+            <ul class="account-devices">
+                {% for document in identity.documents %}
+                    <li><span>{{ document.name }}</span> <small>{{ document.created_at|slice(0, 16) }} UTC</small></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        {% if identity.status != 'pending' and identity.status != 'verified' %}
+            <form method="post" action="{{ url('/account/identity') }}" enctype="multipart/form-data" class="account-form">
+                {{ csrf_field() }}
+                <input type="hidden" name="tab" value="security">
+                <div class="account-field account-wide">
+                    <label for="documents">{{ trans('core.account.identity.field.documents') }}</label>
+                    <input id="documents" name="documents[]" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+                    <small>{{ trans('core.account.identity.field.documents_hint', {max: identity.max_files, megabytes: identity.megabytes}) }}</small>
+                </div>
+                <button type="submit" class="account-wide">{{ trans('core.account.identity.submit') }}</button>
+            </form>
+        {% endif %}
+    </section>
 </div>
 
 {% if has_order_flow() %}
 <div id="tab-orders" class="account-tab" {{ tab != 'orders' ? 'hidden' }}>
     <section>
         <h2>{{ trans('core.order.list.buyer') }}</h2>
-        <p><a href="{{ url('/account/orders') }}">{{ trans('core.order.list.buyer') }}</a></p>
+        <ul class="account-links">
+            <li><a href="{{ url('/account/orders') }}">{{ trans('core.order.list.buyer') }}</a></li>
+        </ul>
     </section>
 
     {% if not account_default_hidden('provider') %}
     <section>
         <h2>{{ trans('core.provider.title') }}</h2>
-        <p>
-            {{ provider_status ? trans('core.provider.status.' ~ provider_status) : trans('core.provider.none') }}
-        </p>
-        <p><a href="{{ url('/account/provider') }}">{{ provider_status ? trans('core.provider.edit') : trans('core.provider.create') }}</a></p>
-        {% if provider_status %}
-            <p><a href="{{ url('/account/offers') }}">{{ trans('core.offer.mine.title') }}</a></p>
-            <p><a href="{{ url('/account/sales') }}">{{ trans('core.order.list.provider') }}</a></p>
-        {% endif %}
+        <p class="account-hint">{{ provider_status ? trans('core.provider.status.' ~ provider_status) : trans('core.provider.none') }}</p>
+        <ul class="account-links">
+            <li><a href="{{ url('/account/provider') }}">{{ provider_status ? trans('core.provider.edit') : trans('core.provider.create') }}</a></li>
+            {% if provider_status %}
+                <li><a href="{{ url('/account/offers') }}">{{ trans('core.offer.mine.title') }}</a></li>
+                <li><a href="{{ url('/account/sales') }}">{{ trans('core.order.list.provider') }}</a></li>
+            {% endif %}
+        </ul>
     </section>
     {% endif %}
 </div>
@@ -240,24 +249,30 @@
 <div id="tab-data" class="account-tab" {{ tab != 'data' ? 'hidden' }}>
     <section>
         <h2>{{ trans('core.account.export.title') }}</h2>
-        <p>{{ trans('core.account.export.intro') }}</p>
-        <p><a href="{{ url('/account/export') }}">{{ trans('core.account.export.download') }}</a></p>
+        <p class="account-hint">{{ trans('core.account.export.intro') }}</p>
+        <ul class="account-links">
+            <li><a href="{{ url('/account/export') }}">{{ trans('core.account.export.download') }}</a></li>
+        </ul>
     </section>
 
-    <section>
+    <section class="account-danger">
         <h2>{{ trans('core.account.delete.title') }}</h2>
         {% if is_last_admin %}
-            <p>{{ trans('core.account.delete.last_admin') }}</p>
+            <p class="account-hint">{{ trans('core.account.delete.last_admin') }}</p>
         {% else %}
-            <p>{{ trans('core.account.delete.intro') }}</p>
-            <form method="post" action="{{ url('/account/delete') }}" class="stack-form">
+            <p class="account-hint">{{ trans('core.account.delete.intro') }}</p>
+            <form method="post" action="{{ url('/account/delete') }}" class="account-form">
                 {{ csrf_field() }}
                 <input type="hidden" name="tab" value="data">
-                <label for="delete_current_password">{{ trans('core.account.current_password') }}</label>
-                <input id="delete_current_password" name="current_password" type="password" autocomplete="current-password" required>
-                <button type="submit" class="danger">{{ trans('core.account.delete.submit') }}</button>
+                <div class="account-field">
+                    <label for="delete_current_password">{{ trans('core.account.current_password') }}</label>
+                    <input id="delete_current_password" name="current_password" type="password" autocomplete="current-password" required>
+                </div>
+                <button type="submit" class="danger account-wide">{{ trans('core.account.delete.submit') }}</button>
             </form>
         {% endif %}
     </section>
+</div>
+</div>
 </div>
 {% endblock %}

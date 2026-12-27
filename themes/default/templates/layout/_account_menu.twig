@@ -1,5 +1,6 @@
 {# The logged-in account's menu in the header: its picture opens the way to
-   the settings, the colour scheme and to logging out. A <details> element, so it works without
+   the settings, the colour scheme, the view of the administration (for whoever
+   may open it) and to logging out. A <details> element, so it works without
    scripts; account-menu.js only closes it on Escape or a click elsewhere. #}
 {% include 'layout/_edit_link.twig' %}
 {% set picture = account_avatar() %}
@@ -28,6 +29,20 @@
                 {% endfor %}
             </span>
         </form>
+        {# Sidebar or header menu. The choice lives here only, see AccountController::updateAdminLayout(). #}
+        {% if can('core.admin.access') %}
+        {% set layout = admin_layout() %}
+        <form method="post" action="{{ url('/account/admin-layout') }}" class="account-menu-scheme">
+            {{ csrf_field() }}
+            <input type="hidden" name="return" value="{{ current_path() }}">
+            <span id="account-menu-layout">{{ trans('core.account.admin_layout.title') }}</span>
+            <span class="account-menu-choices" role="group" aria-labelledby="account-menu-layout">
+                {% for name in ['sidebar', 'header'] %}
+                    <button type="submit" name="admin_layout" value="{{ name }}" aria-pressed="{{ name == layout ? 'true' : 'false' }}">{{ trans('core.account.admin_layout.' ~ name) }}</button>
+                {% endfor %}
+            </span>
+        </form>
+        {% endif %}
         {% if impersonation() %}
             <form method="post" action="{{ url('/account/stop-impersonating') }}">
                 {{ csrf_field() }}
