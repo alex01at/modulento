@@ -265,7 +265,6 @@ final class Kernel
         $router->post('/account/delete', [AccountController::class, 'delete']);
         $router->get('/account/provider', [ProviderController::class, 'edit']);
         $router->post('/account/provider', [ProviderController::class, 'save']);
-        $router->post('/account/identity', [AccountController::class, 'submitIdentity']);
         $router->post('/account/billing', [AccountController::class, 'updateBilling']);
 
         // The mobile API (v1): JSON, authenticated by a Bearer token (see
@@ -369,6 +368,9 @@ final class Kernel
         $router->get('/design/{file}', [DesignController::class, 'stylesheet'], Router::PUBLIC);
             $router->post('/account/avatar', [AccountController::class, 'setAvatar']);
             $router->post('/account/avatar/delete', [AccountController::class, 'deleteAvatar']);
+        }
+        if ($modules->enabled('identity')) {
+            $router->post('/account/identity', [AccountController::class, 'submitIdentity']);
         }
         if ($modules->enabled('remember_login')) {
             $router->post('/account/sessions/revoke', [AccountController::class, 'revokeSessions']);
@@ -552,8 +554,11 @@ final class Kernel
         $router->post('/admin/accounts/{id}/demo-mode/enable', [AdminAccountController::class, 'enableDemoMode'], 'core.accounts.manage');
         $router->post('/admin/accounts/{id}/demo-mode/disable', [AdminAccountController::class, 'disableDemoMode'], 'core.accounts.manage');
         $router->post('/admin/accounts/{id}/verify', [AdminAccountController::class, 'verify'], 'core.accounts.manage');
+        // Without the module too: documents handed in before stay readable for whoever is responsible for them.
         $router->get('/admin/accounts/{id}/identity/files/{file}', [AdminAccountController::class, 'identityFile'], 'core.accounts.manage');
-        $router->post('/admin/accounts/{id}/identity/decide', [AdminAccountController::class, 'decideIdentity'], 'core.accounts.manage');
+        if ($app->modules->enabled('identity')) {
+            $router->post('/admin/accounts/{id}/identity/decide', [AdminAccountController::class, 'decideIdentity'], 'core.accounts.manage');
+        }
         $router->post('/admin/accounts/{id}/reset', [AdminAccountController::class, 'sendReset'], 'core.accounts.manage');
         $router->post('/admin/accounts/{id}/delete', [AdminAccountController::class, 'delete'], 'core.accounts.manage');
         $router->post('/admin/accounts/{id}/roles', [AdminAccountController::class, 'setRoles'], 'core.roles.manage');

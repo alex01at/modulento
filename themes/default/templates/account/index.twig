@@ -195,6 +195,7 @@
     </section>
     {% endif %}
 
+    {% if module('identity') %}
     <section>
         <h2>{{ trans('core.account.identity.title') }} <span class="badge badge-{{ identity.status }}">{{ trans('core.account.identity.status.' ~ identity.status) }}</span></h2>
         <p class="account-hint">{{ trans('core.account.identity.intro') }}</p>
@@ -219,6 +220,7 @@
             </form>
         {% endif %}
     </section>
+    {% endif %}
 </div>
 
 {% if has_order_flow() %}

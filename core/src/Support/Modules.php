@@ -7,7 +7,8 @@ namespace Modulento\Core\Support;
 /**
  * Functions of the core an operator can switch off without losing their
  * data: a switched-off module has no routes, no menu entries and no links,
- * and its tables stay as they are. Everything is on until switched off.
+ * and its tables stay as they are. A module is on until switched off - except
+ * those in OFF_BY_DEFAULT, which wait to be switched on.
  */
 final class Modules
 {
@@ -22,9 +23,15 @@ final class Modules
         'inbox' => 'core.module.inbox',
         'notifications' => 'core.module.notifications',
         'requests' => 'core.module.requests',
+        'identity' => 'core.module.identity',
     ];
 
+    /** Only for some sites, so off until an operator wants them. */
+    public const OFF_BY_DEFAULT = ['identity'];
+
     private const SETTING = 'core.modules_disabled';
+    /** Those of OFF_BY_DEFAULT that were switched on. */
+    private const SETTING_ON = 'core.modules_enabled';
 
     /** @var array<string, string> id => language key stem, modules an extension brought along */
     private array $extra = [];
@@ -65,8 +72,8 @@ final class Modules
     public function disabled(): array
     {
         return $this->disabled ??= array_values(array_intersect(
-            array_filter(explode(',', $this->settings->get(self::SETTING, ''))),
-            array_keys($this->all())
+            array_keys($this->all()),
+            array_merge($this->stored(self::SETTING), array_diff(self::OFF_BY_DEFAULT, $this->stored(self::SETTING_ON)))
         ));
     }
 
@@ -74,6 +81,13 @@ final class Modules
     public function save(array $enabledIds): void
     {
         $this->disabled = array_values(array_diff(array_keys($this->all()), $enabledIds));
-        $this->settings->set(self::SETTING, implode(',', $this->disabled));
+        $this->settings->set(self::SETTING, implode(',', array_diff($this->disabled, self::OFF_BY_DEFAULT)));
+        $this->settings->set(self::SETTING_ON, implode(',', array_intersect(self::OFF_BY_DEFAULT, $enabledIds)));
+    }
+
+    /** @return string[] */
+    private function stored(string $setting): array
+    {
+        return array_filter(explode(',', $this->settings->get($setting, '')));
     }
 }

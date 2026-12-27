@@ -44,6 +44,8 @@
     </div>
 
     <div>
+        {# Switched off, the module leaves only documents handed in before, to look at. #}
+        {% if module('identity') or identity_documents %}
         <section class="card-box">
             <h2>{{ trans('core.account.identity.title') }}</h2>
             <p><span class="badge badge-{{ target.identity_status }}">{{ trans('core.account.identity.status.' ~ target.identity_status) }}</span>
@@ -55,7 +57,7 @@
                         <li><a href="{{ url('/admin/accounts/' ~ target.id ~ '/identity/files/' ~ document.id) }}">{{ document.name }}</a> <small>({{ (document.size / 1024)|round }} KB, {{ document.created_at }} UTC)</small></li>
                     {% endfor %}
                 </ul>
-                {% if target.identity_status == 'pending' %}
+                {% if module('identity') and target.identity_status == 'pending' %}
                     <form method="post" action="{{ url('/admin/accounts/' ~ target.id ~ '/identity/decide') }}" class="stack-form wide">
                         {{ csrf_field() }}
                         <div class="field">
@@ -73,6 +75,7 @@
                 <p class="empty">{{ trans('core.account.identity.none') }}</p>
             {% endif %}
         </section>
+        {% endif %}
 
         <section class="card-box">
             <h2>{{ trans('core.admin.accounts.actions') }}</h2>

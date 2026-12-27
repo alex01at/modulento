@@ -29,7 +29,7 @@ final class ProviderView
             'city' => $provider['city'],
             'country' => $provider['country'],
             'rating' => Reviews::summary($provider),
-            'verified' => ($provider['account_identity_status'] ?? null) === 'verified',
+            'verified' => $app->modules->enabled('identity') && ($provider['account_identity_status'] ?? null) === 'verified',
             'badges' => $app->badges->active($provider),
             // A plan's own badge, kept apart from the earned ones above -
             // bought, not earned, so it never pretends to be a rating signal.

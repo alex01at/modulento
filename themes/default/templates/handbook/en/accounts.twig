@@ -2,6 +2,13 @@
 <p>Under <strong>Administration → Accounts</strong>: search, block and unblock, mark as verified, send a password reset, change roles, delete. The page of an account shows its log.</p>
 <p><strong>Create account</strong> makes an account for someone, with or without a password. Without one, the person gets an e-mail with a link to set their own.</p>
 
+<h2>Profile settings</h2>
+<p>Every account opens its settings from the account menu (its picture at the top right) → <strong>Profile settings</strong>. <strong>Profile</strong> holds the picture, display name and language; a new picture is saved as soon as it is chosen. <strong>Security</strong> is for changing the e-mail address and password and for signing out all remembered devices. Under <strong>Account &amp; data</strong>, people download their data or delete the account. The colour scheme and, for administrators, the admin view are right in the account menu.</p>
+
+<h2>Proof of identity</h2>
+<p>Off by default; switch it on under <strong>Administration → Modules</strong>. Every account can then upload an identity document for review, in the profile settings under <strong>Security</strong>. The documents appear on the account's page in the administration, where you confirm them or refuse them with a reason. A confirmed account shows a blue checkmark on its provider profile.</p>
+<p>Switching the module off again removes the form and the checkmark. Documents already uploaded stay stored and can still be seen on the account's page; they are only deleted together with the account.</p>
+
 <h2>Demo mode</h2>
 <p>An account's own page offers a <strong>demo mode</strong> switch - for an account that is freely reachable on a public demo installation, say. The account can still sign in and look at everything, but can no longer submit any form: profile, offers, orders, messages - nothing can be saved, changed or deleted any more. This is enforced at a single place in the core, before a request ever reaches a page, so it applies the same way to every installed extension. Only signing out still works, so nobody is trapped in their own session. Neither your own account nor the only account that may do everything can be put into demo mode.</p>
 

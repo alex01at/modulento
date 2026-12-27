@@ -389,6 +389,8 @@ return [
     'core.handbook.chapter.glossary' => 'Glossar',
     'core.module.remember_login.name' => 'Angemeldet bleiben',
     'core.module.remember_login.description' => 'Checkbox beim Anmelden und Liste der gemerkten Geräte.',
+    'core.module.identity.name' => 'Identitätsnachweis',
+    'core.module.identity.description' => 'Konten können einen Ausweis zur Prüfung hochladen und bekommen nach der Bestätigung einen blauen Haken. Standardmäßig aus.',
     'core.admin.docs.title' => 'Dokumentation',
     'core.admin.search.title' => 'Suchen',
     'core.admin.search.placeholder' => 'Administration durchsuchen …',

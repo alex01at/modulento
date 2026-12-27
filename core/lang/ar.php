@@ -373,6 +373,8 @@ return [
     'core.handbook.chapter.glossary' => 'مسرد المصطلحات',
     'core.module.remember_login.name' => 'البقاء مسجَّل الدخول',
     'core.module.remember_login.description' => 'المربع عند تسجيل الدخول وقائمة الأجهزة المحفوظة.',
+    'core.module.identity.name' => 'إثبات الهوية',
+    'core.module.identity.description' => 'يمكن للحسابات رفع وثيقة هوية للمراجعة، وتحصل على علامة زرقاء بعد التأكيد. متوقف افتراضيًا.',
     'core.admin.docs.title' => 'التوثيق',
     'core.admin.search.title' => 'بحث',
     'core.admin.search.placeholder' => 'البحث في الإدارة …',

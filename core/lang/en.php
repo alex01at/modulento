@@ -389,6 +389,8 @@ return [
     'core.handbook.chapter.glossary' => 'Glossary',
     'core.module.remember_login.name' => 'Stay logged in',
     'core.module.remember_login.description' => 'The box at login and the list of remembered devices.',
+    'core.module.identity.name' => 'Proof of identity',
+    'core.module.identity.description' => 'Accounts can upload an identity document for review and get a blue checkmark once confirmed. Off by default.',
     'core.admin.docs.title' => 'Documentation',
     'core.admin.search.title' => 'Search',
     'core.admin.search.placeholder' => 'Search the administration …',

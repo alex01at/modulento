@@ -25,6 +25,6 @@ final class Setup
         $settings = new Settings($db);
         $settings->set('core.site_name', $siteName);
         (new Locales($settings, $root . '/core/lang'))->save($locale, Translator::localesIn($root . '/core/lang'));
-        (new Modules($settings))->save(array_keys(Modules::ALL));
+        (new Modules($settings))->save(array_diff(array_keys(Modules::ALL), Modules::OFF_BY_DEFAULT));
     }
 }

@@ -1374,6 +1374,11 @@ $withDocs = function (array $contents, callable $request) use ($docField) {
     return $result;
 };
 
+$identityOff = $get('/account/settings?tab=security', 1)['body'];
+check('identity: off by default - no form, no route, nothing on the account page of the administration', !str_contains($identityOff, 'Identitätsnachweis')
+    && $post('/account/identity', [], 1)['status'] === 404 && !str_contains($get('/admin/accounts/1', 3)['body'], 'Identitätsnachweis')
+    && preg_match('/value="identity"\s*>/', $get('/admin/modules', 3)['body']) === 1);
+$pdo->exec("INSERT INTO setting (name, value) VALUES ('core.modules_enabled', 'identity')");
 check('identity: nothing submitted yet', $accountRow(1)['identity_status'] === 'none' && str_contains($get('/account/settings?tab=security', 1)['body'], 'Noch nicht eingereicht'));
 
 $withDocs(['virus.exe' => 'MZ'], fn () => $post('/account/identity', [], 1));
@@ -1408,6 +1413,11 @@ check('identity: verified, owner is told', $accountRow(1)['identity_status'] ===
     && lastMail($mailLog, 'plain@example.test')['subject'] === 'Deine Identität wurde bestätigt');
 check('identity: a verified account shows the blue checkmark on its public provider profile', str_contains($get('/providers/mueller-design', null)['body'], 'badge-verified'));
 
+$pdo->exec("DELETE FROM setting WHERE name = 'core.modules_enabled'");
+$identityAccount = $get('/admin/accounts/1', 3)['body'];
+check('identity: switched off again, no checkmark and no decision, but the documents stay readable', !str_contains($get('/providers/mueller-design', null)['body'], 'badge-verified')
+    && !str_contains($get('/admin/providers', 3)['body'], 'badge-verified') && $post('/admin/accounts/1/identity/decide', ['decision' => 'verify'], 3)['status'] === 404
+    && str_contains($identityAccount, '/admin/accounts/1/identity/files/') && $get('/admin/accounts/1/identity/files/' . $identityDoc(1)['id'], 3)['status'] === 200);
 $identityExport = json_decode($get('/account/export', 1)['body'], true);
 check('identity: export carries only the status, never the documents', ($identityExport['identity_verification']['status'] ?? '') === 'verified' && !isset($identityExport['identity_verification']['documents']));
 
@@ -4379,7 +4389,7 @@ ini_restore('error_log');
 // --- Modules: optional functions of the core ------------------------------------
 check('modules: the page needs the settings permission', $get('/admin/modules', 1)['status'] === 403 && $post('/admin/modules', ['modules' => []], 2)['status'] === 403);
 $r = $get('/admin/modules', 3);
-check('modules: everything is on until switched off', $r['status'] === 200 && substr_count($r['body'], 'name="modules[]"') === 9 && substr_count($r['body'], ' checked') === 9);
+check('modules: everything but the proof of identity is on until switched off', $r['status'] === 200 && substr_count($r['body'], 'name="modules[]"') === 10 && substr_count($r['body'], ' checked') === 9);
 $post('/admin/modules', ['modules' => ['contact', 'avatars', 'nonsense', ['x']]], 3);
 check('modules: switched off is stored, unknown names are ignored', $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_disabled'")->fetchColumn() === 'reviews,withdrawal,reports,remember_login,inbox,notifications,requests');
 check('modules: without inbox there is no envelope, no overview page, no unread polling, and no account-nav link', !str_contains($get('/account', 1)['body'], 'href="/account/messages"') && !str_contains($get('/account', 1)['body'], 'data-unread')
@@ -4406,9 +4416,10 @@ check('modules: everything can be off at once', $get('/account/settings', 1)['st
 check('modules: without requests its routes and nav links are gone too', $get('/requests', null)['status'] === 404 && $get('/account/requests', 1)['status'] === 404 && $get('/admin/requests', 3)['status'] === 404
     && !str_contains($get('/', null)['body'], 'href="/requests"') && !str_contains($get('/admin', 3)['body'], 'href="/admin/requests"'));
 $post('/admin/modules', ['modules' => array_keys(Modulento\Core\Support\Modules::ALL)], 3);
-check('modules: switched on again, everything is back', str_contains($get('/', null)['body'], 'href="/withdrawal"') && $get('/report', null)['status'] === 200 && str_contains($get('/login', null)['body'], 'name="remember"'));
+check('modules: switched on again, everything is back', str_contains($get('/', null)['body'], 'href="/withdrawal"') && $get('/report', null)['status'] === 200 && str_contains($get('/login', null)['body'], 'name="remember"')
+    && str_contains($get('/account/settings', 2)['body'], 'action="/account/identity"') && $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_enabled'")->fetchColumn() === 'identity');
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
-$pdo->exec("DELETE FROM setting WHERE name = 'core.modules_disabled'");
+$pdo->exec("DELETE FROM setting WHERE name IN ('core.modules_disabled', 'core.modules_enabled')");
 $pdo->exec('DELETE FROM rate_limit_attempt');
 
 // --- Admin dashboard: show/hide + reorder (AdminDashboard, /admin/dashboard-layout) ---
