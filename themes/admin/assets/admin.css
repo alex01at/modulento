@@ -199,7 +199,8 @@ img { max-width: 100%; height: auto; border-radius: 6px; }
 /* --- Frame: sidebar, top bar, content ----------------------------------- */
 .sidebar {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline: 0 auto;
     z-index: 30;
     width: var(--sidebar-width);
     overflow-y: auto;
@@ -398,6 +399,19 @@ img { max-width: 100%; height: auto; border-radius: 6px; }
 .dashboard-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin: 0 0 1.5rem; padding: 1rem 1.25rem; border: 1px solid var(--warning-line); border-radius: var(--radius); background: var(--warning-soft); }
 .dashboard-banner-text { display: flex; align-items: flex-start; gap: .75rem; }
 .dashboard-banner p { margin: 0; color: var(--warning); }
+.dashboard-banner.tone-error { border-color: var(--error-line); background: var(--error-soft); }
+.dashboard-banner.tone-error p, .dashboard-banner.tone-error a:not([class]) { color: var(--error); }
+.dashboard-banner.tone-error p + p { margin-top: .35rem; }
+.dashboard-banner.tone-error .dashboard-banner-text { flex: 1 1 20rem; min-width: 0; overflow-wrap: anywhere; }
+.dashboard-icon-error { background: transparent; color: var(--error); }
+.news-item { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+h2 + .news-item { border-top: 0; padding-top: 0; }
+.news-item:last-child { padding-bottom: 0; }
+.news-item-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.news-item h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.news-item p { margin: 0 0 .35rem; }
+button.news-close { min-width: 2rem; min-height: 2rem; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; }
+button.news-close:hover, button.news-close:focus-visible { background: var(--neutral-soft); color: var(--heading); }
 .dashboard-columns { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start; }
 .dashboard-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--line); }
 .dashboard-row:first-child { border-top: 0; padding-top: 0; }
@@ -633,7 +647,7 @@ code { padding: .1rem .35rem; border: 1px solid var(--line); border-radius: 4px;
         transform: translateX(-100%);
         transition: transform .2s ease, visibility .2s;
     }
-    :dir(rtl) .js .sidebar { transform: translateX(100%); }
+    .js:dir(rtl) .sidebar { transform: translateX(100%); }
     /* Visible at once when opening, so the menu can take the focus. */
     .js.sidebar-open .sidebar { visibility: visible; transform: none; transition: transform .2s ease; }
     .js .sidebar-close, .js .menu-toggle { display: inline-flex; }
