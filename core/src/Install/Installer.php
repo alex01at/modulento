@@ -218,6 +218,7 @@ final class Installer
             'DB_PASS' => $dbPass,
             'UPDATE_REPO' => 'alex01at/modulento',
             'UPDATE_TOKEN' => '',
+            'LICENSE_SERVER_URL' => 'https://server.modulento.com',
         ]);
 
         $tmp = $this->root . '/.env.tmp.' . bin2hex(random_bytes(8));

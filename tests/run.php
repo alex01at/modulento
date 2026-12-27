@@ -4389,9 +4389,9 @@ ini_restore('error_log');
 // --- Modules: optional functions of the core ------------------------------------
 check('modules: the page needs the settings permission', $get('/admin/modules', 1)['status'] === 403 && $post('/admin/modules', ['modules' => []], 2)['status'] === 403);
 $r = $get('/admin/modules', 3);
-check('modules: everything but the proof of identity is on until switched off', $r['status'] === 200 && substr_count($r['body'], 'name="modules[]"') === 10 && substr_count($r['body'], ' checked') === 9);
+check('modules: everything but the proof of identity is on until switched off', $r['status'] === 200 && substr_count($r['body'], 'name="modules[]"') === 12 && substr_count($r['body'], ' checked') === 11);
 $post('/admin/modules', ['modules' => ['contact', 'avatars', 'nonsense', ['x']]], 3);
-check('modules: switched off is stored, unknown names are ignored', $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_disabled'")->fetchColumn() === 'reviews,withdrawal,reports,remember_login,inbox,notifications,requests');
+check('modules: switched off is stored, unknown names are ignored', $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_disabled'")->fetchColumn() === 'reviews,withdrawal,reports,remember_login,inbox,notifications,requests,news,news_security');
 check('modules: without inbox there is no envelope, no overview page, no unread polling, and no account-nav link', !str_contains($get('/account', 1)['body'], 'href="/account/messages"') && !str_contains($get('/account', 1)['body'], 'data-unread')
     && $get('/account/messages', 1)['status'] === 404 && $get('/account/unread', 1)['status'] === 404 && !str_contains($get('/account/settings', 1)['body'], 'href="/account/messages"'));
 check('modules: without notifications there is no bell, no overview page, no unread polling, and no account-nav link', !str_contains($get('/account', 1)['body'], 'href="/account/notifications"')
@@ -4454,10 +4454,10 @@ check('dashboard-layout: move("up") swaps it back', strpos($get('/admin', 3)['bo
 // are empty for this account and never render, so HTML position alone
 // could not tell a real skip from a no-op).
 $orderBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
-check('dashboard-layout: default order is registration order (core first, then the extension)', $orderBefore === 'core.action_queue,core.recent_orders,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,example.admin_dashboard');
+check('dashboard-layout: default order is registration order (core first, then the extension)', $orderBefore === 'core.action_queue,core.recent_orders,core.news,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,example.admin_dashboard');
 $post('/admin/dashboard-layout/move', ['id' => 'core.recent_orders', 'direction' => 'down'], 3);
 $orderAfter = $pdo->query("SELECT value FROM setting WHERE name = 'core.admin_dashboard_order'")->fetchColumn();
-check('dashboard-layout: moving "down" skips the two side-zone tiles in between and swaps with the next main-zone one', $orderAfter === 'core.action_queue,example.admin_dashboard,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,core.recent_orders');
+check('dashboard-layout: moving "down" skips the side-zone tiles in between and swaps with the next main-zone one', $orderAfter === 'core.action_queue,example.admin_dashboard,core.news,core.quick_actions,core.system_health,core.chart_accounts,core.chart_orders,core.recent_orders');
 
 $pdo->exec("DELETE FROM setting WHERE name IN ('core.admin_dashboard_order', 'core.admin_dashboard_hidden')");
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'example'");
@@ -6149,6 +6149,154 @@ $post('/admin/licenses', ['product_id' => 'Not Valid', 'license_key' => 'k'], 3)
 check('license admin: an invalid product id is refused, the earlier key is untouched', str_contains($_SESSION['_flash']['error'] ?? '', 'ungültig') && $pdo->query("SELECT COUNT(*) FROM license_key")->fetchColumn() == 1);
 $post('/admin/licenses/ext-exklusiv/remove', [], 3);
 check('license admin: removing a key takes it off the page', !str_contains($get('/admin/extensions', 3)['body'], '••••test') && $pdo->query("SELECT COUNT(*) FROM license_key")->fetchColumn() == 0);
+
+// --- News from the makers, on the dashboard ---------------------------------
+use Modulento\Core\Support\News;
+
+final class FakeNewsHttp implements Modulento\Core\Support\HttpClient
+{
+    /** @var list<array{method: string, url: string, body: ?string}> */
+    public array $requests = [];
+    public ?string $file = null;
+    public int $reportStatus = 200;
+
+    public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+    {
+        $this->requests[] = ['method' => $method, 'url' => $url, 'body' => $body];
+        if ($method === 'POST') {
+            return ['status' => $this->reportStatus, 'body' => '{"ok":true}'];
+        }
+
+        return $this->file === null ? ['status' => 404, 'body' => '{"error":"no_news"}'] : ['status' => 200, 'body' => $this->file];
+    }
+
+    /** @return list<list<string>> the ids of each report */
+    public function reports(): array
+    {
+        return array_values(array_map(fn (array $r) => json_decode($r['body'], true)['ids'], array_filter($this->requests, fn (array $r) => $r['method'] === 'POST')));
+    }
+}
+
+$newsHttp = new FakeNewsHttp();
+$newsRoot = sys_get_temp_dir() . '/modulento-test-news-' . bin2hex(random_bytes(4));
+mkdir($newsRoot);
+symlink($config['app']['root'] . '/core', $newsRoot . '/core');
+file_put_contents($newsRoot . '/VERSION', '1.3.1');
+$newsConfig = ['app' => ['root' => $newsRoot] + $config['app'], 'update' => ['license_server' => 'https://license.example.test', 'license_http' => $newsHttp]] + $config;
+/** The news of an account, as if it had just opened a page. */
+$newsOf = function (int $account) use ($pdo, $config, &$newsConfig, $signatures): News {
+    $app = null;
+    request($pdo, $config, 'GET', '/open', $account, prepareApp: function ($created) use (&$app) { $app = $created; });
+    $own = new Modulento\Core\App($newsConfig, $pdo);
+    $own->translator->load($config['app']['root'] . '/core/lang', 'core');
+    (new ReflectionProperty($own->translator, 'locale'))->setValue($own->translator, 'de');
+
+    return new News($own, $signatures);
+};
+$newsFile = function (int $serial, array $messages, array $extra = [], string $package = News::PACKAGE) use ($signRelease): string {
+    $payload = json_encode($extra + ['format' => 1, 'serial' => $serial, 'messages' => $messages]);
+
+    return json_encode(['payload' => base64_encode($payload), 'signature' => $signRelease($package, (string) $serial, hash('sha256', $payload))]);
+};
+$newsItem = fn (string $id, array $more = []): array => $more + ['id' => $id, 'type' => 'info', 'date' => '2026-12-01', 'title' => ['de' => "Titel {$id}", 'en' => "Title {$id}"], 'text' => ['en' => 'Only English']];
+$newsIds = fn (News $news): array => array_column($news->tile()['messages'] ?? [], 'id');
+$newsNextDay = function () use ($pdo): void {
+    $state = json_decode((string) $pdo->query("SELECT value FROM setting WHERE name = 'core.news'")->fetchColumn(), true);
+    $pdo->prepare("UPDATE setting SET value = ? WHERE name = 'core.news'")->execute([json_encode(['checked_at' => time() - 90000] + $state)]);
+};
+$newsFetch = function (?string $file) use ($newsHttp, $newsOf, $newsNextDay): News {
+    $newsNextDay();
+    $newsHttp->file = $file;
+    $news = $newsOf(3);
+    $news->refreshIfStale();
+
+    return $news;
+};
+
+$newsOf(1)->refreshIfStale();
+check('news: an account that does not look after updates asks nothing', $newsHttp->requests === []);
+$newsOf(3)->refreshIfStale();
+$newsOf(3)->refreshIfStale();
+check('news: a server without news, or an older one, is asked once a day and nothing is shown', count($newsHttp->requests) === 1 && $newsOf(3)->tile() === [] && $newsHttp->requests[0]['url'] === 'https://license.example.test/v1/news');
+
+$first = [
+    $newsItem('all', ['url' => 'https://example.test/more']), $newsItem('feature', ['type' => 'feature', 'date' => '2026-12-05', 'url' => 'javascript:alert(1)']),
+    $newsItem('safety', ['type' => 'security']), $newsItem('old-core', ['audience' => ['package' => 'core', 'below' => '1.4.0']]),
+    $newsItem('new-core', ['audience' => ['package' => 'core', 'below' => '1.3.1']]), $newsItem('not-installed', ['audience' => ['package' => 'extension:nowhere']]),
+    $newsItem('expired', ['until' => '2020-01-01']), $newsItem('later-kind', ['type' => 'poll']), $newsItem('later-audience', ['audience' => ['package' => 'core', 'country' => 'AT']]),
+];
+foreach (['a release signature' => $newsFile(50, $first, package: 'core:modulento'), 'another format' => $newsFile(50, $first, ['format' => 2]),
+    'a changed payload' => json_encode(['payload' => base64_encode(json_encode(['format' => 1, 'serial' => 50, 'messages' => $first]) . ' ')] + json_decode($newsFile(50, $first), true)),
+    'no file at all' => 'x'] as $what => $file) {
+    check("news: {$what} is not taken", $newsFetch($file)->tile() === [] && $newsHttp->reports() === []);
+}
+$news = $newsFetch($newsFile(100, $first));
+check('news: shown is what is meant for this installation, newest first', $newsIds($news) === ['feature', 'all', 'old-core'] && array_column($news->security(), 'id') === ['safety']);
+check('news: the language of the account, else English; only https links', ($message = $news->tile()['messages'][1])['title'] === 'Titel all' && $message['text'] === 'Only English'
+    && $message['url'] === 'https://example.test/more' && $news->tile()['messages'][0]['url'] === null);
+check('news: received messages are reported by id and nothing else', $newsHttp->reports() === [['all', 'feature', 'safety', 'old-core']]
+    && json_decode(end($newsHttp->requests)['body'], true) === ['ids' => ['all', 'feature', 'safety', 'old-core']]);
+$newsFetch($newsFile(100, $first));
+check('news: and only once', count($newsHttp->reports()) === 1);
+check('news: an older genuine file does not bring anything back', $newsIds($newsFetch($newsFile(99, [$newsItem('withdrawn')]))) === ['feature', 'all', 'old-core']);
+file_put_contents($newsRoot . '/VERSION', '1.4.0');
+check('news: after the update the notice about the old version is gone at once', $newsIds($newsOf(3)) === ['feature', 'all']);
+unlink($newsRoot . '/VERSION');
+check('news: a development checkout is not an old version', $newsIds($newsOf(3)) === ['feature', 'all']);
+
+$newsHttp->reportStatus = 429;
+$newsFetch($newsFile(101, [$newsItem('all'), $newsItem('next')]));
+$newsHttp->reportStatus = 200;
+$newsFetch($newsFile(101, [$newsItem('all'), $newsItem('next')]));
+$newsFetch($newsFile(101, [$newsItem('all'), $newsItem('next')]));
+check('news: a report that did not get through is repeated the next day', array_slice($newsHttp->reports(), 1) === [['next'], ['next']]);
+
+$newsOf(3)->close(3, 'all');
+$newsOf(3)->close(3, 'unknown');
+check('news: closed for this account only', $newsIds($newsOf(3)) === ['next'] && json_decode((string) $pdo->query("SELECT value FROM setting WHERE name = 'core.news_closed'")->fetchColumn(), true) === [3 => ['all']]);
+
+$newsModules = function (array $off) use ($pdo): void {
+    $pdo->exec("DELETE FROM setting WHERE name = 'core.modules_disabled'");
+    $pdo->prepare("INSERT INTO setting (name, value) VALUES ('core.modules_disabled', ?)")->execute([implode(',', $off)]);
+};
+$newsHttp->requests = [];
+$newsModules(['news']);
+$news = $newsFetch($newsFile(102, [$newsItem('n2'), $newsItem('s2', ['type' => 'security'])]));
+check('news: switched off, security notices still arrive - and only those are reported', $news->tile() === [] && array_column($news->security(), 'id') === ['s2'] && $newsHttp->reports() === [['s2']]);
+$newsModules(['news_security']);
+check('news: the other way round', $newsIds($newsOf(3)) === ['n2'] && $newsOf(3)->security() === []);
+$newsHttp->requests = [];
+$newsModules(['news', 'news_security']);
+$news = $newsFetch($newsFile(103, [$newsItem('n3')]));
+check('news: with both off nothing is asked', $newsHttp->requests === [] && $news->tile() === [] && $news->security() === []);
+$pdo->exec("DELETE FROM setting WHERE name = 'core.modules_disabled'");
+
+$r = $get('/admin', 3);
+check('news: the dashboard shows the tile and the notice', str_contains($r['body'], 'id="news"') && str_contains($r['body'], 'Titel n2') && str_contains($r['body'], 'Sicherheitshinweis: Titel s2'));
+check('news: not to an account without the permission', !str_contains($get('/admin', 1)['body'], 'Titel') && $post('/admin/news/close', ['id' => 'n2'], 1)['status'] === 403);
+$post('/admin/news/close', ['id' => 'n2'], 3);
+$post('/admin/news/close', ['id' => 's2'], 3);
+$r = $get('/admin', 3);
+check('news: closing both leaves the dashboard as it was', !str_contains($r['body'], 'id="news"') && !str_contains($r['body'], 'Titel s2'));
+$pdo->exec("DELETE FROM setting WHERE name IN ('core.news', 'core.news_closed')");
+unlink($newsRoot . '/core');
+rmdir($newsRoot);
+
+// The signing script: reads what a person writes, refuses what installations would not show.
+$newsFolder = sys_get_temp_dir() . '/modulento-test-newsfolder-' . bin2hex(random_bytes(4));
+mkdir($newsFolder);
+$newsCheck = function (string $content, string $name = '2027-01-10-x') use ($newsFolder): array {
+    file_put_contents("{$newsFolder}/{$name}.txt", $content);
+    exec(PHP_BINARY . ' ' . escapeshellarg(dirname(__DIR__) . '/.github/scripts/news-sign.php') . ' ' . escapeshellarg($newsFolder) . ' --check 2>&1', $output, $code);
+    unlink("{$newsFolder}/{$name}.txt");
+
+    return [$code, implode("\n", $output)];
+};
+$newsText = "Art: Sicherheit\nDatum: 2027-01-10\nNur für: club\nNur unter: 1.3.0\n\n[de] Titel\nText: mit Doppelpunkt\n\n[en] Title\nText\n";
+check('news script: a complete message', $newsCheck($newsText) === [0, '2027-01-10 security  Titel (nur extension:club unter 1.3.0)']);
+check('news script: mistakes are refused', $newsCheck(str_replace('Sicherheit', 'Alarm', $newsText))[0] === 1 && $newsCheck(str_replace('2027-01-10', '10.1.2027', $newsText))[0] === 1
+    && $newsCheck(str_replace('[en] Title', '', $newsText))[0] === 1 && $newsCheck("Links: x\n" . $newsText)[0] === 1 && $newsCheck("Link: http://x.test\n" . $newsText)[0] === 1 && $newsCheck($newsText, 'Mit Leerzeichen')[0] === 1);
+rmdir($newsFolder);
 
 // --- Administration -> Shop: the public catalog of a license server --------
 check('shop: needs its permission', $get('/admin/shop', 1)['status'] === 403);

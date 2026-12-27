@@ -1,0 +1,18 @@
+<section class="card-box" id="news">
+    <h2>{{ trans('core.admin.news.title') }}</h2>
+    {% for message in messages %}
+        <article class="news-item">
+            <div class="news-item-head">
+                <p class="dashboard-row-meta">{{ message.date }}{% if message.type == 'feature' %} <span class="badge badge-ok">{{ trans('core.admin.news.feature') }}</span>{% endif %}</p>
+                <form method="post" action="{{ url('/admin/news/close') }}" class="inline-form">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="id" value="{{ message.id }}">
+                    <button type="submit" class="news-close" aria-label="{{ trans('core.admin.news.close_named', {title: message.title}) }}" title="{{ trans('core.admin.news.close') }}">×</button>
+                </form>
+            </div>
+            <h3>{{ message.title }}</h3>
+            {% if message.text %}<p>{{ message.text|nl2br }}</p>{% endif %}
+            {% if message.url %}<p><a href="{{ message.url }}" target="_blank" rel="noopener noreferrer">{{ trans('core.admin.news.more') }}</a></p>{% endif %}
+        </article>
+    {% endfor %}
+</section>

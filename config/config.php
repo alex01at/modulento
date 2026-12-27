@@ -67,8 +67,11 @@ return [
         'token' => $env['UPDATE_TOKEN'] ?? '',
         // Base address of a license server a "license:<product>" package
         // (Package\Packages::isLicensedRepo()) gets its releases from.
-        // Empty: no licensed product can ever be installed or updated here.
-        'license_server' => rtrim($env['LICENSE_SERVER_URL'] ?? '', '/'),
+        // Also the Shop and the news in the administration. Empty: none of
+        // these. Without the line - the web installer used to leave it out -
+        // it is the official one, unless updates come from somewhere else.
+        'license_server' => rtrim($env['LICENSE_SERVER_URL']
+            ?? (($env['UPDATE_REPO'] ?? 'alex01at/modulento') === 'alex01at/modulento' ? 'https://server.modulento.com' : ''), '/'),
     ],
     'packages' => [
         // Repositories extensions and themes may be installed from, as

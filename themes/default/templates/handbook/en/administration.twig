@@ -8,6 +8,10 @@
 <p>Below the charts follow tiles from the core and from active apps and addons: items waiting for a decision, recent orders, system status with an update hint, or whatever a running extension chooses to show there.</p>
 <p>Under <strong>Administration → Customize dashboard</strong>, each tile and each chart can be shown or hidden on its own (the "Frequent actions" tile starts out hidden), and reordered within its row or column with up/down arrows - a newly enabled extension's tile shows up there automatically, at the end of its column, with nothing to set up first.</p>
 
+<h3>News from Modulento</h3>
+<p>When there is something new, it appears on the dashboard in the tile <strong>News from Modulento</strong>, three messages at most. Important <strong>security notices</strong> stand out at the very top. <strong>Dismiss</strong> or the × removes a message, for your account only. They are shown to accounts that may manage updates, and with several websites only on the main one.</p>
+<p>For this your website asks the license server at most once a day and accepts only messages with a valid signature. It decides itself which messages are meant for it. Once per message it reports back that the message arrived, so that it can be counted how many installations it reached - without the domain, a license or account data. As with any request on the internet, the server sees the IP address of your server. Switch either off under <strong>Administration → Modules</strong>; with both news and security notices off, nothing is asked at all.</p>
+
 <h2>The sections at a glance</h2>
 <table>
     <thead><tr><th scope="col">Section</th><th scope="col">What happens there</th></tr></thead>
@@ -27,7 +31,7 @@
 <p>For any product this installation holds a license key for, <strong>Administration → Support</strong> opens a ticket to the license server's operator - no separate account there, authenticated with that same key. With no license server configured, or no key stored yet, the page says so plainly instead of showing an empty form. An image, PDF or text file up to 2 MB can be attached when opening or replying to a ticket; a new reply from the operator eventually also shows up as a notification at the bell icon up top.</p>
 
 <h2>Switching modules on and off</h2>
-<p>Under <strong>Administration → Modules</strong>, a built-in function of the core can be switched off without losing its data: reviews, the contact form, withdrawals, reports, avatars, "stay signed in", the inbox, notifications, requests and the proof of identity. Everything is on except the <strong>proof of identity</strong>: switch it on only if you want to check identity documents (see the chapter "Accounts, roles and permissions"). Off means: no routes, no menu entry, no link to it anywhere - the tables stay, and switching it back on shows its old data at once. An extension can add a module of its own here.</p>
+<p>Under <strong>Administration → Modules</strong>, a built-in function of the core can be switched off without losing its data: reviews, the contact form, withdrawals, reports, avatars, "stay signed in", the inbox, notifications, requests, the proof of identity, the news and the security notices. Everything is on except the <strong>proof of identity</strong>: switch it on only if you want to check identity documents (see the chapter "Accounts, roles and permissions"). Off means: no routes, no menu entry, no link to it anywhere - the tables stay, and switching it back on shows its old data at once. An extension can add a module of its own here.</p>
 
 <h2>Permissions decide the menu, not roles by name</h2>
 <p>What an account sees in the menu follows its permissions, not its name. An account without <code>core.admin.access</code> never sees the administration at all, whatever else it may do. More on this in the chapter "Accounts, roles and permissions".</p>

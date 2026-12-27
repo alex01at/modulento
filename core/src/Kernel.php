@@ -66,6 +66,7 @@ use Modulento\Core\Support\ClientIp;
 use Modulento\Core\Support\CoreDashboard;
 use Modulento\Core\Support\Database;
 use Modulento\Core\Support\Migrator;
+use Modulento\Core\Support\News;
 use Modulento\Core\Support\RateLimiter;
 use Modulento\Core\Support\SupportNotices;
 use Modulento\Core\Support\RememberCookie;
@@ -355,6 +356,7 @@ final class Kernel
 
         $app->adminDashboard->register('core.action_queue', 'core.admin.dashboard.queue', '@admin/dashboard/action_queue.twig', fn (App $app) => CoreDashboard::actionQueueTile($app), 'main');
         $app->adminDashboard->register('core.recent_orders', 'core.admin.dashboard.recent_orders', '@admin/dashboard/recent_orders.twig', fn (App $app) => CoreDashboard::recentOrders($app), 'main');
+        $app->adminDashboard->register('core.news', 'core.admin.news.title', '@admin/dashboard/news.twig', fn (App $app) => (new News($app))->tile(), 'side');
         $app->adminDashboard->register('core.quick_actions', 'core.admin.dashboard.quick_actions', '@admin/dashboard/quick_actions.twig', fn (App $app) => CoreDashboard::quickActions($app), 'side');
         $app->adminDashboard->register('core.system_health', 'core.admin.dashboard.health', '@admin/dashboard/system_health.twig', fn (App $app) => CoreDashboard::systemHealth($app), 'side');
         $app->adminDashboard->register('core.chart_accounts', 'core.admin.dashboard.chart.accounts', '@admin/dashboard/chart.twig', fn (App $app) => CoreDashboard::accountsChart($app), 'charts');
@@ -600,6 +602,8 @@ final class Kernel
         $router->get('/admin/demo-data', [DemoDataController::class, 'index'], 'core.demo_data.manage');
         $router->post('/admin/demo-data/generate', [DemoDataController::class, 'generate'], 'core.demo_data.manage');
         $router->post('/admin/demo-data/clear', [DemoDataController::class, 'clear'], 'core.demo_data.manage');
+
+        $router->post('/admin/news/close', [AdminController::class, 'closeNews'], 'core.update.manage');
 
         $router->get('/admin/updates', [UpdateController::class, 'index'], 'core.update.manage');
         $router->post('/admin/updates/sites/{id}', [UpdateController::class, 'migrateSite'], 'core.update.manage');

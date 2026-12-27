@@ -6,6 +6,7 @@ namespace Modulento\Core\Controller;
 
 use Modulento\Core\Support\Branding;
 use Modulento\Core\Support\CoreDashboard;
+use Modulento\Core\Support\News;
 use Modulento\Core\Support\Session;
 use PDO;
 
@@ -14,6 +15,8 @@ final class AdminController extends Controller
     public function index(array $params): void
     {
         $app = $this->app;
+        $news = new News($app);
+        $news->refreshIfStale();
 
         $resolved = array_values(array_filter(array_map(
             fn (array $widget) => ['id' => $widget['id'], 'template' => $widget['template'], 'zone' => $widget['zone'], 'data' => ($widget['data'])($app)],
@@ -30,12 +33,20 @@ final class AdminController extends Controller
             // preference: whoever hides the "Zu erledigen" tile gets this
             // banner instead.
             'action_queue' => in_array('core.action_queue', $app->adminDashboard->hiddenIds(), true) ? CoreDashboard::actionQueue($app) : [],
+            // Like the banner above: hiding the news tile does not hide these.
+            'security_news' => $news->security(),
             'figures' => $app->adminOverview->figures($app),
             'chart_widgets' => array_values($ownCharts !== [] ? $ownCharts : $charts),
             'main_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'main')),
             'side_widgets' => array_values(array_filter($resolved, fn (array $widget) => $widget['zone'] === 'side')),
             'setup_steps' => $this->setupSteps(),
         ]);
+    }
+
+    public function closeNews(array $params): void
+    {
+        (new News($this->app))->close((int) $this->app->auth->account()['id'], (string) ($_POST['id'] ?? ''));
+        $this->redirect('/admin');
     }
 
     /** The show/hide + reorder settings for the dashboard's own tiles (/admin/dashboard-layout). */

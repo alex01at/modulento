@@ -24,6 +24,8 @@ final class Modules
         'notifications' => 'core.module.notifications',
         'requests' => 'core.module.requests',
         'identity' => 'core.module.identity',
+        'news' => 'core.module.news',
+        'news_security' => 'core.module.news_security',
     ];
 
     /** Only for some sites, so off until an operator wants them. */

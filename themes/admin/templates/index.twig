@@ -6,6 +6,24 @@
 {% block admin %}
 <h1 class="overview-title">{{ trans('core.admin.dashboard.title') }}</h1>
 
+{% for message in security_news %}
+    <div class="dashboard-banner tone-error" role="status">
+        <div class="dashboard-banner-text">
+            <span class="dashboard-icon dashboard-icon-error" aria-hidden="true">{{ icons.icon('warning') }}</span>
+            <div>
+                <p><strong>{{ trans('core.admin.news.security') }}: {{ message.title }}</strong></p>
+                {% if message.text %}<p>{{ message.text|nl2br }}</p>{% endif %}
+                {% if message.url %}<p><a href="{{ message.url }}" target="_blank" rel="noopener noreferrer">{{ trans('core.admin.news.more') }}</a></p>{% endif %}
+            </div>
+        </div>
+        <form method="post" action="{{ url('/admin/news/close') }}" class="inline-form">
+            {{ csrf_field() }}
+            <input type="hidden" name="id" value="{{ message.id }}">
+            <button type="submit" class="btn-outline btn-sm">{{ trans('core.admin.news.close') }}</button>
+        </form>
+    </div>
+{% endfor %}
+
 {% if figures is not empty %}
     <ul class="stat-tiles">
         {% for figure in figures %}
