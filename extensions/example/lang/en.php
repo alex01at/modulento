@@ -32,4 +32,9 @@ return [
     'example.register.title' => 'From the example registration block',
     'example.register.error.blocked' => 'Registration was blocked by the example.',
     'example.shortcode.usage' => '[example name] – example placeholder',
+    'example.permission.page_edit' => 'Edit the example page',
+    'example.block.quote' => 'Quote',
+    'example.block.quote.field.quote' => 'Quote',
+    'example.block.quote.field.link' => 'Address',
+    'example.block.quote.field.portrait' => 'Portrait',
 ];

@@ -37,7 +37,7 @@
                         <span class="badge badge-{{ row.status }}">{{ trans('core.admin.accounts.status.' ~ row.status) }}</span>
                         {% if not row.email_verified_at %}<br><small>{{ trans('core.admin.accounts.unverified') }}</small>{% endif %}
                     </td>
-                    <td>{{ row.last_login_at ?? '–' }}</td>
+                    <td>{{ row.last_login_at ? row.last_login_at|local_datetime : '–' }}</td>
                 </tr>
             {% endfor %}
             </tbody>

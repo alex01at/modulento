@@ -23,8 +23,8 @@
                     <tr><th scope="row">{{ trans('core.provider.field.vat_id') }}</th><td>{{ provider.vat_id }}</td></tr>
                     <tr><th scope="row">{{ trans('core.provider.field.tax_id') }}</th><td>{{ provider.tax_id }}</td></tr>
                     <tr><th scope="row">{{ trans('core.provider.field.company_register') }}</th><td>{{ provider.company_register }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.providers.self_certified') }}</th><td>{{ provider.self_certified_at ? provider.self_certified_at ~ ' UTC' : '–' }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ provider.created_at }} UTC</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.providers.self_certified') }}</th><td>{{ provider.self_certified_at ? provider.self_certified_at|local_datetime ~ ' UTC' : '–' }}</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ provider.created_at|local_datetime }} UTC</td></tr>
                 </table>
             </div>
         </section>
@@ -59,7 +59,7 @@
             <h2>{{ trans('core.admin.extensions.status') }}</h2>
             <div class="status-line">
                 <span class="badge badge-{{ provider.status }}">{{ trans('core.provider.status_short.' ~ provider.status) }}</span>
-                {% if provider.decided_at %}<small>({{ provider.decided_at }} UTC)</small>{% endif %}
+                {% if provider.decided_at %}<small>({{ provider.decided_at|local_datetime }} UTC)</small>{% endif %}
                 {% if provider.status_note %}<p>{{ trans('core.provider.status_note') }} {{ provider.status_note }}</p>{% endif %}
                 {% if provider.changed_since_decision %}<p><span class="badge badge-changed">{{ trans('core.admin.providers.changed') }}</span></p>{% endif %}
             </div>

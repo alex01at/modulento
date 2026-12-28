@@ -241,6 +241,9 @@ final class App
     private array $permissions = [];
     /** @var array<string, array{label_key: string, text_fields: string[], template: string, data: ?\Closure}> block type id => its schema */
     private array $pageBlockTypes = [];
+
+    /** @var array<string, array{path: string, base: string, permission: string, load: \Closure, save: \Closure}> pages of extensions built from blocks, by scope ("ext:<id>") */
+    private array $blockPages = [];
     /** @var array<string, array{render: \Closure, usage_key: string}> */
     private array $shortcodes = [];
 
@@ -262,7 +265,7 @@ final class App
         $this->providers = new Providers($db, $this->settings, $this->locales);
         $this->roles = new Roles($db);
         $this->categories = new Categories($db, $this->locales);
-        $this->customFields = new CustomFields($db, $this->locales);
+        $this->customFields = new CustomFields($db, $this->locales, $this->settings);
         $this->offers = new Offers($db, $this->settings, $this->locales);
         $this->orders = new Orders($db);
         $this->requests = new Requests($db, $this->settings);
@@ -291,7 +294,7 @@ final class App
         $this->consent = new Consent();
         $this->badWords = new BadWords($this->settings);
         $this->homeLayout = new HomeLayout($this->settings, fn (): ?string => $this->themes->activeFile('home-layout.json'), fn (): bool => $this->hasMarketplace());
-        $this->drafts = new Drafts($db, $this->settings, $this->homeLayout, $this->pages, fn (): array => $this->pageBlockTypes());
+        $this->drafts = new Drafts($db, $this->settings, $this->homeLayout, $this->pages, fn (): array => $this->pageBlockTypes(), fn (string $scope): ?array => $this->blockPages[$scope] ?? null);
         $this->widgets = new Widgets($this->settings);
         $this->design = new Design($this->settings);
         $this->offerLayout = new OfferLayout($this->settings);
@@ -392,12 +395,17 @@ final class App
      * @param ?list<array<string, mixed>> $home blocks to use instead of the stored ones of the home page (its draft)
      * @param array<int, list<array<string, mixed>>> $pages the same for content pages, by page id
      */
-    public function designCss(?array $home = null, array $pages = []): string
+    public function designCss(?array $home = null, array $pages = [], array $blockPages = []): string
     {
         $extra = $this->pageBlockTypes();
 
         return $this->design->css()
             . HomeLayout::cssFor($home ?? $this->homeLayout->blocks($extra)) . $this->pages->blockCss($extra, $pages)
+            . implode('', array_map(
+                fn (string $scope, array $page): string => HomeLayout::cssFor($blockPages[$scope] ?? HomeLayout::normalise(($page['load'])(), $extra)),
+                array_keys($this->blockPages),
+                $this->blockPages
+            ))
             . \Modulento\Core\Controller\DesignController::maintenanceCss((string) $this->settings->get('core.maintenance_background'));
     }
 
@@ -443,6 +451,10 @@ final class App
         $default = $this->locales->default();
         $blocks = $this->draftScope === $scope ? ($this->drafts->document($scope)['blocks'] ?? null) : null;
         $pageId = Drafts::pageId($scope);
+        if (isset($this->blockPages[$scope])) {
+            // The same view as a content page's, only the blocks come from elsewhere.
+            return $this->pages->view(0, $locale, $default, $includeHidden, $extra, $blocks ?? HomeLayout::normalise(($this->blockPages[$scope]['load'])(), $extra));
+        }
 
         return $pageId === null
             ? $this->homeLayout->view($locale, $default, fn (string $key, array $params = []) => $this->translator->trans($key, $params), $this->siteName(), $includeHidden, $extra, $blocks)
@@ -454,16 +466,62 @@ final class App
     {
         $blocks = $this->drafts->document($scope)['blocks'] ?? null;
         $pageId = Drafts::pageId($scope);
+        if (isset($this->blockPages[$scope])) {
+            return $this->designCss(null, [], $blocks === null ? [] : [$scope => $blocks]);
+        }
 
         return $pageId === null ? $this->designCss($blocks) : $this->designCss(null, $blocks === null ? [] : [$pageId => $blocks]);
+    }
+
+    /**
+     * A page of an extension that is edited like the home page, see Registrar::blockPage().
+     *
+     * @param \Closure(): array $load
+     * @param \Closure(array): void $save
+     */
+    public function addBlockPage(string $id, string $path, string $base, string $permission, \Closure $load, \Closure $save): void
+    {
+        $this->blockPages['ext:' . $id] = ['path' => $path, 'base' => $base, 'permission' => $permission, 'load' => $load, 'save' => $save];
+    }
+
+    /** @return array<string, array{path: string, base: string, permission: string, load: \Closure, save: \Closure}> by scope */
+    public function blockPages(): array
+    {
+        return $this->blockPages;
+    }
+
+    /** The page behind an editing address ("/admin/home", "/admin/pages/3/blocks", one of an extension) or an address below it; null for one without drafts. */
+    public function layoutScope(string $path): ?string
+    {
+        foreach ($this->blockPages as $scope => $page) {
+            if ($path === $page['base'] || str_starts_with($path, $page['base'] . '/')) {
+                return $scope;
+            }
+        }
+        if ($path === '/admin/home' || str_starts_with($path, '/admin/home/')) {
+            return 'home';
+        }
+
+        return preg_match('#^/admin/pages/(\d+)/blocks(?:/|$)#', $path, $match) === 1 ? 'page:' . $match[1] : null;
+    }
+
+    /** The editing address of a page, the other way round. */
+    public function layoutBase(string $scope): string
+    {
+        $pageId = Drafts::pageId($scope);
+
+        return $this->blockPages[$scope]['base'] ?? ($pageId === null ? '/admin/home' : '/admin/pages/' . $pageId . '/blocks');
+    }
+
+    public function layoutPermission(string $scope): string
+    {
+        return $this->blockPages[$scope]['permission'] ?? (Drafts::pageId($scope) === null ? 'core.settings.manage' : 'core.pages.manage');
     }
 
     /** Where draftCss() is served, named after its content like designUrl(). */
     public function draftDesignUrl(string $scope): string
     {
-        $pageId = Drafts::pageId($scope);
-
-        return ($pageId === null ? '/admin/home' : '/admin/pages/' . $pageId . '/blocks') . '/design/' . substr(sha1($this->draftCss($scope)), 0, 16) . '.css';
+        return $this->layoutBase($scope) . '/design/' . substr(sha1($this->draftCss($scope)), 0, 16) . '.css';
     }
 
     /**
@@ -833,9 +891,9 @@ final class App
      * A new kind of block an admin can add to the home page or any other
      * page, alongside the built-in ones (hero, text, ...).
      */
-    public function addPageBlockType(string $id, string $labelKey, array $textFields, string $template, ?\Closure $data = null): void
+    public function addPageBlockType(string $id, string $labelKey, array $textFields, string $template, ?\Closure $data = null, array $fieldKinds = []): void
     {
-        $this->pageBlockTypes[$id] = ['label_key' => $labelKey, 'text_fields' => $textFields, 'template' => $template, 'data' => $data];
+        $this->pageBlockTypes[$id] = ['label_key' => $labelKey, 'text_fields' => $textFields, 'template' => $template, 'data' => $data, 'field_kinds' => $fieldKinds];
     }
 
     /**

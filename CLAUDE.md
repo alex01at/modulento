@@ -70,7 +70,7 @@ etablierte Muster mit einer lazy ausgewerteten Closure).
 `offerType()`, `orderFlow()`, `paymentMethod()`, `demoOffers()`, `additionalOfferQuota()`,
 `subscriptionFeature()`, `subscriptionProvider()`, `planTemplate()`,
 `stripeWebhook()`, `task()`, `listen()`, `pageBlockType()`,
-`registrationSection()`, `registrationGuard()`, `shortcode()`.
+`registrationSection()`, `registrationGuard()`, `shortcode()`, `blockPage()`.
 `Registrar::$app` und `Registrar::$manifest` sind öffentlich lesbar.
 
 **Jeder neue/geänderte Hook gehört sofort auch in
@@ -126,7 +126,7 @@ Teaser des Typs. Alle drei sind optional, ohne sie verhält sich der Typ
 wie bisher. Siehe `modulento-ext-custom-fields/src/CustomOfferType.php`
 für ein vollständiges Beispiel.
 
-**`pageBlockType(id, labelKey, textFields, template, ?data)`** — registriert
+**`pageBlockType(id, labelKey, textFields, template, ?data, fieldKinds)`** — registriert
 einen neuen Block-Typ für den bestehenden Block-Editor (Startseite UND jede
 normale "Seite", derselbe Baukasten wie `hero`/`text`/`offers`/…). Erscheint
 automatisch im "+"-Menü, bekommt automatisch Texteingabefelder aus
@@ -136,6 +136,11 @@ für Inhalte jenseits reiner Texte (z. B. eine live aus der DB geladene
 Liste) — läuft bei jeder Anzeige neu. `id` muss mit der Erweiterungs-ID
 beginnen. Beispiel: `modulento-ext-custom-fields/src/Extension.php`
 (Block "Liste einer Angebotsart").
+
+**`blockPage(id, path, editPath, permission, load, save)`** — eine Seite der
+Erweiterung, die wie `/?edit=1` direkt auf der Seite bearbeitet wird (Entwurf
+unter `ext:<id>`, alle Blöcke und Einstellungen). Vorlagen:
+`extensions/example`, `modulento-ext-landing`.
 
 **`shortcode(name, usageKey, render)`** — Platzhalter `[name wert]` /
 `[name:wert]` / `[name schluessel=wert]`, den Admins in Textblöcke von

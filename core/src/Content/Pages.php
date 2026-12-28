@@ -264,7 +264,7 @@ final class Pages
             if (!in_array($field, HomeLayout::textFields($extra)[$block['type']] ?? [], true)) {
                 return null;
             }
-            $clean = HomeLayout::clean($block['type'], $field, $value);
+            $clean = HomeLayout::clean($block['type'], $field, $value, $extra);
             $blocks[$i]['texts'][$locale][$field] = $clean;
             $this->saveBlocks($id, $blocks, $extra);
 

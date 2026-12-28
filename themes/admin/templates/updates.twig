@@ -15,7 +15,7 @@
         {% else %}
             <span class="badge badge-enabled">{{ trans('core.update.all_current') }}</span>
         {% endif %}
-        <small>{{ checked_at ? trans('core.update.checked_at', {date: checked_at}) : trans('core.update.never_checked') }}</small>
+        <small>{{ checked_at ? trans('core.update.checked_at', {date: checked_at|local_datetime}) : trans('core.update.never_checked') }}</small>
     </p>
 
     {% if not enabled %}
@@ -25,7 +25,7 @@
     {% endif %}
     {% if stale_lock %}
         <p class="flash flash-error">
-            {{ trans('core.update.stale_lock', {stage: stale_lock.stage, version: stale_lock.release_version, started_at: stale_lock.started_at}) }}
+            {{ trans('core.update.stale_lock', {stage: stale_lock.stage, version: stale_lock.release_version, started_at: stale_lock.started_at|local_datetime}) }}
         </p>
     {% endif %}
 

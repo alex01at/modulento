@@ -38,7 +38,7 @@
                 <tbody>
                     {% for backup in backups %}
                         <tr>
-                            <td>{{ backup.created_at }}</td>
+                            <td>{{ backup.created_at|local_datetime }}</td>
                             <td>{{ (backup.size / 1048576)|round(1) }} MB</td>
                             <td>
                                 {% if can('*') %}<a class="btn-sm" href="{{ url('/admin/backup/' ~ backup.name ~ '/download') }}">{{ trans('core.backup.download') }}</a>{% endif %}

@@ -9,7 +9,7 @@
 
 <p class="flash {{ order.final ? '' : 'flash-success' }}">
     {{ trans(order.state_label_key) }}
-    {% if order.due_at %}<br><small>{{ trans('core.order.due', {date: order.due_at}) }}</small>{% endif %}
+    {% if order.due_at %}<br><small>{{ trans('core.order.due', {date: order.due_at|local_datetime}) }}</small>{% endif %}
 </p>
 
 {% if actions %}
@@ -62,7 +62,7 @@
         {% endif %}
         <p>
             <span role="img" aria-label="{{ trans('core.review.stars', {rating: review.rating}) }}"><span aria-hidden="true">{% for i in 1..5 %}{{ i <= review.rating ? '★' : '☆' }}{% endfor %}</span></span>
-            <small>{{ review.created_at }} UTC</small>
+            <small>{{ review.created_at|local_datetime }} UTC</small>
         </p>
         {% if review.body %}<p>{{ review.body|nl2br }}</p>{% endif %}
         {% if review.reply %}
@@ -106,7 +106,7 @@
         <h2>{{ trans('core.account_rating.one') }}</h2>
         <p>
             <span role="img" aria-label="{{ trans('core.account_rating.stars', {rating: my_account_rating.rating}) }}"><span aria-hidden="true">{% for i in 1..5 %}{{ i <= my_account_rating.rating ? '★' : '☆' }}{% endfor %}</span></span>
-            <small>{{ my_account_rating.created_at }} UTC</small>
+            <small>{{ my_account_rating.created_at|local_datetime }} UTC</small>
         </p>
         {% if my_account_rating.body %}<p>{{ my_account_rating.body|nl2br }}</p>{% endif %}
         {% if my_account_rating.reply %}
@@ -123,7 +123,7 @@
         {% endif %}
         <p>
             <span role="img" aria-label="{{ trans('core.account_rating.stars', {rating: their_account_rating.rating}) }}"><span aria-hidden="true">{% for i in 1..5 %}{{ i <= their_account_rating.rating ? '★' : '☆' }}{% endfor %}</span></span>
-            <small>{{ their_account_rating.created_at }} UTC</small>
+            <small>{{ their_account_rating.created_at|local_datetime }} UTC</small>
         </p>
         {% if their_account_rating.body %}<p>{{ their_account_rating.body|nl2br }}</p>{% endif %}
         {% if their_account_rating.reply %}
@@ -181,7 +181,7 @@
         <p>
             {% if order.payment_label_key %}<strong>{{ trans(order.payment_label_key) }}</strong> – {% endif %}
             {{ trans('core.order.payment_state.' ~ order.payment_state) }}
-            {% if order.payment_state == 'paid' and payment.paid_at %}<small>({{ trans('core.payment.paid_at', {date: payment.paid_at}) }})</small>{% endif %}
+            {% if order.payment_state == 'paid' and payment.paid_at %}<small>({{ trans('core.payment.paid_at', {date: payment.paid_at|local_datetime}) }})</small>{% endif %}
         </p>
         {% if order.payment_description_key and order.payment_state == 'unpaid' %}
             <p><small>{{ trans(order.payment_description_key) }}</small></p>
@@ -270,7 +270,7 @@
     <h2>{{ trans('core.order.messages') }}</h2>
     {% for message in order.messages %}
         <p class="message {{ message.author_role == role ? 'own' }}">
-            <small>{{ message.author_role == 'buyer' ? order.buyer_name : order.provider_name }} · {{ message.created_at }} UTC</small><br>
+            <small>{{ message.author_role == 'buyer' ? order.buyer_name : order.provider_name }} · {{ message.created_at|local_datetime }} UTC</small><br>
             {% if message.status == 'hidden' %}
                 <small>{{ trans('core.message.hidden_notice') }}</small>
             {% else %}

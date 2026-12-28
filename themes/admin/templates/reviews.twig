@@ -29,7 +29,7 @@
             <span class="badge badge-{{ review.status }}">{{ trans('core.admin.reviews.status.' ~ review.status) }}</span>
             <a href="{{ url('/admin/orders/' ~ review.order_id) }}">{{ review.offer_title }}</a> ·
             <a href="{{ url('/admin/providers/' ~ review.provider_id) }}">{{ review.provider_name }}</a> ·
-            <small>{{ review.author_name ?: trans('core.review.anonymous') }}, {{ review.created_at }} UTC</small>
+            <small>{{ review.author_name ?: trans('core.review.anonymous') }}, {{ review.created_at|local_datetime }} UTC</small>
         </div>
         {% if review.body %}<p>{{ review.body|nl2br }}</p>{% endif %}
         {% if review.reply %}<p class="quote"><small>{{ trans('core.review.reply_by_provider') }}</small><br>{{ review.reply|nl2br }}</p>{% endif %}

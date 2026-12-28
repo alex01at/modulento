@@ -17,7 +17,7 @@
             {% endif %}
             <p>
                 <span role="img" aria-label="{{ trans('core.account_rating.stars', {rating: rating.rating}) }}"><span aria-hidden="true">{% for i in 1..5 %}{{ i <= rating.rating ? '★' : '☆' }}{% endfor %}</span></span>
-                <small lang="{{ locale() }}">{{ rating.author ?: trans('core.account_rating.anonymous') }} · {{ rating.created_at|slice(0, 10) }}</small>
+                <small lang="{{ locale() }}">{{ rating.author ?: trans('core.account_rating.anonymous') }} · {{ rating.created_at|local_date }}</small>
             </p>
             {% if rating.body %}<p>{{ rating.body|nl2br }}</p>{% endif %}
             {% if rating.reply %}

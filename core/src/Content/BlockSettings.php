@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Content;
 
+use Modulento\Core\Support\Design;
+
 /**
  * The settings of one block (background, text style, shape, width, ...) as they
  * arrive from a form or the in-place editor, and what the width of the blocks
@@ -68,6 +70,7 @@ final class BlockSettings
             'background_fixed' => !empty($settings['background_fixed']),
             'overlay_color' => $text('overlay_color'),
             'text_color' => $text('text_color'),
+            'font' => isset(Design::FONTS[$text('font')]) ? $text('font') : '',
             'shadow' => self::shadow($settings),
             'shadow_color' => $text('shadow_color'),
             'shape_top' => (bool) ($settings['shape_top'] ?? false),
@@ -248,6 +251,9 @@ final class BlockSettings
             if (HomeLayout::validColour($colour)) {
                 $settings['text_color'] = $colour;
             }
+        }
+        if (is_string($input['font'] ?? null) && isset(Design::FONTS[$input['font']])) {
+            $settings['font'] = $input['font'];
         }
         $shadow = self::shadow($input);
         if ($shadow !== '') {

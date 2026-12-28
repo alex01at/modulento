@@ -30,7 +30,7 @@
                 <tbody>
                 {% for withdrawal in withdrawals %}
                     <tr>
-                        <th scope="row">{{ withdrawal.created_at }} UTC</th>
+                        <th scope="row">{{ withdrawal.created_at|local_datetime }} UTC</th>
                         <td>{{ withdrawal.name }}</td>
                         <td><a href="mailto:{{ withdrawal.email }}">{{ withdrawal.email }}</a></td>
                         <td>{{ withdrawal.order_number }}</td>
@@ -48,7 +48,7 @@
                             <form method="post" action="{{ url('/admin/withdrawals/' ~ withdrawal.id ~ '/handled') }}" class="button-row">
                                 {{ csrf_field() }}
                                 {% if withdrawal.handled_at %}
-                                    <span class="badge badge-ok">{{ trans('core.admin.withdrawals.handled.yes', {date: withdrawal.handled_at}) }}</span>
+                                    <span class="badge badge-ok">{{ trans('core.admin.withdrawals.handled.yes', {date: withdrawal.handled_at|local_datetime}) }}</span>
                                     <input type="hidden" name="handled" value="0">
                                     <button type="submit" class="btn-sm">{{ trans('core.admin.withdrawals.reopen') }}</button>
                                 {% else %}

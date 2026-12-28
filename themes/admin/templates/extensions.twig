@@ -133,7 +133,7 @@
                 <tr>
                     <td>{{ item.product_id }}</td>
                     <td>{{ item.masked }}</td>
-                    <td>{{ item.added_at }}</td>
+                    <td>{{ item.added_at|local_datetime }}</td>
                     <td>
                         <div class="button-row">
                             <form method="post" action="{{ url('/admin/licenses/' ~ item.product_id ~ '/billing-portal') }}">

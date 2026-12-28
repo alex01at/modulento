@@ -1,0 +1,13 @@
+{# Receives block: texts (quote, link, portrait). data-home-block is what the block's settings apply to. #}
+{% set t = block.texts %}
+{% if t.quote or edit_mode() %}
+<section data-home-block="{{ block.id }}">
+    {% if t.portrait == 'placeholder' %}
+        <p{% if edit_mode() %} data-picture-field="portrait"{% endif %}>{{ trans('core.picture.placeholder') }}</p>
+    {% elseif t.portrait %}
+        <img src="{{ t.portrait }}" alt=""{% if edit_mode() %} data-picture-field="portrait"{% endif %}>
+    {% endif %}
+    <blockquote data-field="quote">{{ t.quote }}</blockquote>
+    {% if t.link %}<p><a href="{{ t.link starts with '/' ? url(t.link) : t.link }}">{{ t.link }}</a></p>{% endif %}
+</section>
+{% endif %}

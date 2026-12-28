@@ -8,7 +8,9 @@ use Closure;
 use DateTimeImmutable;
 use Modulento\Core\Content\Pages;
 use Modulento\Core\Support\Clock;
+use Modulento\Core\Support\DateFormat;
 use Modulento\Core\Support\Locales;
+use Modulento\Core\Support\Settings;
 use PDO;
 
 /**
@@ -22,9 +24,7 @@ final class CustomFields
 {
     public const TYPES = ['text', 'textarea', 'number', 'select', 'checkbox', 'date'];
     public const TRANSLATABLE_TYPES = ['text', 'textarea'];
-    private const DATE_FORMATS = ['de' => 'd.m.Y'];
-
-    public function __construct(private PDO $db, private Locales $locales)
+    public function __construct(private PDO $db, private Locales $locales, private ?Settings $settings = null)
     {
     }
 
@@ -367,7 +367,7 @@ final class CustomFields
 
             $value = match ($field['type']) {
                 'select' => $this->optionLabels($field, $locale)[$raw] ?? $raw,
-                'date' => self::isValidDate($raw) ? (new DateTimeImmutable($raw))->format(self::DATE_FORMATS[$locale] ?? 'Y-m-d') : $raw,
+                'date' => DateFormat::date($raw, $this->settings?->get(DateFormat::SETTING, 'auto') ?? 'auto', $locale),
                 default => $raw,
             };
             $result[] = ['label' => $this->label($field, $locale), 'value' => $value];

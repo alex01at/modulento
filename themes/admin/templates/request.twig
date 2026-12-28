@@ -14,7 +14,7 @@
                     <tr><th scope="row">{{ trans('core.admin.requests.account') }}</th><td>{{ request.account_email }}</td></tr>
                     <tr><th scope="row">{{ trans('core.offer.field.category') }}</th><td>{{ request.category ? request.category.name : '–' }}</td></tr>
                     <tr><th scope="row">{{ trans('core.request.budget') }}</th><td>{{ request.budget_min is not null or request.budget_max is not null ? trans('core.request.budget_range', {min: request.budget_min is not null ? money(request.budget_min, request.currency) : '?', max: request.budget_max is not null ? money(request.budget_max, request.currency) : '?'}) : '–' }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ request.created_at }} UTC</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ request.created_at|local_datetime }} UTC</td></tr>
                 </table>
             </div>
             <p>{{ request.description|nl2br }}</p>
@@ -42,7 +42,7 @@
             <h2>{{ trans('core.offer.field.status') }}</h2>
             <div class="status-line">
                 <span class="badge badge-{{ request.status }}">{{ trans('core.request.status.' ~ request.status) }}</span>
-                {% if request.decided_at %}<small>({{ request.decided_at }} UTC)</small>{% endif %}
+                {% if request.decided_at %}<small>({{ request.decided_at|local_datetime }} UTC)</small>{% endif %}
                 {% if request.status_note %}<p>{{ trans('core.provider.status_note') }} {{ request.status_note }}</p>{% endif %}
                 {% if request.changed_since_decision %}<p><span class="badge badge-changed">{{ trans('core.admin.offers.changed') }}</span></p>{% endif %}
             </div>

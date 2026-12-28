@@ -58,6 +58,9 @@ CSS;
 }
 /* No picture is wider than its block (on a phone, say); a theme's own rules win. */
 :where(.block-stack) img { max-width: 100%; height: auto; }
+/* A page of an extension: its coloured blocks are as wide as the window (HomeLayout::boxCss()),
+   which counts the scrollbar in. */
+main:has(.block-page) { overflow-x: clip; }
 /* Where a link to a block leads (its "Anker"): below a header that stays at the top -
    a guess, until block-marks.js has measured it. */
 .block-mark { display: block; scroll-margin-top: 6rem; }
@@ -132,6 +135,7 @@ body.inline-settings-open { margin-inline-start: var(--inline-settings-width); t
 /* A text still empty: something to see and to click. */
 .inline-editable:empty { min-height: 1.4em; }
 .inline-editable:empty:not(.is-editing)::before { content: "✎ …"; opacity: .5; }
+.inline-editable[data-hint]:empty:not(.is-editing)::before { content: "✎ " attr(data-hint); }
 .inline-editable:empty:hover::after { content: none; }
 .inline-editable.is-editing { outline: 2px solid var(--accent); background: var(--surface); }
 .inline-block { position: relative; }

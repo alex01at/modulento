@@ -179,7 +179,7 @@
                 {% for device in devices %}
                     <li>
                         <span><strong>{{ device.browser ?? trans('core.account.devices.unknown') }}</strong>{% if device.current %} <small>({{ trans('core.account.devices.current') }})</small>{% endif %}</span>
-                        <small>{{ trans('core.account.devices.created') }}: {{ device.created_at|slice(0, 16) }} · {{ trans('core.account.devices.last_used') }}: {{ device.last_used_at|slice(0, 16) }} UTC</small>
+                        <small>{{ trans('core.account.devices.created') }}: {{ device.created_at|local_datetime }} · {{ trans('core.account.devices.last_used') }}: {{ device.last_used_at|local_datetime }} UTC</small>
                     </li>
                 {% endfor %}
             </ul>
@@ -203,7 +203,7 @@
         {% if identity.documents %}
             <ul class="account-devices">
                 {% for document in identity.documents %}
-                    <li><span>{{ document.name }}</span> <small>{{ document.created_at|slice(0, 16) }} UTC</small></li>
+                    <li><span>{{ document.name }}</span> <small>{{ document.created_at|local_datetime }} UTC</small></li>
                 {% endfor %}
             </ul>
         {% endif %}

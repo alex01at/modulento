@@ -359,6 +359,10 @@
             el.inlineToolbar = toolbar(el);
         }
         el.focus();
+        if (!el.firstChild) {
+            // A click on an empty element inside a line puts the caret beside it, where nothing can be typed.
+            window.getSelection().collapse(el, 0);
+        }
     }
 
     function finish(el) {
@@ -972,6 +976,11 @@
     selectAll(root, '[data-field]').forEach(function (el) {
         el.classList.add('inline-editable');
         el.setAttribute('tabindex', '0');
+        // Shown while the text is empty (Design.php): which one it is, as the form below calls it.
+        var form = el.closest('.inline-block') && el.closest('.inline-block').querySelector('label[for^="' + el.dataset.field + '-"]');
+        if (form) {
+            el.dataset.hint = form.textContent.trim();
+        }
         el.addEventListener('click', function () {
             start(el);
         });
@@ -1122,7 +1131,7 @@
 
     // In edit mode a link or a button of a block is not followed; a picture is swapped, even a linked one.
     document.addEventListener('click', function (event) {
-        var img = event.target.closest ? event.target.closest('img.inline-picture') : null;
+        var img = event.target.closest ? event.target.closest('.inline-picture') : null;
         if (img) {
             event.preventDefault();
             event.stopPropagation();
@@ -1318,8 +1327,13 @@
                 img.title = pictures.dataset.choose;
             }
         });
+        // A picture (or the box for one still to come) that says which field it is from.
+        selectAll(root, '.inline-block [data-picture-field]').forEach(function (picture) {
+            picture.classList.add('inline-picture');
+            picture.title = pictures.dataset.choose;
+        });
         // Next to a picture field, the library as pictures instead of a list of names.
-        selectAll(root, 'select[name$="[media]"], select[name$="[background_media]"], select[name$="[image]"]').forEach(function (select) {
+        selectAll(root, 'select[name$="[media]"], select[name$="[background_media]"], select[data-picture-select]').forEach(function (select) {
             var button = document.createElement('button');
             button.type = 'button';
             button.className = 'inline-picture-pick btn-outline btn-sm';
@@ -1338,6 +1352,10 @@
     }
 
     function swapPicture(img) {
+        if (img.dataset.pictureField) {
+            swapBlockPicture(img.closest('.inline-block'), img.dataset.pictureField, img.getAttribute('src'));
+            return;
+        }
         var text = img.closest('[data-html]');
         if (!text) {
             swapBlockPicture(img.closest('.inline-block'));
@@ -1363,12 +1381,13 @@
         });
     }
 
-    function swapBlockPicture(block) {
-        choosePicture(block.dataset.pictureUrl, function (url) {
+    // field: one of the block's text fields; without it the block's one picture (data-picture).
+    function swapBlockPicture(block, field, now) {
+        choosePicture(field ? now : block.dataset.pictureUrl, function (url) {
             flushSettings().then(function () {
-                if (block.dataset.picture === 'image') {
+                if (field || block.dataset.picture === 'image') {
                     return post(block.dataset.fieldUrl, block.dataset.csrf, {
-                        block: block.dataset.blockId, field: 'image', locale: document.documentElement.lang, value: url
+                        block: block.dataset.blockId, field: field || 'image', locale: document.documentElement.lang, value: url
                     });
                 }
                 // The settings are stored as a whole: the others as the form has them.

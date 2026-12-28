@@ -473,13 +473,8 @@ final class Kernel
         $router->get('/admin/offer-page', [AdminOfferPageController::class, 'index'], 'core.settings.manage');
         $router->post('/admin/offer-page', [AdminOfferPageController::class, 'save'], 'core.settings.manage');
         // The blocks of the home page and of a content page: the same requests, see LayoutController.
-        foreach (['/admin/home' => 'core.settings.manage', '/admin/pages/{id}/blocks' => 'core.pages.manage'] as $base => $permission) {
-            $router->post($base, [LayoutController::class, 'save'], $permission);
-            foreach (['field', 'order', 'add', 'delete', 'settings', 'draft'] as $request) {
-                $router->post($base . '/' . $request, [LayoutController::class, $request], $permission);
-            }
-            $router->get($base . '/design/{name}', [LayoutController::class, 'stylesheet'], $permission);
-        }
+        LayoutController::routes($router, '/admin/home', 'core.settings.manage');
+        LayoutController::routes($router, '/admin/pages/{id}/blocks', 'core.pages.manage');
         $router->post('/admin/offer-page/order', [AdminOfferPageController::class, 'order'], 'core.settings.manage');
         $router->post('/admin/offer-page/field', [AdminOfferPageController::class, 'field'], 'core.settings.manage');
         $router->post('/admin/offer-page/add', [AdminOfferPageController::class, 'add'], 'core.settings.manage');

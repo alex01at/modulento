@@ -148,6 +148,15 @@
         {# Choosing a colour means wanting it: colour-field.js ticks the box above. #}
         <span class="colour-field"><input id="text-color-{{ id }}" type="color" name="{{ prefix }}[text_color]" value="{{ (s.text_color ?? '') ?: '#ffffff' }}" data-enables="text-color-on-{{ id }}"></span>
     </div>
+    <div class="field">
+        <label for="font-{{ id }}">{{ trans('core.design.font') }}</label>
+        <select id="font-{{ id }}" name="{{ prefix }}[font]">
+            <option value="">{{ trans('core.home.font_default') }}</option>
+            {% for font in ['system', 'serif', 'humanist', 'mono'] %}
+                <option value="{{ font }}" {{ (s.font ?? '') == font ? 'selected' }}>{{ trans('core.design.font.' ~ font) }}</option>
+            {% endfor %}
+        </select>
+    </div>
     {# A plain true is the outline, the one shadow there was at first. #}
     {% set shadow = (s.shadow ?? '') is same as('drop') ? 'drop' : ((s.shadow ?? false) and s.shadow is not same as('none') ? 'outline' : 'none') %}
     <fieldset>

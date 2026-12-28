@@ -1,0 +1,24 @@
+{# The input for one text field of a block, in the full form and in the one on the page itself.
+   Receives id, field, type (of the block), name, value, hint (what the page shows while the field
+   is empty), pictures. An extension says what its fields are, see Registrar::pageBlockType();
+   the built-in ones, and those of older extensions, go by the field's name. #}
+{% set kind = block_field_kind(type, field) ?: ({body: 'html', items: 'long', text: 'long', checklist: 'long', button_url: 'url', button2_url: 'url', image: 'picture'}[field] ?? '') %}
+{% if kind == 'html' %}
+    <textarea id="{{ field }}-{{ id }}" name="{{ name }}" rows="8" lang="{{ locale() }}" placeholder="{{ hint|striptags }}" data-editor="{{ editor() }}">{{ value }}</textarea>
+    {% if (type == 'text' or block_field_kind(type, field)) and shortcode_hints() %}<small>{{ trans('core.home.shortcodes_hint') }} {{ shortcode_hints()|join(' · ') }}</small>{% endif %}
+{% elseif kind == 'url' %}
+    <input id="{{ field }}-{{ id }}" name="{{ name }}" value="{{ value }}" maxlength="500" placeholder="{{ hint ?: '/seite oder https://…' }}">
+{% elseif kind == 'long' %}
+    <textarea id="{{ field }}-{{ id }}" name="{{ name }}" rows="{{ field == 'items' ? 4 : 3 }}" maxlength="{{ field == 'items' ? 20000 : 2000 }}" placeholder="{{ hint }}">{{ value }}</textarea>
+    {% if field == 'items' %}<small>{{ trans('core.home.items_hint') }}</small>{% endif %}
+{% elseif kind == 'picture' %}
+    <select id="{{ field }}-{{ id }}" name="{{ name }}" data-picture-select>
+        <option value="">{{ trans('core.home.picture_none') }}</option>
+        {% if block_field_kind(type, field) == 'picture' %}<option value="placeholder" {{ value == 'placeholder' ? 'selected' }}>{{ trans('core.picture.placeholder') }}</option>{% endif %}
+        {% for picture in pictures %}
+            <option value="{{ picture.url }}" {{ picture.url == value ? 'selected' }}>{{ picture.title ?: picture.url }}</option>
+        {% endfor %}
+    </select>
+{% else %}
+    <input id="{{ field }}-{{ id }}" name="{{ name }}" value="{{ value }}" maxlength="300" placeholder="{{ hint }}">
+{% endif %}

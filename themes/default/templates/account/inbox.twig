@@ -20,7 +20,7 @@
                             <small>{{ trans('core.inbox.type.' ~ thread.type) }}</small> · {{ thread.context }}
                             <span class="preview-text">— {{ thread.hidden ? trans('core.message.hidden_notice') : thread.body }}</span>
                         </span>
-                        <span class="date">{{ thread.created_at }} UTC</span>
+                        <span class="date">{{ thread.created_at|local_datetime }} UTC</span>
                     </summary>
 
                     <div class="thread-detail">
@@ -28,7 +28,7 @@
                             {% for message in thread.messages %}
                                 <li class="{{ message.mine ? 'is-mine' }}">
                                     <strong>{{ message.label }}</strong>
-                                    <small>{{ message.created_at }} UTC</small>
+                                    <small>{{ message.created_at|local_datetime }} UTC</small>
                                     {% if message.hidden %}
                                         <p><small>{{ trans('core.message.hidden_notice') }}</small></p>
                                     {% else %}

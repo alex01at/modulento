@@ -8,20 +8,31 @@ use Modulento\Core\Content\BlockSettings;
 use Modulento\Core\Content\DraftException;
 use Modulento\Core\Content\Drafts;
 use Modulento\Core\Content\HomeLayout;
+use Modulento\Core\Support\Router;
 use Modulento\Core\Support\Session;
 
 /**
  * Everything that changes the blocks of the home page or of a content page:
  * the forms (which work without scripts) and the requests of the in-place
  * editor. All of it goes into the page's draft (Content\Drafts); visitors see
- * it once that is published. The two kinds of page differ only in their
- * address: with an {id} it is a content page, without one the home page.
+ * it once that is published. The kinds of page differ only in their address
+ * (App::layoutScope()): the home page, a content page, a page of an extension.
  */
 final class LayoutController extends Controller
 {
     /** Settings that run through many values while they are chosen. */
     private const SLIDING = ['background_color', 'background_color2', 'background_opacity', 'text_color', 'shape_color', 'shape_opacity', 'count',
         'background_position', 'overlay_color', 'overlay_opacity', 'shadow_color', 'shadow_x', 'shadow_y', 'shadow_blur', 'shadow_opacity', 'radius', 'anchor'];
+
+    /** The addresses one page is edited through, below $base. */
+    public static function routes(Router $router, string $base, string $permission): void
+    {
+        $router->post($base, [self::class, 'save'], $permission);
+        foreach (['field', 'order', 'add', 'delete', 'settings', 'draft'] as $request) {
+            $router->post($base . '/' . $request, [self::class, $request], $permission);
+        }
+        $router->get($base . '/design/{name}', [self::class, 'stylesheet'], $permission);
+    }
 
     /**
      * A form: the fields it has are put on the blocks, then its button's step is
@@ -34,7 +45,7 @@ final class LayoutController extends Controller
         $document = $this->app->drafts->document($scope);
         $back = $this->safeReturn($this->defaultReturn($scope));
         if ($document === null) {
-            $this->redirect('/admin/pages');
+            $this->redirect(Drafts::pageId($scope) === null ? '/admin' : '/admin/pages');
             return;
         }
 
@@ -203,7 +214,7 @@ final class LayoutController extends Controller
                 $this->refuse();
                 return;
             }
-            $value = HomeLayout::clean($type, $data['field'], $data['value']);
+            $value = HomeLayout::clean($type, $data['field'], $data['value'], $this->app->pageBlockTypes());
             $document['blocks'][$index]['texts'][$locale][$data['field']] = $value;
             $this->store($scope, $document, $data);
             $this->answer($scope, ['value' => $value]);
@@ -238,11 +249,19 @@ final class LayoutController extends Controller
 
     private function scope(array $params): string
     {
-        return isset($params['id']) ? 'page:' . (int) $params['id'] : 'home';
+        if (isset($params['id'])) {
+            return 'page:' . (int) $params['id'];
+        }
+
+        // Never a page by default: a change must not end up in another page's draft.
+        return $this->app->layoutScope($this->app->path) ?? throw new \LogicException('No page is edited at ' . $this->app->path);
     }
 
     private function defaultReturn(string $scope): string
     {
+        if (isset($this->app->blockPages()[$scope])) {
+            return $this->app->blockPages()[$scope]['path'] . '?edit=1';
+        }
         $id = Drafts::pageId($scope);
 
         return $id === null ? '/admin/home' : '/admin/pages/' . $id;
@@ -386,11 +405,12 @@ final class LayoutController extends Controller
     private function fromForm(array $stored): array
     {
         $posted = is_array($_POST['blocks'] ?? null) ? $_POST['blocks'] : [];
-        $fields = HomeLayout::textFields($this->app->pageBlockTypes());
+        $extra = $this->app->pageBlockTypes();
+        $fields = HomeLayout::textFields($extra);
         // Only the language the page is in is edited; the texts of the others stay.
         $locale = $this->app->translator->locale();
 
-        return array_map(function (array $block) use ($posted, $fields, $locale): array {
+        return array_map(function (array $block) use ($posted, $extra, $fields, $locale): array {
             $input = $posted[$block['id']] ?? null;
             if (!is_array($input)) {
                 return $block;
@@ -402,7 +422,7 @@ final class LayoutController extends Controller
             foreach ($fields[$block['type']] as $field) {
                 $value = $input['texts'][$locale][$field] ?? null;
                 if (!$partial || is_string($value)) {
-                    $block['texts'][$locale][$field] = HomeLayout::clean($block['type'], $field, is_string($value) ? $value : '');
+                    $block['texts'][$locale][$field] = HomeLayout::clean($block['type'], $field, is_string($value) ? $value : '', $extra);
                 }
             }
             if (!$partial || isset($input['settings'])) {
@@ -422,18 +442,17 @@ final class LayoutController extends Controller
         $app = $this->app;
         $app->draftScope = $scope;
         $extra = $app->pageBlockTypes();
-        $pageId = Drafts::pageId($scope);
         foreach ($app->draftView($scope, true) as $block) {
             if ($block['id'] === $id) {
                 return $app->view()->render('@admin/inline/_block.twig', [
                     'block' => $block,
-                    'page_path' => $pageId === null ? '/admin/home' : '/admin/pages/' . $pageId . '/blocks',
+                    'page_path' => $app->layoutBase($scope),
                     'partial' => $block['template'],
                     'fields' => HomeLayout::textFields($extra)[$block['type']] ?? [],
                     'label_key' => $block['label_key'],
                     'deletable' => true,
                     'add_types' => $app->addableBlockTypes(),
-                    'permission' => $pageId === null ? 'core.settings.manage' : 'core.pages.manage',
+                    'permission' => $app->layoutPermission($scope),
                     'return_path' => $returnPath,
                 ]);
             }

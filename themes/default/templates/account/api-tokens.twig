@@ -23,8 +23,8 @@
         {% for token in tokens %}
             <tr>
                 <td>{{ token.name ?? trans('core.api.tokens.unnamed') }}</td>
-                <td>{{ token.created_at }} UTC</td>
-                <td>{{ token.last_used_at }} UTC</td>
+                <td>{{ token.created_at|local_datetime }} UTC</td>
+                <td>{{ token.last_used_at|local_datetime }} UTC</td>
                 <td>
                     <form method="post" action="{{ url('/account/api-tokens/' ~ token.id ~ '/revoke') }}" class="inline-form">
                         {{ csrf_field() }}

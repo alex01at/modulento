@@ -82,6 +82,16 @@
                 <small>{{ trans('core.admin.settings.currency_hint') }}</small>
             </div>
             <div class="field">
+                <label for="date_format">{{ trans('core.admin.settings.date_format') }}</label>
+                <select id="date_format" name="date_format">
+                    <option value="auto" {{ settings.date_format == 'auto' ? 'selected' }}>{{ trans('core.admin.settings.date_format_auto') }}</option>
+                    {% for format in date_formats %}
+                        <option value="{{ format }}" {{ settings.date_format == format ? 'selected' }}>{{ '2027-01-06'|date(format) }}</option>
+                    {% endfor %}
+                </select>
+                <small>{{ trans('core.admin.settings.date_format_hint') }}</small>
+            </div>
+            <div class="field">
                 <label for="poll_seconds">{{ trans('core.admin.settings.poll_seconds') }}</label>
                 <input id="poll_seconds" name="poll_seconds" type="number" min="0" max="3600" step="1" value="{{ settings.poll_seconds }}">
                 <small>{{ trans('core.admin.settings.poll_seconds_hint') }}</small>

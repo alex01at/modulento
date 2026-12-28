@@ -1,0 +1,18 @@
+{# A whole page built from blocks, edited in place like the home page: the bar, the blocks, their
+   tools. For a page an extension registered with blockPage(); the home page and the content pages
+   have loops of their own. Receives page_path (the page's editing address), permission, and
+   optionally settings_url (a link to the page's own settings, shown in the bar). #}
+{% set types = block_types('page') %}
+{% set editing = edit_mode(permission) %}
+{% include '@admin/inline/_bar.twig' with {page_path: page_path, add_types: types, permission: permission, settings_url: settings_url ?? null} only %}
+<div class="block-stack block-page">
+{% for block in layout_blocks(page_path, editing) %}
+    {% if editing %}
+        {% include '@admin/inline/_block.twig' with {block: block, page_path: page_path, partial: block.template, fields: block_fields('page')[block.type] ?? [], label_key: block.label_key, deletable: true, add_types: types, permission: permission} %}
+    {% elseif block.enabled %}
+        <div class="block-col block-col-{{ block.width }}">
+            {% include block.template with block_context(block) %}
+        </div>
+    {% endif %}
+{% endfor %}
+</div>

@@ -256,10 +256,44 @@ final class Registrar
      * @param string[] $textFields plain-text fields of the block (shown as simple inputs, like "heading" on the built-in types - no picture, count or background settings)
      * @param string $template renders the block, both on the real page and live in the admin editor; receives "block" (id, type, enabled, texts: array<locale, array<field, text>>) plus whatever $data returns
      * @param Closure(App, array): array<string, mixed>|null $data anything beyond the block's own texts (e.g. a live list fetched from the database); run fresh every time the block is shown, gets the block itself (same shape as "block" above)
+     * @param array<string, string> $fieldKinds what a field is besides one plain line, by its name: "html" (rich text, show it with data-html="1"), "long" (several lines), "url" (a page of this site or a secure address), "picture" (of the media library, or "placeholder" for one still to come)
      */
-    public function pageBlockType(string $id, string $labelKey, array $textFields, string $template, ?Closure $data = null): void
+    public function pageBlockType(string $id, string $labelKey, array $textFields, string $template, ?Closure $data = null, array $fieldKinds = []): void
     {
-        $this->app->addPageBlockType($this->prefixed($id, 'Page block type'), $labelKey, $textFields, $template, $data);
+        $unknown = array_diff($fieldKinds, \Modulento\Core\Content\HomeLayout::FIELD_KINDS);
+        if ($unknown !== [] || array_diff(array_keys($fieldKinds), $textFields) !== []) {
+            throw new LogicException("Page block type \"{$id}\": unknown field or kind of field.");
+        }
+        $this->app->addPageBlockType($this->prefixed($id, 'Page block type'), $labelKey, $textFields, $template, $data, $fieldKinds);
+    }
+
+    /**
+     * A page of this extension that is built from blocks and edited in place
+     * exactly like the home page: every block type, all block settings, drag and
+     * drop, widgets, draft, undo, publish, preview. The extension keeps the
+     * published blocks itself; the core does the rest, including the routes below
+     * $editPath and the blocks' own styles.
+     *
+     * The page itself is a route of the extension. Its controller calls
+     * $app->useDraft('ext:' . $id, $permission) first, its template includes
+     * 'layout/_blocks.twig' with {page_path: $editPath, permission: $permission}.
+     *
+     * @param string $id this extension's id, or starting with it ("landing.page"), at most 28 characters
+     * @param string $path where visitors see the page, e.g. "/landing"
+     * @param string $editPath an address of its own below /admin for the editor's requests, e.g. "/admin/landing/blocks"
+     * @param Closure(): array $load the published blocks as $save got them
+     * @param Closure(array): void $save keeps the blocks when a draft is published
+     */
+    public function blockPage(string $id, string $path, string $editPath, string $permission, Closure $load, Closure $save): void
+    {
+        if ($id !== $this->manifest->id) {
+            $this->prefixed($id, 'Block page');
+        }
+        if (strlen($id) > 28 || !str_starts_with($editPath, '/admin/')) {
+            throw new LogicException("Block page \"{$id}\": the id is too long or the address is not below /admin.");
+        }
+        $this->app->addBlockPage($id, $path, $editPath, $permission, $load, $save);
+        $this->routes(static fn (Router $router) => \Modulento\Core\Controller\LayoutController::routes($router, $editPath, $permission));
     }
 
     /**

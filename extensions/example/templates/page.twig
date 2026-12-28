@@ -1,0 +1,7 @@
+{% extends 'layout/base.twig' %}
+
+{% block title %}{{ trans('example.title') }} – {{ site_name }}{% endblock %}
+
+{% block content %}
+    {% include 'layout/_blocks.twig' with {page_path: '/admin/example/page', permission: 'example.page.edit'} %}
+{% endblock %}

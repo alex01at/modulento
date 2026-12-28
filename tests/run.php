@@ -1096,7 +1096,7 @@ preg_match('#href="(/design/[a-f0-9]+\.css)"#', $get('/impressum', null)['body']
 $designCss = $get($pageCssMatch[1], null)['body'];
 check('page blocks: a normal page\'s own block background and text colour/shadow reach the design stylesheet too, not just the home page\'s',
     str_contains($designCss, '[data-home-block="' . $remainingBlock['id'] . '"] {') && str_contains($designCss, 'background: #abcdef;')
-    && str_contains($designCss, '[data-home-block="' . $remainingBlock['id'] . '"], [data-home-block="' . $remainingBlock['id'] . '"] *:not(.button):not(input):not(select):not(textarea) {')
+    && str_contains($designCss, '[data-home-block="' . $remainingBlock['id'] . '"], [data-home-block="' . $remainingBlock['id'] . '"] *:not(.button):not(.btn):not(input):not(select):not(textarea) {')
     && str_contains($designCss, 'color: #112233 !important;') && str_contains($designCss, 'text-shadow: -1px -1px 2px rgb(0 0 0 / .8),') && str_contains($designCss, '0 4px 16px rgb(0 0 0 / .55) !important;'));
 
 $pageImage = '/media/library/' . str_repeat('d', 32) . '.webp';
@@ -2076,6 +2076,20 @@ $post('/offers/ich-gestalte-dein-logo/contact/2', ['message' => 'Gern, ich schic
 check('reply: the provider\'s answer is kept and the visitor gets an e-mail', $count() === $before + 2
     && $pdo->query('SELECT COUNT(*) FROM offer_message WHERE author_id = 1 AND asker_id = 2')->fetchColumn() >= 1
     && lastMail($mailLog, 'editor@example.test')['subject'] === 'Antwort zu deinem Angebot „Ich gestalte dein Logo“');
+
+// Dates: one setting decides how they are shown; stored values and other texts stay as they are.
+$date = static fn (?string $value, string $format = 'auto', string $locale = 'de'): string => \Modulento\Core\Support\DateFormat::dateTime($value, $format, $locale);
+$shown = static fn (string $value): string => $date($value);
+check('dates: shown the way the language writes them', $date('2027-01-06 09:00:00') === '06.01.2027, 09:00' && $date('2027-01-06 09:00:00', 'auto', 'en') === '6 Jan 2027, 09:00' && $date('2027-01-06 09:00', 'auto', 'xx') === '2027-01-06, 09:00');
+check('dates: a fixed format counts for every language, an unknown one for none', $date('2027-01-06', 'd/m/Y', 'en') === '06/01/2027' && $date('2027-01-06', 'nonsense') === '06.01.2027');
+check('dates: no time where none was stored, and none from the day-only form', $date('2027-01-06') === '06.01.2027' && \Modulento\Core\Support\DateFormat::date('2027-01-06 09:00:00', 'auto', 'de') === '06.01.2027');
+check('dates: nothing and anything else stay as they are', $date(null) === '' && $date('') === '' && $date('2027-02-30') === '2027-02-30' && $date('bald') === 'bald' && $date('0000-00-00') === '0000-00-00');
+$dateSettings = ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'registration' => 'open', 'default_locale' => 'de', 'locales' => ['de', 'en'], 'poll_seconds' => '30'];
+$post('/admin/settings', $dateSettings + ['date_format' => 'Y-m-d'], 3);
+check('dates: the setting is saved and used', str_contains($get('/admin/settings', 3)['body'], '<option value="Y-m-d" selected>2027-01-06</option>') && preg_match('/<td>\d{4}-\d{2}-\d{2}, \d{2}:\d{2}<\/td>/', $get('/admin/accounts', 3)['body']) === 1);
+$post('/admin/settings', $dateSettings + ['date_format' => 'H:i <b>'], 3);
+check('dates: an unknown format is not saved', $pdo->query("SELECT value FROM setting WHERE name = 'core.date_format'")->fetchColumn() === 'Y-m-d');
+$post('/admin/settings', $dateSettings + ['date_format' => 'auto'], 3);
 
 // Polling for new messages: the interval is an administration setting; the badge counts what is unread.
 $post('/admin/settings', ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.test', 'registration' => 'open', 'default_locale' => 'de', 'locales' => ['de', 'en'], 'poll_seconds' => '30'], 3);
@@ -3623,7 +3637,7 @@ check('withdrawal: the second step stores what the first one checked, nothing it
 check('withdrawal: number and buyer\'s address together assign it to the order', (int) $first['matched'] === 1 && (int) $first['order_id'] === 9001 && (int) $first['account_id'] === 2);
 $receipt = $mailText('editor@example.test');
 check('withdrawal: acknowledgement with the declaration, date and time of receipt', str_contains($receipt, 'Subject: Eingangsbestätigung: dein Widerruf zur Bestellung 009001')
-    && str_contains($receipt, 'Eingang: ' . $first['created_at'] . ' UTC') && str_contains($receipt, 'Name: Erika Muster') && str_contains($receipt, "Nur das Extra.\n<b>fett</b>")
+    && str_contains($receipt, 'Eingang: ' . $shown($first['created_at']) . ' UTC') && str_contains($receipt, 'Name: Erika Muster') && str_contains($receipt, "Nur das Extra.\n<b>fett</b>")
     && str_contains($receipt, 'nicht die Anerkennung des Widerrufs') && abs(strtotime($first['created_at'] . ' UTC') - time()) < 5);
 $forwarded = $mailText('plain@example.test');
 check('withdrawal: passed on to the provider in their language, with the order', str_contains($forwarded, 'Subject: Withdrawal for order 009001') && str_contains($forwarded, 'Reply-To: editor@example.test')
@@ -3633,12 +3647,12 @@ check('withdrawal: both sides read it on the order page', count($orderNotes()) =
 check('withdrawal: the order itself is not changed', $orderRow(9001)['state'] === 'done' && $orderRow(9001)['closed_at'] === null);
 
 // What the sender is told must not depend on whether the order was found.
-$answer = function (array $fields, int|null $as = null) use ($declare, $get, $withdrawals): string {
+$answer = function (array $fields, int|null $as = null) use ($declare, $get, $withdrawals, $shown): string {
     $declare($fields, $as);
     $body = $get('/withdrawal/done')['body'];
     $row = $withdrawals()[count($withdrawals()) - 1];
 
-    return str_replace([$row['email'], $row['created_at']], ['ADDRESS', 'TIME'], $body);
+    return str_replace([$row['email'], $shown($row['created_at'])], ['ADDRESS', 'TIME'], $body);
 };
 $pdo->exec('DELETE FROM withdrawal');
 $matchedAnswer = $answer($declaration);
@@ -3696,7 +3710,7 @@ $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 check('withdrawal: the administration lists every declaration with its order', $r['status'] === 200 && str_contains($r['body'], 'Erika Muster') && str_contains($r['body'], 'href="/admin/orders/9001"'));
 check('withdrawal: the list shows what could not be assigned', str_contains($r['body'], 'nicht zugeordnet') && str_contains($r['body'], 'stranger@example.test'));
 // The time of a row that is in the list now - not of one deleted further up.
-check('withdrawal: the list shows when a declaration arrived', str_contains($r['body'], $withdrawals()[0]['created_at'] . ' UTC'));
+check('withdrawal: the list shows when a declaration arrived', str_contains($r['body'], $shown($withdrawals()[0]['created_at']) . ' UTC'));
 check('withdrawal: the list escapes what was typed', str_contains($r['body'], '&lt;b&gt;fett&lt;/b&gt;') && !str_contains($r['body'], '<b>fett'));
 check('withdrawal: the list is marked in the menu', str_contains($r['body'], 'href="/admin/withdrawals" aria-current="page"'));
 $export = json_decode($get('/account/export', 2)['body'], true);
@@ -3751,7 +3765,7 @@ $post('/report', $notice, null);
 $stored = $reports()[0] ?? [];
 check('report: stored as open with the address normalised', count($reports()) === 1 && $stored['status'] === 'open' && $stored['email'] === 'erika@example.test' && $stored['category'] === 'intellectual_property' && $stored['account_id'] === null);
 $r = $get('/report/done');
-check('report: the answer names time and address', str_contains($r['body'], $stored['created_at'] . ' UTC') && str_contains($r['body'], 'erika@example.test'));
+check('report: the answer names time and address', str_contains($r['body'], $shown($stored['created_at']) . ' UTC') && str_contains($r['body'], 'erika@example.test'));
 $mail = lastMail($mailLog, 'erika@example.test');
 check('report: the sender gets a confirmation of receipt with reference', $mail['subject'] === 'Deine Meldung ' . $stored['id'] . ' ist eingegangen' && str_contains((string) file_get_contents($mailLog), 'Thema: Urheber- oder Markenrecht'));
 check('report: the administrators are told, with the way to the list', lastMail($mailLog, 'admin@example.test')['subject'] === 'Neue Meldung ' . $stored['id'] . ' zu einem Inhalt' && lastMail($mailLog, 'admin@example.test')['link'] === '/admin/reports');
@@ -4148,7 +4162,7 @@ check('transfer: the buyer cannot confirm the own payment', $orderRow($transferO
 check('transfer: the provider confirms the receipt as before', str_contains($pGet('/orders/' . $transferOrder, 1)['body'], 'Zahlung als erhalten markieren') && $pPost('/orders/' . $transferOrder . '/paid', [], 1)
     && $orderRow($transferOrder)['payment_state'] === 'paid');
 $r = $pGet('/orders/' . $transferOrder, 2);
-check('transfer: once paid the page says when, and the bank details are gone', str_contains($r['body'], 'bezahlt am ' . $orderRow($transferOrder)['paid_at']) && !str_contains($r['body'], '0532') && !str_contains($r['body'], 'Zahlungsart übernehmen'));
+check('transfer: once paid the page says when, and the bank details are gone', str_contains($r['body'], 'bezahlt am ' . $shown($orderRow($transferOrder)['paid_at'])) && !str_contains($r['body'], '0532') && !str_contains($r['body'], 'Zahlungsart übernehmen'));
 $pdo->exec("DELETE FROM orders WHERE id > {$ordersBefore}");
 @unlink($mailLog);
 
@@ -4198,7 +4212,7 @@ check('paid by a service: buyer and provider are both told by mail', $paidMails(
     && lastMail($mailLog, 'plain@example.test')['subject'] === 'Bestellung ' . $number($stripeOrder) . ': Zahlung eingegangen' && lastMail($mailLog, 'plain@example.test')['link'] === '/orders/' . $stripeOrder
     && str_contains((string) file_get_contents($mailLog), '119,00 € über Karte und weitere (Stripe)'));
 $r = $pGet('/orders/' . $stripeOrder, 2);
-check('paid by a service: the order page says so, with the time, and offers no further payment', str_contains($r['body'], 'bezahlt am ' . $orderRow($stripeOrder)['paid_at']) && !str_contains($r['body'], 'Jetzt bezahlen') && !str_contains($r['body'], 'Zahlungsart übernehmen'));
+check('paid by a service: the order page says so, with the time, and offers no further payment', str_contains($r['body'], 'bezahlt am ' . $shown($orderRow($stripeOrder)['paid_at'])) && !str_contains($r['body'], 'Jetzt bezahlen') && !str_contains($r['body'], 'Zahlungsart übernehmen'));
 $http->reset();
 $paidAt = $orderRow($stripeOrder)['paid_at'];
 $pGet($returnPath, 2);
@@ -4867,7 +4881,7 @@ $heroBlock = array_values(array_filter($homeBlocks(), fn (array $b) => $b['id'] 
 check('home editor: a text colour and shadow are saved for any block type', $heroBlock['settings']['text_color'] === '#ffee00' && $heroBlock['settings']['shadow'] === 'outline');
 $designCss = $get('/design/' . $app->design->fileName(), null)['body'];
 check('home: the design stylesheet carries the text colour on the block and every descendant (so headings/paragraphs pick it up over a theme\'s own element rules), plus the shadow - never an inline style attribute',
-    str_contains($designCss, '[data-home-block="default-hero"], [data-home-block="default-hero"] *:not(.button):not(input):not(select):not(textarea) {') && str_contains($designCss, 'color: #ffee00 !important;') && str_contains($designCss, 'text-shadow: -1px -1px 2px rgb(0 0 0 / .8),') && str_contains($designCss, '0 4px 16px rgb(0 0 0 / .55) !important;')
+    str_contains($designCss, '[data-home-block="default-hero"], [data-home-block="default-hero"] *:not(.button):not(.btn):not(input):not(select):not(textarea) {') && str_contains($designCss, 'color: #ffee00 !important;') && str_contains($designCss, 'text-shadow: -1px -1px 2px rgb(0 0 0 / .8),') && str_contains($designCss, '0 4px 16px rgb(0 0 0 / .55) !important;')
     && !str_contains($get('/', null)['body'], 'style="'));
 
 $post('/admin/home', ['action' => 'save', 'blocks' => ['default-hero' => ['enabled' => '1', 'settings' => [
@@ -5229,14 +5243,18 @@ check('block settings form: the shadow of old blocks is the outline, and looks t
 
 $cssOf = fn (array $settings, string $type = 'text'): string => Modulento\Core\Content\HomeLayout::cssFor([['id' => 'x', 'type' => $type, 'settings' => $settings]]);
 check('block css: nothing for a block without settings, unchanged for a plain picture', $cssOf([]) === ''
-    && $cssOf(['background_type' => 'image', 'background_media' => $everything['media']]) === "[data-home-block=\"x\"] {\n    background-image: url({$everything['media']}); background-size: cover; background-position: center;\n}\n");
+    && str_starts_with($cssOf(['background_type' => 'image', 'background_media' => $everything['media']]), "[data-home-block=\"x\"] {\n    background-image: url({$everything['media']}); background-size: cover; background-position: center;\n}\n"));
+$inPage = fn (array $settings): string => implode('', array_filter(explode("}\n", $cssOf($settings)), fn (string $rule): bool => str_contains($rule, '.block-page')));
+check('block css: on a page of an extension a coloured or wavy block reaches the edges of the window, unless it is a box', str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233']), 'margin-inline: calc(50% - 50vw)')
+    && str_contains($inPage(['shape_bottom' => true]), '50vw') && $inPage(['text_color' => '#112233']) === ''
+    && str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'radius' => 12]), 'padding-inline: clamp') && !str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'width' => 'half']), '50vw'));
 $blockCss = $cssOf($everything, 'image');
 check('block css: distances, corners, overlay, focal point, fixed picture', str_contains($blockCss, 'padding-bottom: 0 !important') && str_contains($blockCss, 'border-radius: 24px 24px 0 0') && str_contains($blockCss, '"x"] img {')
     && str_contains($blockCss, 'linear-gradient(rgb(16 32 48 / 40%), rgb(16 32 48 / 40%)), linear-gradient(color-mix') && str_contains($blockCss, 'background-position: 20% 70%') && str_contains($blockCss, 'background-attachment: fixed')
     && str_contains($blockCss, 'text-shadow: 0px -4px 0px rgb(255 0 0 / 70%)'));
 check('block css: left out on the chosen screens only, never while editing', substr_count($blockCss, 'display: none') === 4 && str_contains($blockCss, '(max-width: 40rem)') && str_contains($blockCss, '(min-width: 64.01rem)') && !str_contains($blockCss, 'max-width: 64rem') && substr_count($blockCss, ':not(.inline-block)') === 4);
 $evil = $cssOf(['radius' => '5px;} body{', 'pad_top' => '1px;}', 'background_type' => 'image', 'background_media' => $everything['media'], 'background_position' => '1 1;}', 'overlay_opacity' => 900, 'overlay_color' => 'red;}', 'shadow' => 'drop', 'shadow_x' => [], 'shadow_color' => ';}']);
-check('block css: an imported value that is none is never written out', !str_contains($evil, 'body') && !str_contains($evil, 'red') && !str_contains($evil, 'padding') && str_contains($evil, 'rgb(0 0 0 / 100%)') && str_contains($evil, 'background-position: center'));
+check('block css: an imported value that is none is never written out', !str_contains($evil, 'body') && !str_contains($evil, 'red') && !str_contains($evil, 'padding-top') && str_contains($evil, 'rgb(0 0 0 / 100%)') && str_contains($evil, 'background-position: center'));
 
 $anchored = fn (string $id, string $anchor): array => ['id' => $id, 'type' => 'text', 'enabled' => true, 'texts' => [], 'settings' => ['anchor' => $anchor]];
 $anchors = fn (array $blocks, ?string $changed = null): array => array_map(fn (array $b) => $b['settings']['anchor'] ?? '', Modulento\Core\Content\BlockSettings::uniqueAnchors($blocks, $changed));
@@ -5259,6 +5277,45 @@ $r = $postJson('/admin/home/add?edit=1', ['after' => 'start', 'add_type' => 'tex
 $postTeaser('/admin/home', ['action' => 'duplicate:default-hero']);
 check('home editor: a full page refuses another block instead of dropping its last one', $r['status'] === 422 && str_contains((string) ($r['json']['error'] ?? ''), '30')
     && array_column($storedHome(), 'id') === array_column($full, 'id'));
+
+// --- A page of an extension, edited like the home page: Registrar::blockPage(), here extensions/example ---
+$exampleWas = $pdo->query("SELECT enabled FROM extension WHERE id = 'example'")->fetchColumn();
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
+$keptDrafts = $GLOBALS['keepDrafts'] ?? false;
+$GLOBALS['keepDrafts'] = true;
+$homeDrafts = $pdo->query("SELECT COUNT(*) FROM layout_draft WHERE scope <> 'ext:example'")->fetchColumn();
+$examplePage = fn (string $query = '', ?int $as = null): string => request($pdo, $config, 'GET', '/example/page' . $query, $as)['body'];
+$quote = $postJson('/admin/example/page/add?edit=1', ['after' => 'end', 'add_type' => 'example.quote'])['json'];
+$quoteField = fn (string $field, string $value): array => $postJson('/admin/example/page/field', ['block' => $quote['id'] ?? '', 'field' => $field, 'locale' => 'de', 'value' => $value]);
+$quoteField('quote', 'Ein Zitat');
+check('extension page: a block and its text wait in the draft of this page', str_contains($examplePage('?edit=1', 3), 'Ein Zitat') && !str_contains($examplePage(), 'Ein Zitat')
+    && (int) $pdo->query("SELECT COUNT(*) FROM layout_draft WHERE scope = 'ext:example'")->fetchColumn() === 1
+    && $pdo->query("SELECT COUNT(*) FROM layout_draft WHERE scope <> 'ext:example'")->fetchColumn() === $homeDrafts);
+check('extension page: the tools only for those who may edit it, the preview without them', str_contains($examplePage('?edit=1', 3), 'inline-tools') && !str_contains($examplePage('?edit=1', 1), 'inline-tools')
+    && !str_contains($examplePage('?preview=1', 3), 'inline-tools') && str_contains($examplePage('?preview=1', 3), 'Ein Zitat')
+    && request($pdo, $config, 'POST', '/admin/example/page/add', 1, ['add_type' => 'text'])['status'] === 403);
+check('extension blocks: a field is what the extension says it is', $quoteField('link', 'javascript:alert(1)')['json']['value'] === '' && $quoteField('link', '/kontakt')['json']['value'] === '/kontakt'
+    && $quoteField('portrait', 'https://evil.example/x.png')['json']['value'] === '' && $quoteField('portrait', 'placeholder')['json']['value'] === 'placeholder'
+    && mb_strlen($quoteField('quote', str_repeat('a', 2500))['json']['value']) === 2000 && $quoteField('quote', 'Ein Zitat')['status'] === 200);
+$styledPage = $postJson('/admin/example/page/settings', ['block' => $quote['id'], 'settings' => ['text_color_enabled' => '1', 'text_color' => '#123456', 'font' => 'serif']]);
+$draftCss = request($pdo, $config, 'GET', (string) $styledPage['json']['design_url'], 3);
+check('extension page: colours and font are in the draft\'s stylesheet', $draftCss['status'] === 200 && str_contains($draftCss['body'], 'color: #123456') && str_contains($draftCss['body'], ':is(h1, h2, h3, h4)') && str_contains($draftCss['body'], 'Georgia'));
+$postJson('/admin/example/page/draft', ['action' => 'publish']);
+check('extension page: published, the extension has the blocks and visitors see them', str_contains($examplePage(), 'Ein Zitat') && str_contains((string) $pdo->query("SELECT value FROM setting WHERE name = 'example.page'")->fetchColumn(), 'example.quote')
+    && $examplePage('?edit=1', 3) !== '' && str_contains($examplePage(), 'href="/kontakt"'));
+preg_match('#/design/[a-f0-9]+\.css#', $examplePage(), $siteCss);
+check('extension page: its look is in the site\'s stylesheet', $siteCss !== [] && str_contains(request($pdo, $config, 'GET', $siteCss[0], null)['body'], 'color: #123456'));
+$quoteField('quote', 'Bleibt liegen');
+$pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'example'");
+check('extension page: with a draft left and the extension off, everything else goes on', request($pdo, $config, 'GET', '/example/page', 3)['status'] === 404 && request($pdo, $config, 'GET', '/?edit=1', 3)['status'] === 200
+    && request($pdo, $config, 'GET', '/admin', 3)['status'] === 200);
+$pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
+$postJson('/admin/example/page/draft', ['action' => 'discard']);
+check('extension page: discarding goes back to what is published', !str_contains($examplePage('?edit=1', 3), 'Bleibt liegen') && str_contains($examplePage('?edit=1', 3), 'Ein Zitat'));
+$pdo->exec("DELETE FROM setting WHERE name = 'example.page'");
+$pdo->exec("UPDATE extension SET enabled = " . (int) $exampleWas . " WHERE id = 'example'");
+$GLOBALS['keepDrafts'] = $keptDrafts;
+check('import: a block keeps the colour of its text', Modulento\Core\Content\HomeLayout::cleanImported([['id' => 'a1', 'type' => 'text', 'enabled' => true, 'texts' => [], 'settings' => ['text_color' => '#aa0000']]])[0]['settings'] === ['text_color' => '#aa0000']);
 
 $offerBefore = $pdo->query("SELECT value FROM setting WHERE name = 'core.offer_layout'")->fetchColumn();
 $offerApp = $bootDesignApp();

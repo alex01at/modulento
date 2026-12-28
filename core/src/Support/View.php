@@ -265,10 +265,18 @@ final class View
         )));
         // The editable page this is, with the link that turns editing on, for the account that may edit it; null otherwise.
         $this->twig->addFunction(new TwigFunction('editable_page', function () use ($app, $auth): ?array {
-            if (!$auth->can('core.settings.manage') || $auth->impersonator() !== null || $app->previewing) {
+            if ($auth->impersonator() !== null || $app->previewing) {
                 return null;
             }
             $path = $app->path;
+            foreach ($app->blockPages() as $page) {
+                if ($path === $page['path'] && $auth->can($page['permission'])) {
+                    return ['url' => $app->url($path, null) . '?edit=1', 'label' => 'core.inline.start'];
+                }
+            }
+            if (!$auth->can('core.settings.manage')) {
+                return null;
+            }
             if ($path === '/') {
                 return ['url' => $app->url('/', null) . '?edit=1', 'label' => 'core.inline.start'];
             }
@@ -282,8 +290,8 @@ final class View
             return null;
         }));
         // Whether the page is being edited in place: an administrator with the given
-        // permission (the settings one by default, for the home and offer pages), "?edit=1".
-        $this->twig->addFunction(new TwigFunction('edit_mode', fn (string $permission = 'core.settings.manage'): bool => $auth->can($permission)
+        // permission (by default that of the page shown as a draft, else the settings one), "?edit=1".
+        $this->twig->addFunction(new TwigFunction('edit_mode', fn (?string $permission = null): bool => $auth->can($permission ?? ($app->draftScope === null ? 'core.settings.manage' : $app->layoutPermission($app->draftScope)))
             && $auth->impersonator() === null && ($_GET['edit'] ?? '') === '1'));
         // Whether a draft is shown as visitors would see it: nothing for administrators then.
         $this->twig->addFunction(new TwigFunction('preview_mode', fn (): bool => $app->previewing));
@@ -338,10 +346,15 @@ final class View
         $this->twig->addFunction(new TwigFunction('home_blocks', fn (bool $all = false): array => self::withShortcodes($app, $app->draftView('home', $all), $all)));
         // The blocks of a content page, in the current language, enabled ones only.
         $this->twig->addFunction(new TwigFunction('page_blocks', fn (int $pageId, bool $all = false): array => self::withShortcodes($app, $app->draftView('page:' . $pageId, $all), $all)));
+        // The blocks of a page behind an editing address, whatever kind of page it is (see layout/_blocks.twig).
+        $this->twig->addFunction(new TwigFunction('layout_blocks', fn (string $pagePath, bool $all = false): array => ($scope = $app->layoutScope($pagePath)) === null
+            ? [] : self::withShortcodes($app, $app->draftView($scope, $all), $all)));
+        // The kind of a field an extension gave its block ("html", "long", "url", "picture"), or "".
+        $this->twig->addFunction(new TwigFunction('block_field_kind', fn (string $type, string $field): string => $app->pageBlockTypes()[$type]['field_kinds'][$field] ?? ''));
         // The draft behind an editing address: its version for the forms, and what the bar shows.
         // Null where changes are public at once (the offer page).
         $this->twig->addFunction(new TwigFunction('layout_draft', function (string $pagePath) use ($app): ?array {
-            $scope = Drafts::scopeOfPath($pagePath);
+            $scope = $app->layoutScope($pagePath);
             if ($scope === null) {
                 return null;
             }
@@ -352,10 +365,13 @@ final class View
             $pageId = Drafts::pageId($scope);
             $slug = $pageId === null ? '' : ($app->pages->find($pageId)['translations'][$app->locales->default()]['slug'] ?? '');
 
-            return $state + ['address' => '/' . $slug, 'updated_name' => $account === null ? '' : (string) (($account['display_name'] ?? '') ?: $account['email'])];
+            return $state + ['address' => $app->blockPages()[$scope]['path'] ?? '/' . $slug, 'updated_name' => $account === null ? '' : (string) (($account['display_name'] ?? '') ?: $account['email'])];
         }));
         // Placeholders an extension registered (Registrar::shortcode()) in a piece of admin-written HTML.
         $this->twig->addFilter(new TwigFilter('shortcodes', fn (string $html): string => Shortcodes::expand($html, $app, $app->shortcodes()), ['is_safe' => ['html']]));
+        // A stored date or time the way people read it here (Administration -> Settings), see DateFormat.
+        $this->twig->addFilter(new TwigFilter('local_date', fn (?string $value): string => DateFormat::date($value, $app->settings->get(DateFormat::SETTING, 'auto'), $translator->locale())));
+        $this->twig->addFilter(new TwigFilter('local_datetime', fn (?string $value): string => DateFormat::dateTime($value, $app->settings->get(DateFormat::SETTING, 'auto'), $translator->locale())));
         // One usage line per registered placeholder, for the hint under a text editor.
         $this->twig->addFunction(new TwigFunction('shortcode_hints', fn (): array => array_values(array_map(
             fn (array $code) => $translator->trans($code['usage_key']),
@@ -480,7 +496,7 @@ final class View
     }
 
     /**
-     * The text blocks' bodies with their placeholders replaced - not while
+     * The text blocks' bodies (and an extension's "html" fields) with their placeholders replaced - not while
      * the page is edited in place ($editing), where the placeholder itself
      * has to be what the editor shows and saves back.
      *
@@ -493,8 +509,11 @@ final class View
             return $blocks;
         }
         foreach ($blocks as &$block) {
-            if ($block['type'] === 'text' && ($block['texts']['body'] ?? '') !== '') {
-                $block['texts']['body'] = Shortcodes::expand($block['texts']['body'], $app, $app->shortcodes());
+            $kinds = $block['type'] === 'text' ? ['body' => 'html'] : ($app->pageBlockTypes()[$block['type']]['field_kinds'] ?? []);
+            foreach (array_keys($kinds, 'html', true) as $field) {
+                if (($block['texts'][$field] ?? '') !== '') {
+                    $block['texts'][$field] = Shortcodes::expand($block['texts'][$field], $app, $app->shortcodes());
+                }
             }
         }
 

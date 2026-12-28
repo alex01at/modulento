@@ -26,7 +26,7 @@
         <select id="withdrawal_order_choice" name="order_choice">
             <option value="">{{ trans('core.withdrawal.field.order_other') }}</option>
             {% for order in orders %}
-                <option value="{{ order.number }}" {{ order.number == order_choice ? 'selected' }}>{{ order.number }} – {{ order.title }} ({{ order.created_at|slice(0, 10) }})</option>
+                <option value="{{ order.number }}" {{ order.number == order_choice ? 'selected' }}>{{ order.number }} – {{ order.title }} ({{ order.created_at|local_date }})</option>
             {% endfor %}
         </select>
     {% endif %}

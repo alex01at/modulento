@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modulento\Core\Content;
 
 use Closure;
+use Modulento\Core\Support\Design;
 use Modulento\Core\Support\HtmlSanitizer;
 use Modulento\Core\Support\Settings;
 
@@ -36,6 +37,11 @@ final class HomeLayout
     public const WIDTHS = ['full', 'half', 'third', 'two_thirds'];
     private const MAX_LINE = 300;
     private const MAX_BODY = 60000;
+    private const MAX_LONG = 2000;
+    /** What a field of an extension's block can be, besides a plain line: see Registrar::pageBlockType(). */
+    public const FIELD_KINDS = ['html', 'long', 'url', 'picture'];
+    /** In a "picture" field: a box in place of a picture that is still to come. */
+    public const PLACEHOLDER = 'placeholder';
     private const MEDIA_PATTERN = '#^/media/library/[a-f0-9]{32}\.(webp|png)$#';
 
     /** Blocks that show nothing without a catalogue. */
@@ -231,12 +237,13 @@ final class HomeLayout
                 }
                 foreach (self::textFields($extra)[$block['type']] as $field) {
                     if (is_string($fields[$field] ?? null)) {
-                        $texts[$locale][$field] = self::clean($block['type'], $field, $fields[$field]);
+                        $texts[$locale][$field] = self::clean($block['type'], $field, $fields[$field], $extra);
                     }
                 }
             }
             $block['texts'] = $texts;
-            $block['settings'] = BlockSettings::clean($block['type'], $block['settings']);
+            // Stored settings have the colour itself, a form a checkbox beside it.
+            $block['settings'] = BlockSettings::clean($block['type'], $block['settings'] + ['text_color_enabled' => ($block['settings']['text_color'] ?? '') !== '']);
             $blocks[] = $block;
         }
 
@@ -281,7 +288,7 @@ final class HomeLayout
             if (!in_array($field, self::textFields($extra)[$block['type']] ?? [], true)) {
                 return null;
             }
-            $clean = self::clean($block['type'], $field, $value);
+            $clean = self::clean($block['type'], $field, $value, $extra);
             $blocks[$i]['texts'][$locale][$field] = $clean;
             $this->save($blocks, $extra);
 
@@ -388,15 +395,24 @@ final class HomeLayout
      * Cleans one text field as it arrives from the form: HTML for the body
      * of a text block, plain text elsewhere, links and pictures only where
      * they are allowed.
+     *
+     * @param array<string, array<string, mixed>> $extra App::pageBlockTypes(), for the kinds an extension gave its fields
      */
-    public static function clean(string $type, string $field, string $value): string
+    public static function clean(string $type, string $field, string $value, array $extra = []): string
     {
         $value = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value));
 
-        if ($type === 'text' && $field === 'body') {
+        $kind = $extra[$type]['field_kinds'][$field] ?? '';
+        if ($kind === 'long') {
+            return mb_substr($value, 0, self::MAX_LONG);
+        }
+        if ($kind === 'picture') {
+            return $value === self::PLACEHOLDER ? $value : self::cleanMedia($value);
+        }
+        if ($kind === 'html' || ($type === 'text' && $field === 'body')) {
             return HtmlSanitizer::clean(mb_substr($value, 0, self::MAX_BODY));
         }
-        if ($field === 'button_url' || $field === 'button2_url') {
+        if ($kind === 'url' || $field === 'button_url' || $field === 'button2_url') {
             return self::validUrl($value) ? $value : '';
         }
         if ($field === 'image') {
@@ -477,7 +493,12 @@ final class HomeLayout
                 // photo/colour, and has no class of its own to protect it
                 // the way a button does; the block's text colour/shadow
                 // would otherwise smear right across its placeholder text.
-                $css .= '[data-home-block="' . $block['id'] . '"], [data-home-block="' . $block['id'] . '"] *:not(.button):not(input):not(select):not(textarea) {' . "\n    " . $text . "\n}\n";
+                $css .= '[data-home-block="' . $block['id'] . '"], [data-home-block="' . $block['id'] . '"] *:not(.button):not(.btn):not(input):not(select):not(textarea) {' . "\n    " . $text . "\n}\n";
+            }
+            $font = Design::FONTS[$block['settings']['font'] ?? ''] ?? null;
+            if ($font !== null) {
+                // The headings too: a theme may give those a font of their own.
+                $css .= '[data-home-block="' . $block['id'] . '"], [data-home-block="' . $block['id'] . '"] :is(h1, h2, h3, h4) {' . "\n    font-family: " . $font . " !important;\n}\n";
             }
             $css .= self::shapeCss($block['id'], $block['settings']);
             $css .= self::boxCss($block['id'], $block['settings'], (string) ($block['type'] ?? ''));
@@ -519,6 +540,20 @@ final class HomeLayout
             }
             if ($type === 'image') {
                 $css .= $self . " img {\n    " . $round . "\n}\n";
+            }
+        }
+        // A page of an extension stands in the theme's column. There a coloured or wavy block of the
+        // full width runs to the edges of the window, as it does on the home page, its content
+        // staying in the column; one with round corners or beside another is a box with an inner margin.
+        $coloured = ($settings['background_type'] ?? '') !== '';
+        $wavy = !empty($settings['shape_top']) || !empty($settings['shape_bottom']);
+        if ($coloured || $wavy) {
+            $band = $radius <= 0 && ($settings['width'] ?? 'full') === 'full';
+            $inPage = '.block-page > .block-col > [data-home-block="' . $id . '"]';
+            if ($band) {
+                $css .= $inPage . " {\n    margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); border-radius: 0;\n}\n";
+            } elseif ($coloured) {
+                $css .= $inPage . " {\n    padding-inline: clamp(1rem, 4vw, 3rem);\n}\n";
             }
         }
         if ($rules !== []) {

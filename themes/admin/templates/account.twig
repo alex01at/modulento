@@ -14,11 +14,11 @@
                     <tr><th scope="row">{{ trans('core.account.profile.display_name') }}</th><td>{{ target.display_name }}</td></tr>
                     <tr><th scope="row">{{ trans('core.admin.extensions.status') }}</th><td><span class="badge badge-{{ target.status }}">{{ trans('core.admin.accounts.status.' ~ target.status) }}</span>{% if target.status_note %} – {{ target.status_note }}{% endif %}</td></tr>
                     <tr><th scope="row">{{ trans('core.admin.accounts.demo_mode.title') }}</th><td>{% if target.demo_mode %}<span class="badge">{{ trans('core.admin.accounts.demo_mode.active') }}</span>{% else %}–{% endif %}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.accounts.verified_at') }}</th><td>{{ target.email_verified_at ? target.email_verified_at ~ ' UTC' : trans('core.admin.accounts.unverified') }}</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.accounts.verified_at') }}</th><td>{{ target.email_verified_at ? target.email_verified_at|local_datetime ~ ' UTC' : trans('core.admin.accounts.unverified') }}</td></tr>
                     <tr><th scope="row">{{ trans('core.nav.language') }}</th><td>{{ locale_name(target.locale) }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ target.created_at }} UTC</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.accounts.last_login') }}</th><td>{{ target.last_login_at ? target.last_login_at ~ ' UTC' : '–' }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.accounts.terms') }}</th><td>{{ target.terms_accepted_at ? target.terms_accepted_at ~ ' UTC' : '–' }}</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ target.created_at|local_datetime }} UTC</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.accounts.last_login') }}</th><td>{{ target.last_login_at ? target.last_login_at|local_datetime ~ ' UTC' : '–' }}</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.accounts.terms') }}</th><td>{{ target.terms_accepted_at ? target.terms_accepted_at|local_datetime ~ ' UTC' : '–' }}</td></tr>
                     <tr><th scope="row">{{ trans('core.provider.title') }}</th><td>{% if provider %}<a href="{{ url('/admin/providers/' ~ provider.id) }}">{{ provider.name }}</a> ({{ trans('core.provider.status_short.' ~ provider.status) }}){% else %}–{% endif %}</td></tr>
                 </table>
             </div>
@@ -54,7 +54,7 @@
             {% if identity_documents %}
                 <ul class="plain-list">
                     {% for document in identity_documents %}
-                        <li><a href="{{ url('/admin/accounts/' ~ target.id ~ '/identity/files/' ~ document.id) }}">{{ document.name }}</a> <small>({{ (document.size / 1024)|round }} KB, {{ document.created_at }} UTC)</small></li>
+                        <li><a href="{{ url('/admin/accounts/' ~ target.id ~ '/identity/files/' ~ document.id) }}">{{ document.name }}</a> <small>({{ (document.size / 1024)|round }} KB, {{ document.created_at|local_datetime }} UTC)</small></li>
                     {% endfor %}
                 </ul>
                 {% if module('identity') and target.identity_status == 'pending' %}
@@ -156,7 +156,7 @@
     {% if activity %}
         <ul class="plain-list">
             {% for entry in activity %}
-                <li>{{ entry.created_at }} UTC – {{ trans('core.admin.log.' ~ entry.action) }}{% if entry.actor_id %} ({{ trans('core.admin.log.by') }} #{{ entry.actor_id }}){% endif %}</li>
+                <li>{{ entry.created_at|local_datetime }} UTC – {{ trans('core.admin.log.' ~ entry.action) }}{% if entry.actor_id %} ({{ trans('core.admin.log.by') }} #{{ entry.actor_id }}){% endif %}</li>
             {% endfor %}
         </ul>
     {% else %}

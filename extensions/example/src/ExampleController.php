@@ -13,6 +13,12 @@ final class ExampleController extends Controller
         $this->render('@example/index.twig');
     }
 
+    public function page(array $params): void
+    {
+        $this->app->useDraft('ext:example', 'example.page.edit');
+        $this->render('@example/page.twig');
+    }
+
     public function logins(array $params): void
     {
         $logins = $this->app->db
