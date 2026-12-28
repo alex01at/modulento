@@ -5538,7 +5538,7 @@ $widthOf = function (array $input) use ($post, $design): string {
     $post('/admin/design', $input + $design()->values(), 3);
     return preg_match('/--page-width: ([^;]+);/', $design()->css(), $m) === 1 ? $m[1] : '';
 };
-check('design: the page as wide as the theme says, as the window, or a size in pixels or percent', $widthOf([]) === '' && $widthOf(['page_width' => 'full']) === 'none'
+check('design: the page as wide as the theme says, as the window, or a size in pixels or percent', $widthOf([]) === '' && $widthOf(['page_width' => 'full']) === '100vw'
     && $widthOf(['page_width' => 'boxed', 'page_width_size' => '1400', 'page_width_unit' => 'px']) === '1400px' && $widthOf(['page_width' => 'boxed', 'page_width_size' => '80', 'page_width_unit' => '%']) === 'max(80vw, 40rem)');
 check('design: a width outside the limits, or none, keeps the one before', array_unique([$widthOf(['page_width_size' => '1400']), $widthOf(['page_width_size' => '80;}', 'page_width_unit' => 'px']), $widthOf(['page_width_unit' => 'vw']), $widthOf(['page_width' => 'x'])]) === ['max(80vw, 40rem)']);
 $post('/admin/design', array_diff_key($design()->values(), ['page_width' => 1, 'page_width_size' => 1, 'page_width_unit' => 1]), 3);

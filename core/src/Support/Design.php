@@ -345,7 +345,8 @@ CSS;
     private static function pageWidthCss(array $v): string
     {
         return match ($v['page_width']) {
-            'full' => "    --page-width: none;\n",
+            // A length, not "none": a theme may calculate with it.
+            'full' => "    --page-width: 100vw;\n",
             // A share of the window (vw), not of whatever box the content stands in. On a small screen
             // it would leave no room to read, so there the page keeps all of it.
             'boxed' => '    --page-width: ' . ($v['page_width_unit'] === '%' ? "max({$v['page_width_size']}vw, 40rem)" : $v['page_width_size'] . 'px') . ";\n",
