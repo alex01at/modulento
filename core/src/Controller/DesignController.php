@@ -68,6 +68,7 @@ final class DesignController extends Controller
         $this->render('@admin/design.twig', [
             'values' => $design->values(),
             'fonts' => array_keys(Design::FONTS),
+            'page_widths' => $this->app->themes->supports('page_width') ? Design::PAGE_WIDTHS : [],
             'customized' => $design->isCustomized(),
         ]);
     }

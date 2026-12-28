@@ -100,7 +100,7 @@ a { color: var(--accent); }
 :root[data-theme="dark"] .site-logo-light { display: none; }
 :root[data-theme="dark"] .site-logo-dark { display: block; }
 
-main { flex: 1 0 auto; width: 100%; max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+main { flex: 1 0 auto; width: 100%; max-width: var(--page-width, 64rem); margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .account-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
 .account-nav a { padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 2rem; text-decoration: none; }
 .account-nav a:hover { border-color: var(--accent); }

@@ -38,6 +38,30 @@
                 <small>{{ trans('core.design.radius_hint') }}</small>
             </div>
         </div>
+        {% if page_widths %}
+        <div class="field-grid page-width">
+            <div class="field">
+                <label for="page_width">{{ trans('core.design.page_width') }}</label>
+                <select id="page_width" name="page_width">
+                    {% for width in page_widths %}
+                        <option value="{{ width }}" {{ width == values.page_width ? 'selected' }}>{{ trans('core.design.page_width.' ~ width) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field page-width-size">
+                <label for="page_width_size">{{ trans('core.design.page_width_size') }}</label>
+                <input id="page_width_size" name="page_width_size" type="number" min="40" max="3840" step="1" value="{{ values.page_width_size }}">
+                <small>{{ trans('core.design.page_width_hint') }}</small>
+            </div>
+            <div class="field page-width-size">
+                <label for="page_width_unit">{{ trans('core.design.page_width_unit') }}</label>
+                <select id="page_width_unit" name="page_width_unit">
+                    <option value="px" {{ values.page_width_unit == 'px' ? 'selected' }}>{{ trans('core.design.page_width_unit.px') }}</option>
+                    <option value="%" {{ values.page_width_unit == '%' ? 'selected' }}>{{ trans('core.design.page_width_unit.percent') }}</option>
+                </select>
+            </div>
+        </div>
+        {% endif %}
         <div class="button-row">
             <button type="submit">{{ trans('core.account.save') }}</button>
         </div>

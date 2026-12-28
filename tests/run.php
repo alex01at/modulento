@@ -5208,7 +5208,7 @@ $everything = [
     'media' => '/media/library/' . str_repeat('a', 32) . '.png', 'background_type' => 'image', 'background_media' => '/media/library/' . str_repeat('b', 32) . '.png', 'background_opacity' => 80,
     'background_position' => '20 70', 'background_fixed' => true, 'overlay_opacity' => 40, 'overlay_color' => '#102030', 'text_color' => '#ffeedd',
     'shadow' => 'drop', 'shadow_x' => 0, 'shadow_y' => -4, 'shadow_blur' => 0, 'shadow_opacity' => 70, 'shadow_color' => '#ff0000',
-    'pad_top' => 'xl', 'pad_bottom' => 'none', 'pad_side' => 'md', 'gap_top' => 'lg', 'gap_bottom' => 'sm', 'radius' => 24, 'radius_corners' => 'top',
+    'pad_top' => 'xl', 'pad_bottom' => 'none', 'pad_left' => 'md', 'pad_right' => 'sm', 'gap_top' => 'lg', 'gap_bottom' => 'sm', 'gap_left' => 'xl', 'gap_right' => 'none', 'radius' => 24, 'radius_corners' => 'top',
     'hide_phone' => true, 'hide_desktop' => true, 'anchor' => 'termine', 'effect' => 'rise',
     'shape_top' => true, 'shape_bottom' => true, 'shape_color' => '#00ff00', 'shape_style' => 'curve', 'shape_size' => 'lg', 'shape_opacity' => 50, 'width' => 'half',
 ];
@@ -5249,6 +5249,11 @@ check('block css: on a page of an extension a coloured or wavy block reaches the
     && str_contains($inPage(['shape_bottom' => true]), '50vw') && $inPage(['text_color' => '#112233']) === ''
     && str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'radius' => 12]), 'padding-inline: clamp') && !str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'width' => 'half']), '50vw'));
 $blockCss = $cssOf($everything, 'image');
+check('block css: a distance for every side, inside and around', str_contains($blockCss, 'padding-left: clamp(1.25rem') && str_contains($blockCss, 'padding-right: 1rem !important') && str_contains($blockCss, 'margin-left: clamp(2.25rem') && str_contains($blockCss, 'margin-right: 0 !important'));
+check('block settings: the one value both sides had at first goes on, in the form and in the css', $blockClean(['pad_side' => 'lg']) === $blockClean(['pad_left' => 'lg', 'pad_right' => 'lg']) && $formValues(['pad_side' => 'lg'])['pad_right'] === 'lg'
+    && $viewOf(['pad_side' => 'lg'])['pad_left'] === 'lg' && $cssOf(['pad_side' => 'lg']) === $cssOf(['pad_left' => 'lg', 'pad_right' => 'lg']) && $viewOf(['pad_side' => 'lg', 'pad_left' => 'none'])['pad_left'] === 'none');
+check('block css: around a block that reaches the edges of the window, the distance counts from there', str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'gap_left' => 'sm']), 'margin-left: calc(50% - 50vw + 1rem) !important; padding-left: calc(max(1rem, 50vw - 50% - 1rem) + 0px)')
+    && str_contains($inPage(['background_type' => 'color', 'background_color' => '#112233', 'pad_right' => 'sm']), 'padding-right: calc(max(1rem, 50vw - 50% - 0px) + 1rem)'));
 check('block css: distances, corners, overlay, focal point, fixed picture', str_contains($blockCss, 'padding-bottom: 0 !important') && str_contains($blockCss, 'border-radius: 24px 24px 0 0') && str_contains($blockCss, '"x"] img {')
     && str_contains($blockCss, 'linear-gradient(rgb(16 32 48 / 40%), rgb(16 32 48 / 40%)), linear-gradient(color-mix') && str_contains($blockCss, 'background-position: 20% 70%') && str_contains($blockCss, 'background-attachment: fixed')
     && str_contains($blockCss, 'text-shadow: 0px -4px 0px rgb(255 0 0 / 70%)'));
@@ -5529,6 +5534,16 @@ check('design: an invalid value keeps the one it had, a valid one is saved', $va
     && str_contains($_SESSION['_flash']['error'] ?? '', 'Nicht gespeichert'));
 check('design: a visitor or an account without the permission cannot change it', $post('/admin/design', ['accent' => '#000000'], 1)['status'] === 403 && $design()->values()['accent'] === '#00aa55');
 check('design: the administration has the form', str_contains($get('/admin/design', 3)['body'], 'name="accent" type="color"') && $get('/admin/design', 1)['status'] === 403);
+$widthOf = function (array $input) use ($post, $design): string {
+    $post('/admin/design', $input + $design()->values(), 3);
+    return preg_match('/--page-width: ([^;]+);/', $design()->css(), $m) === 1 ? $m[1] : '';
+};
+check('design: the page as wide as the theme says, as the window, or a size in pixels or percent', $widthOf([]) === '' && $widthOf(['page_width' => 'full']) === 'none'
+    && $widthOf(['page_width' => 'boxed', 'page_width_size' => '1400', 'page_width_unit' => 'px']) === '1400px' && $widthOf(['page_width' => 'boxed', 'page_width_size' => '80', 'page_width_unit' => '%']) === 'max(80%, 40rem)');
+check('design: a width outside the limits, or none, keeps the one before', array_unique([$widthOf(['page_width_size' => '1400']), $widthOf(['page_width_size' => '80;}', 'page_width_unit' => 'px']), $widthOf(['page_width_unit' => 'vw']), $widthOf(['page_width' => 'x'])]) === ['max(80%, 40rem)']);
+$post('/admin/design', array_diff_key($design()->values(), ['page_width' => 1, 'page_width_size' => 1, 'page_width_unit' => 1]), 3);
+check('design: a form or an export without the width leaves it alone', $design()->values()['page_width'] === 'boxed');
+check('design: the width is offered with a theme that follows it', str_contains($get('/admin/design', 3)['body'], 'name="page_width"'));
 $post('/admin/design/reset', [], 3);
 check('design: a reset brings back the theme\'s values', !$design()->isCustomized() && $design()->values()['accent'] === '#1f5fbf');
 

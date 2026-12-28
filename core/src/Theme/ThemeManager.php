@@ -76,6 +76,14 @@ final class ThemeManager
         return is_file($path) ? $path : null;
     }
 
+    /** Whether the active site theme says in its theme.json that it follows this setting ("supports": ["page_width"]). */
+    public function supports(string $setting): bool
+    {
+        $data = json_decode((string) @file_get_contents((string) $this->activeFile('theme.json')), true);
+
+        return in_array($setting, (array) ($data['supports'] ?? []), true);
+    }
+
     public function active(): string
     {
         $chosen = $this->settings->get(self::SETTING, self::DEFAULT_THEME);

@@ -24,6 +24,7 @@
 }</code></pre>
     <ul>
         <li><strong>id</strong> ist der Ordnername: Kleinbuchstaben, Ziffern, Unterstrich. <strong>requires</strong> nennt die älteste Kern-Version, auf der das Theme läuft.</li>
+        <li>Soll unter Administration → Design die Seitenbreite wählbar sein, ergänze <code>"supports": ["page_width"]</code> in <code>theme.json</code> und lies die Breite im Stylesheet als <code>max-width: var(--page-width, 64rem)</code>; der zweite Wert ist die eigene Breite des Themes.</li>
         <li>Der einfachste Start: nur <code>assets/theme.css</code> und <code>templates/layout/base.twig</code> aus <code>default</code> kopieren und anpassen.</li>
         <li>Assets werden mit <code>{{ '{{ theme_asset(\'theme.css\') }}' }}</code> eingebunden, Links mit <code>{{ '{{ url(\'/pfad\') }}' }}</code>, Texte mit <code>{{ '{{ trans(\'schluessel\') }}' }}</code>.</li>
         <li>Vorlagen einer Erweiterung überschreibt ein Theme unter <code>extensions/&lt;id&gt;/</code>, also <code>themes/meintheme/extensions/blog/index.twig</code>.</li>

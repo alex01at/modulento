@@ -841,3 +841,7 @@ code { padding: .1rem .35rem; border: 1px solid var(--line); border-radius: 4px;
 /* Signed in as someone else: a bar the whole page carries, so it is never mistaken for one's own account. */
 .impersonation { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem 1rem; background: var(--warning-line); color: var(--warning); font-weight: 600; }
 .impersonation .inline-form { margin: 0; }
+
+/* Design: the size of the page only counts for a boxed one. */
+.page-width { margin-top: 1rem; }
+.page-width:has(#page_width option:checked:not([value="boxed"])) .page-width-size { display: none; }

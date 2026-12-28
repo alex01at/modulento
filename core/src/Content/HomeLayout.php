@@ -518,7 +518,8 @@ final class HomeLayout
     {
         $self = '.block-stack [data-home-block="' . $id . '"]';
         $rules = [];
-        foreach (['pad_top' => 'padding-top', 'pad_bottom' => 'padding-bottom', 'pad_side' => 'padding-inline', 'gap_top' => 'margin-top', 'gap_bottom' => 'margin-bottom'] as $name => $property) {
+        foreach (['pad_top' => 'padding-top', 'pad_bottom' => 'padding-bottom', 'pad_left' => 'padding-left', 'pad_right' => 'padding-right',
+            'gap_top' => 'margin-top', 'gap_bottom' => 'margin-bottom', 'gap_left' => 'margin-left', 'gap_right' => 'margin-right'] as $name => $property) {
             $space = BlockSettings::space($settings, $name);
             if ($space !== null) {
                 $rules[] = $property . ': ' . BlockSettings::SPACES[$space] . ' !important;';
@@ -552,6 +553,16 @@ final class HomeLayout
             $inPage = '.block-page > .block-col > [data-home-block="' . $id . '"]';
             if ($band) {
                 $css .= $inPage . " {\n    margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); border-radius: 0;\n}\n";
+                // The distance around it counts from the window, the one inside from the column its content stands in.
+                foreach (['left', 'right'] as $side) {
+                    $gap = BlockSettings::space($settings, 'gap_' . $side);
+                    $pad = BlockSettings::space($settings, 'pad_' . $side);
+                    if ($gap === null && $pad === null) {
+                        continue;
+                    }
+                    [$gap, $pad] = array_map(static fn (?string $space): string => in_array($space, [null, 'none'], true) ? '0px' : BlockSettings::SPACES[$space], [$gap, $pad]);
+                    $css .= $inPage . " {\n    margin-{$side}: calc(50% - 50vw + {$gap}) !important; padding-{$side}: calc(max(1rem, 50vw - 50% - {$gap}) + {$pad}) !important;\n}\n";
+                }
             } elseif ($coloured) {
                 $css .= $inPage . " {\n    padding-inline: clamp(1rem, 4vw, 3rem);\n}\n";
             }

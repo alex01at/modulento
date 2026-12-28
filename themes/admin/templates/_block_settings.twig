@@ -60,7 +60,8 @@
         <div class="field-row">
             {{ _self.space(id, prefix, 'pad_top', s.pad_top ?? '', trans('core.home.space.top')) }}
             {{ _self.space(id, prefix, 'pad_bottom', s.pad_bottom ?? '', trans('core.home.space.bottom')) }}
-            {{ _self.space(id, prefix, 'pad_side', s.pad_side ?? '', trans('core.home.space.side')) }}
+            {{ _self.space(id, prefix, 'pad_left', s.pad_left ?? s.pad_side ?? '', trans('core.home.space.left')) }}
+            {{ _self.space(id, prefix, 'pad_right', s.pad_right ?? s.pad_side ?? '', trans('core.home.space.right')) }}
         </div>
     </fieldset>
     <fieldset>
@@ -68,6 +69,8 @@
         <div class="field-row">
             {{ _self.space(id, prefix, 'gap_top', s.gap_top ?? '', trans('core.home.space.top')) }}
             {{ _self.space(id, prefix, 'gap_bottom', s.gap_bottom ?? '', trans('core.home.space.bottom')) }}
+            {{ _self.space(id, prefix, 'gap_left', s.gap_left ?? '', trans('core.home.space.left')) }}
+            {{ _self.space(id, prefix, 'gap_right', s.gap_right ?? '', trans('core.home.space.right')) }}
         </div>
     </fieldset>
     <div class="field">

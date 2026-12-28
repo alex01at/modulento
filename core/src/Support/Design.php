@@ -28,8 +28,15 @@ final class Design
         'text' => '#1c2430',
         'font' => 'system',
         'radius' => 5,
+        'page_width' => 'theme',
+        'page_width_size' => 1200,
+        'page_width_unit' => 'px',
     ];
     private const MAX_RADIUS = 24;
+    /** "theme" is the width the theme comes with; the size only counts for "boxed". */
+    public const PAGE_WIDTHS = ['theme', 'boxed', 'full'];
+    /** Smallest and largest size of a boxed page, by unit. */
+    public const PAGE_WIDTH_LIMITS = ['px' => [480, 3840], '%' => [40, 100]];
 
     /** The bar of a sign-in as another account: on every theme. */
     private const SIGN_IN_AS_CSS = <<<'CSS'
@@ -263,7 +270,7 @@ CSS;
             $values['radius'] = max(0, min(self::MAX_RADIUS, (int) $stored['radius']));
         }
 
-        return $values;
+        return $this->pageWidth($stored) + $values;
     }
 
     /**
@@ -298,10 +305,51 @@ CSS;
         } else {
             $refused[] = 'radius';
         }
+        // Not sent at all by a theme that has no use for it, or by an older export.
+        if (isset($input['page_width'])) {
+            $width = $this->pageWidth($input);
+            if ($width !== [] && ($width['page_width'] !== 'boxed' || isset($width['page_width_size']))) {
+                $new = $width + $new;
+            } else {
+                $refused[] = 'page_width';
+            }
+        }
 
         $this->settings->set(self::SETTING, (string) json_encode($new, JSON_THROW_ON_ERROR));
 
         return $refused;
+    }
+
+    /**
+     * The page width in what was stored or sent; a size only together with its unit and within the limits.
+     *
+     * @return array{page_width?: string, page_width_size?: int, page_width_unit?: string}
+     */
+    private function pageWidth(array $input): array
+    {
+        if (!in_array($input['page_width'] ?? null, self::PAGE_WIDTHS, true)) {
+            return [];
+        }
+        $width = ['page_width' => $input['page_width']];
+        $size = $input['page_width_size'] ?? null;
+        $unit = $input['page_width_unit'] ?? null;
+        $limits = is_string($unit) ? self::PAGE_WIDTH_LIMITS[$unit] ?? null : null;
+        if ($limits !== null && is_numeric($size) && (int) $size >= $limits[0] && (int) $size <= $limits[1]) {
+            $width += ['page_width_size' => (int) $size, 'page_width_unit' => $unit];
+        }
+
+        return $width;
+    }
+
+    /** For a theme that says "page_width" in its theme.json: it reads --page-width, with its own width as the fallback. */
+    private static function pageWidthCss(array $v): string
+    {
+        return match ($v['page_width']) {
+            'full' => "    --page-width: none;\n",
+            // A share of a small screen would leave no room to read, so there the page keeps all of it.
+            'boxed' => '    --page-width: ' . ($v['page_width_unit'] === '%' ? "max({$v['page_width_size']}%, 40rem)" : $v['page_width_size'] . 'px') . ";\n",
+            default => '',
+        };
     }
 
     /** Back to the design the theme ships with. */
@@ -315,7 +363,7 @@ CSS;
     {
         $v = $this->values();
 
-        return ":root {\n    --font: " . self::FONTS[$v['font']] . ";\n    --radius: " . $v['radius'] . "px;\n}\n"
+        return ":root {\n    --font: " . self::FONTS[$v['font']] . ";\n    --radius: " . $v['radius'] . "px;\n" . self::pageWidthCss($v) . "}\n"
             . "@media (prefers-color-scheme: light) {\n    :root:not([data-theme=\"dark\"]) {\n" . $this->colours($v) . "    }\n}\n"
             . ":root[data-theme=\"light\"] {\n" . $this->colours($v) . "}\n"
             . $this->controls()

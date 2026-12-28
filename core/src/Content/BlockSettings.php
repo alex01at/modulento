@@ -24,7 +24,7 @@ final class BlockSettings
         'lg' => 'clamp(1.75rem, 7vw, 5rem)',
         'xl' => 'clamp(2.25rem, 11vw, 8rem)',
     ];
-    public const SPACE_FIELDS = ['pad_top', 'pad_bottom', 'pad_side', 'gap_top', 'gap_bottom'];
+    public const SPACE_FIELDS = ['pad_top', 'pad_bottom', 'pad_left', 'pad_right', 'gap_top', 'gap_bottom', 'gap_left', 'gap_right'];
     public const CORNERS = ['all', 'top', 'bottom'];
     public const EFFECTS = ['fade', 'rise'];
     /** The screens a block can be left out on, by the width they have. */
@@ -142,7 +142,8 @@ final class BlockSettings
     /** The name of a distance, or null when the theme decides. */
     public static function space(array $settings, string $name): ?string
     {
-        $space = $settings[$name] ?? null;
+        // Both sides had one value at first, "pad_side"; saving the block stores the two.
+        $space = ($settings[$name] ?? '') ?: ($name === 'pad_left' || $name === 'pad_right' ? $settings['pad_side'] ?? null : null);
 
         return is_string($space) && isset(self::SPACES[$space]) ? $space : null;
     }
