@@ -6103,6 +6103,8 @@ $pdo->exec('DELETE FROM package');
 // rest of this file.
 $pdo->exec("INSERT INTO package VALUES ('extension', 'zzz_update_all_test', 'evil/thing-not-allowed', '1.0.0', '2026-01-01 00:00:00')");
 $app->settings->set('core.update_check', json_encode(['core' => '0.0.0', 'packages' => ['extension:zzz_update_all_test' => '2.0.0'], 'checked_at' => gmdate('Y-m-d H:i')]));
+check('cache: clearing it needs its permission', $post('/admin/updates/clear-cache', [], 1)['status'] === 403);
+check('cache: the Updates page offers to clear it', str_contains($get('/admin/updates', 3)['body'], '/admin/updates/clear-cache'));
 check('update all: needs its permission', $post('/admin/updates/apply-all', [], 1)['status'] === 403);
 $post('/admin/updates/apply-all', [], 3);
 check('update all: a package whose source is not allowed fails without reaching the network, and is reported',
@@ -8266,6 +8268,13 @@ check('sites: what changes the shared code is for the main site only', array_fil
 check('sites: everything else stays open to a site\'s own administrator', array_filter($everywhere, fn (string $path) => $sites->find('club')->forbids($path)) === []);
 
 mkdir($siteRoot . '/var/sites/club');
+foreach (['/var/cache/twig/ab', '/var/sites/club/cache/twig/cd', '/var/keep'] as $dir) {
+    mkdir($siteRoot . $dir, 0777, true);
+    file_put_contents($siteRoot . $dir . '/x.php', '<?php');
+}
+symlink($siteRoot . '/var/keep', $siteRoot . '/var/cache/twig/link');
+check('cache: cleared for every site, the folders stay, nothing outside is touched', Modulento\Core\Support\TemplateCache::clear($sites)
+    && scandir($siteRoot . '/var/cache/twig') === ['.', '..'] && scandir($siteRoot . '/var/sites/club/cache/twig') === ['.', '..'] && is_file($siteRoot . '/var/keep/x.php'));
 file_put_contents($siteRoot . '/var/sites/club/.env', "APP_URL=\"https://new.test\"\nDB_NAME=\"club_db\"\nDB_USER=\"u\"\nDB_PASS=\"p\\\$w\"\nUPDATE_TOKEN=\"secret\"\nUPDATE_REPO=\"a/b\"\n");
 $envBefore = $_ENV;
 $siteConfig = Modulento\Core\Kernel::config($root, $sites->find('club'));

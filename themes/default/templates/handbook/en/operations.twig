@@ -24,6 +24,8 @@
     <dd>Read <code>var/log/php-error.log</code>. The first line of the newest entry names the file and the line.</dd>
     <dt>An update fails</dt>
     <dd>Check the Updates page for a message, then the log. An update that was cut off is named there as a stale attempt - that notice is information only, it does not block the next attempt.</dd>
+    <dt>A page shows an error or its old state after an update</dt>
+    <dd>Click "Clear cache" under Administration → Updates and reload the page. If the administration does not open, delete the contents of the folder <code>var/cache/twig</code> over FTP. Content and settings are kept.</dd>
     <dt>Scheduled tasks do not run</dt>
     <dd>The trigger is missing or points to the wrong path. The Tasks page shows when each task last ran.</dd>
     <dt>E-mail does not arrive</dt>

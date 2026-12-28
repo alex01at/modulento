@@ -603,6 +603,7 @@ final class Kernel
         $router->get('/admin/updates', [UpdateController::class, 'index'], 'core.update.manage');
         $router->post('/admin/updates/sites/{id}', [UpdateController::class, 'migrateSite'], 'core.update.manage');
         $router->post('/admin/updates/migrate', [UpdateController::class, 'migrate'], 'core.update.manage');
+        $router->post('/admin/updates/clear-cache', [UpdateController::class, 'clearCache'], 'core.update.manage');
         $router->post('/admin/updates/check', [UpdateController::class, 'check'], 'core.update.manage');
         $router->post('/admin/updates/apply', [UpdateController::class, 'apply'], 'core.update.manage');
         $router->post('/admin/updates/apply-all', [UpdateController::class, 'applyAll'], 'core.update.manage');

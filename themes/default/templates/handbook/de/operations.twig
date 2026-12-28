@@ -24,6 +24,8 @@
     <dd><code>var/log/php-error.log</code> lesen. Die erste Zeile des neuesten Eintrags nennt Datei und Zeile.</dd>
     <dt>Die Aktualisierung schlägt fehl</dt>
     <dd>Auf der Updates-Seite nach einer Meldung schauen, dann ins Protokoll. Eine abgebrochene Aktualisierung wird dort als alter Versuch genannt - das ist nur eine Information, sie blockiert den nächsten Versuch nicht.</dd>
+    <dt>Eine Seite zeigt nach einem Update einen Fehler oder noch den alten Stand</dt>
+    <dd>Unter Administration → Updates auf „Cache leeren“ klicken und die Seite neu laden. Lässt sich die Administration nicht öffnen, den Inhalt des Ordners <code>var/cache/twig</code> per FTP löschen. Inhalte und Einstellungen bleiben erhalten.</dd>
     <dt>Geplante Aufgaben laufen nicht</dt>
     <dd>Der Anstoß fehlt oder zeigt auf den falschen Pfad. Die Aufgabenseite zeigt, wann jede Aufgabe zuletzt gelaufen ist.</dd>
     <dt>E-Mails kommen nicht an</dt>

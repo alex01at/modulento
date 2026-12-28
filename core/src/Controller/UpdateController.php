@@ -8,6 +8,7 @@ use Modulento\Core\Site\Sites;
 use Modulento\Core\Site\SiteUpdates;
 use Modulento\Core\Support\Migrator;
 use Modulento\Core\Support\Session;
+use Modulento\Core\Support\TemplateCache;
 use Modulento\Core\Support\UpdateChecks;
 use Modulento\Core\Support\UpdateException;
 use Modulento\Core\Support\Updater;
@@ -169,6 +170,15 @@ final class UpdateController extends Controller
         $count = array_sum(array_map('count', $applied));
 
         Session::flash('success', $this->trans($count > 0 ? 'core.update.migrations_applied' : 'core.update.migrations_none', ['count' => $count]));
+        $this->redirect('/admin/updates');
+    }
+
+    /** For a page that still looks as it did before a change to its files. */
+    public function clearCache(array $params): void
+    {
+        $done = TemplateCache::clear($this->sites());
+
+        Session::flash($done ? 'success' : 'error', $this->trans($done ? 'core.update.cache_cleared' : 'core.update.cache_failed'));
         $this->redirect('/admin/updates');
     }
 

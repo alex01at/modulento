@@ -139,4 +139,13 @@
     </form>
 </section>
 
+<section class="card-box">
+    <h2>{{ trans('core.update.cache_title') }}</h2>
+    <p>{{ trans('core.update.cache_hint') }}</p>
+    <form method="post" action="{{ url('/admin/updates/clear-cache') }}">
+        {{ csrf_field() }}
+        <button type="submit" class="btn-outline">{{ trans('core.update.cache_clear') }}</button>
+    </form>
+</section>
+
 {% endblock %}
