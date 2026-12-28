@@ -18,7 +18,7 @@ namespace Modulento\Core\Support;
  */
 final class ReleaseSourceResolver implements ReleaseSource
 {
-    public function __construct(private ReleaseClient $github, private ?LicenseServerClient $license, private string $licenseServerUrl)
+    public function __construct(private ReleaseSource $github, private ?LicenseServerClient $license, private string $licenseServerUrl)
     {
     }
 

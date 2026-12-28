@@ -6296,14 +6296,40 @@ foreach (['no_subscription', 'domain_mismatch', 'not_found', 'rate_limited', 'so
     check("billing portal: a '{$serverError}' answer becomes {$expectedKey}", $portalError(fn () => $errorPortal->requestPortalLink('ext-exklusiv', 'x')) === $expectedKey);
 }
 
-$resolverGithub = new Modulento\Core\Support\ReleaseClient('');
+// In the place of GitHub: knows no repository, and remembers what it was asked for - no test needs the network.
+$resolverGithub = new class implements Modulento\Core\Support\ReleaseSource {
+    /** @var string[] */
+    public array $asked = [];
+
+    public function latest(string $repo): array
+    {
+        $this->asked[] = $repo;
+        throw new Modulento\Core\Support\UpdateException('core.update.error.no_release', ['repo' => $repo]);
+    }
+
+    public function checksum(string $url): string
+    {
+        throw new LogicException('GitHub is not to be asked for ' . $url);
+    }
+
+    public function signature(string $url): string
+    {
+        throw new LogicException('GitHub is not to be asked for ' . $url);
+    }
+
+    public function download(string $url, string $targetPath): void
+    {
+        throw new LogicException('GitHub is not to be asked for ' . $url);
+    }
+};
 $resolverLicense = new Modulento\Core\Support\LicenseServerClient($fakeHttp, 'https://license.example.test', 'kunde.de', $licenseKeys);
 $resolver = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $resolverLicense, 'https://license.example.test');
-check('ReleaseSourceResolver: a "license:" repo goes to the license server, nothing else does', $resolver->latest('license:ext-exklusiv') === $latest);
+check('ReleaseSourceResolver: a "license:" repo goes to the license server, nothing else does', $resolver->latest('license:ext-exklusiv') === $latest && $resolverGithub->asked === []);
 $resolverForChecksum = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $shaClient, 'https://license.example.test');
 check('ReleaseSourceResolver: an asset url on the license server\'s own host is checked through it too', $resolverForChecksum->checksum('https://license.example.test/v1/download/tok2') === $fakeSha256);
 $resolverNoLicense = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, null, '');
-check('ReleaseSourceResolver: without a configured license server, a "license:" repo falls back to GitHub (and fails there, as it should)', $packageError(fn () => $resolverNoLicense->latest('license:ext-exklusiv')) === 'core.update.error.no_release');
+check('ReleaseSourceResolver: without a configured license server, a "license:" repo falls back to GitHub (and fails there, as it should)', $packageError(fn () => $resolverNoLicense->latest('license:ext-exklusiv')) === 'core.update.error.no_release' && $resolverGithub->asked === ['license:ext-exklusiv']);
+$resolverGithub->asked = [];
 
 // --- The license server also caches a plain (non-"license:") repo it knows as public, a pure speedup ---
 $publicAssets = ['widget-2.0.0.zip.sig' => 'https://license.example.test/v1/download/pub3', 'widget-2.0.0.zip' => 'https://license.example.test/v1/download/pub1', 'widget-2.0.0.zip.sha256' => 'https://license.example.test/v1/download/pub2'];
@@ -6314,17 +6340,17 @@ check('license server: latestPublic() sends the repo and this domain, never a li
     && $publicHttp->lastRequest['url'] === 'https://license.example.test/v1/releases/public');
 
 $resolverPublic = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $publicClient, 'https://license.example.test');
-check('ReleaseSourceResolver: an official repo the license server caches as public is answered from there, GitHub is never asked', $resolverPublic->latest('alex01at/modulento-widget') === $publicClient->latestPublic('alex01at/modulento-widget'));
+check('ReleaseSourceResolver: an official repo the license server caches as public is answered from there, GitHub is never asked', $resolverPublic->latest('alex01at/modulento-widget') === $publicClient->latestPublic('alex01at/modulento-widget') && $resolverGithub->asked === []);
 $publicCalls = $publicHttp->callCount;
-check('ReleaseSourceResolver: the license server is not even asked for a package of someone else', $packageError(fn () => $resolverPublic->latest('acme/this-repo-does-not-exist-xyz')) !== '' && $publicHttp->callCount === $publicCalls);
+check('ReleaseSourceResolver: the license server is not even asked for a package of someone else', $packageError(fn () => $resolverPublic->latest('acme/widget')) === 'core.update.error.no_release' && $publicHttp->callCount === $publicCalls && $resolverGithub->asked === ['acme/widget']);
 $unsignedClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(200, json_encode(['version' => '2.0.0', 'assets' => array_slice($publicAssets, 1)])), 'https://license.example.test', 'kunde.de', $licenseKeys);
-check('ReleaseSourceResolver: an unsigned answer from the license server counts as none', $packageError(fn () => (new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $unsignedClient, 'https://license.example.test'))->latest('alex01at/modulento-does-not-exist-xyz')) !== '');
+check('ReleaseSourceResolver: an unsigned answer from the license server counts as none', $packageError(fn () => (new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $unsignedClient, 'https://license.example.test'))->latest('alex01at/modulento-unsigned')) === 'core.update.error.no_release' && end($resolverGithub->asked) === 'alex01at/modulento-unsigned');
 
 $notCachedClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(404, json_encode(['error' => 'not_found'])), 'https://license.example.test', 'kunde.de', $licenseKeys);
 check('license server: latestPublic() for a repo it does not cache answers null, not an error', $notCachedClient->latestPublic('acme/not-cached') === null);
 $resolverFallback = new Modulento\Core\Support\ReleaseSourceResolver($resolverGithub, $notCachedClient, 'https://license.example.test');
 check('ReleaseSourceResolver: a repo the license server does not know falls back to GitHub, exactly as without a license server at all',
-    $packageError(fn () => $resolverFallback->latest('alex01at/modulento-does-not-exist-xyz')) === 'core.update.error.no_release');
+    $packageError(fn () => $resolverFallback->latest('alex01at/modulento-not-cached')) === 'core.update.error.no_release' && end($resolverGithub->asked) === 'alex01at/modulento-not-cached');
 
 $unreachablePublicClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(0, ''), 'https://license.example.test', 'kunde.de', $licenseKeys);
 check('license server: latestPublic() with no answer at all is also null, not an error', $unreachablePublicClient->latestPublic('acme/widget') === null);
