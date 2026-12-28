@@ -523,6 +523,10 @@ final class HomeLayout
             $space = BlockSettings::space($settings, $name);
             if ($space !== null) {
                 $rules[] = $property . ': ' . BlockSettings::SPACES[$space] . ' !important;';
+                if ($name === 'pad_left' || $name === 'pad_right') {
+                    // For a theme that keeps the content in the page's column with this very padding: it adds the distance.
+                    $rules[] = '--block-' . $property . ': ' . ($space === 'none' ? '0px' : BlockSettings::SPACES[$space]) . ';';
+                }
             }
         }
 
