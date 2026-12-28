@@ -12,7 +12,6 @@ use Modulento\Core\Controller\AssetController;
 use Modulento\Core\Controller\DesignController;
 use Modulento\Core\Provider\ProviderView;
 use Twig\Environment;
-use Twig\Loader\FilesystemLoader;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
 
@@ -38,7 +37,7 @@ final class View
         $debug = $app->config['app']['env'] === 'dev';
         $themes = $app->themes;
 
-        $loader = new FilesystemLoader();
+        $loader = new TemplateLoader();
         foreach ($themes->siteDirs('templates') as $dir) {
             $loader->addPath($dir);
         }

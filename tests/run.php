@@ -5278,6 +5278,16 @@ $postTeaser('/admin/home', ['action' => 'duplicate:default-hero']);
 check('home editor: a full page refuses another block instead of dropping its last one', $r['status'] === 422 && str_contains((string) ($r['json']['error'] ?? ''), '30')
     && array_column($storedHome(), 'id') === array_column($full, 'id'));
 
+// --- A template that was replaced by one with an older date (a file from a package) is compiled again ---
+$templateDir = sys_get_temp_dir() . '/modulento-loader-' . bin2hex(random_bytes(4));
+mkdir($templateDir);
+file_put_contents($templateDir . '/a.twig', 'neu');
+touch($templateDir . '/a.twig', time() - 86400);
+$templateLoader = new Modulento\Core\Support\TemplateLoader($templateDir);
+check('templates: the date from the package does not hide that a file was replaced', !$templateLoader->isFresh('a.twig', time() - 3600) && $templateLoader->isFresh('a.twig', time() + 5));
+unlink($templateDir . '/a.twig');
+rmdir($templateDir);
+
 // --- A page of an extension, edited like the home page: Registrar::blockPage(), here extensions/example ---
 $exampleWas = $pdo->query("SELECT enabled FROM extension WHERE id = 'example'")->fetchColumn();
 $pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
