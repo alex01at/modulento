@@ -175,7 +175,7 @@ final class AdminController extends Controller
         usort($packages, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
 
         // A theme that bundles its own font (self-hosted, no external request -
-        // see CLAUDE.md's "no CDN scripts" rule) ships that font's license text
+        // no scripts or fonts from a CDN) ships that font's license text
         // right alongside it, e.g. assets/fonts/OFL.txt (SIL Open Font License);
         // its first line is conventionally "Copyright <year> <font name> ...".
         $fontCredit = null;
