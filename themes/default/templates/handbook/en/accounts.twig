@@ -5,6 +5,9 @@
 <h2>Profile settings</h2>
 <p>Every account opens its settings from the account menu (its picture at the top right) → <strong>Profile settings</strong>. <strong>Profile</strong> holds the picture, display name and language; a new picture is saved as soon as it is chosen. <strong>Security</strong> is for changing the e-mail address and password and for signing out all remembered devices. Under <strong>Account &amp; data</strong>, people download their data or delete the account. The colour scheme and, for administrators, the admin view are right in the account menu.</p>
 
+<h2>Signing in with Google</h2>
+<p>Under <strong>Administration → Settings → Login</strong>, enter the client ID and client secret from the Google Cloud Console; the redirect address to give there is your website's address with <code>/login/google/callback</code>. The sign-in page then shows a button for Google. An existing account with the same address, confirmed by Google, is linked; otherwise a new account is made - even while registration is closed.</p>
+
 <h2>Proof of identity</h2>
 <p>Off by default; switch it on under <strong>Administration → Modules</strong>. Every account can then upload an identity document for review, in the profile settings under <strong>Security</strong>. The documents appear on the account's page in the administration, where you confirm them or refuse them with a reason. A confirmed account shows a blue checkmark on its provider profile.</p>
 <p>Switching the module off again removes the form and the checkmark. Documents already uploaded stay stored and can still be seen on the account's page; they are only deleted together with the account.</p>

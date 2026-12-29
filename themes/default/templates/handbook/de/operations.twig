@@ -1,8 +1,26 @@
 <h2>Was gesichert werden muss</h2>
 <p>Zusammen sichern: die Datenbank, der Ordner <code>var/uploads</code> (Angebotsbilder, Profilbilder, Branding, Mediathek, Bestelldateien), die Datei <code>var/secret.key</code> (sie entschlüsselt die gespeicherten Zahlungsdaten; ohne sie müssen diese neu eingegeben werden), und die Datei <code>.env</code> (Datenbankzugang und Update-Einstellungen). Eine Sicherung nur der Datenbank reicht nicht, um die Seite wiederherzustellen.</p>
 
+<h3>Mit einem Klick sichern</h3>
+<p><strong>Administration → Datensicherung → Jetzt sichern</strong> legt eine Zip-Datei mit der Datenbank und allen Dateien der Installation an, auch mit <code>.env</code> und <code>var/secret.key</code>. Nicht enthalten sind der Zwischenspeicher, die Protokolle und frühere Sicherungen. Behalten werden die zehn neuesten.</p>
+<p>Lade jede Sicherung herunter und bewahre sie außerhalb des Servers auf, sonst ist sie bei einem Ausfall mit verloren. Die Datei enthält alle Passwörter und Schlüssel der Seite. Herunterladen kann sie deshalb nur ein Konto mit vollen Rechten.</p>
+<p>Einen Knopf zum Zurückspielen gibt es nicht: Du lädst den Inhalt des Ordners <code>files</code> aus der Zip-Datei per FTP hoch und spielst <code>database.sql</code> im Hosting-Paneel in eine leere Datenbank ein. Probier das einmal aus, bevor du es brauchst.</p>
+
+<h2>E-Mail-Versand</h2>
+<p>Unter <strong>Administration → Einstellungen → Allgemein</strong> stehen die Absenderadresse und der Weg des Versands. „Diesen Server“ ist voreingestellt. Kommen Mails nicht oder nur im Spam an, wähle unter <strong>Mailversand über</strong> „Ein SMTP-Postfach“ und trage Server, Port, Verschlüsselung, Benutzername und Passwort ein, die dir dein Hoster für ein Postfach deiner Domain nennt.</p>
+<p>Speichere zuerst und klicke dann auf <strong>Testmail an mich senden</strong>. Sie geht an die Adresse deines Kontos. Schlägt der Versand fehl, nennt die Meldung nach Möglichkeit den Grund.</p>
+
+<h2>Wartungsmodus</h2>
+<p>Unter <strong>Administration → Einstellungen → Wartungsmodus</strong> nimmst du die Website vorübergehend vom Netz. Besucher sehen dann nur deine Meldung, auf Wunsch mit einem Hintergrundbild. Wer die Administration öffnen darf, sieht die Website weiter wie gewohnt; die Anmeldung unter <code>/login</code> bleibt erreichbar. Vergiss nicht, ihn danach wieder auszuschalten.</p>
+
+<h2>Einstellungen auf eine andere Installation übertragen</h2>
+<p><strong>Administration → Export/Import</strong> schreibt ausgewählte Teile in eine Datei: Design, Startseite, Hauptmenü und was Erweiterungen dazu anbieten, zum Beispiel die Landingpage. Beim Importieren wird nur ersetzt, was die Datei enthält, das aber ohne Rückfrage. Exportiere vorher den bisherigen Stand. Eine Datensicherung ersetzt das nicht: Konten, Seiten, Bilder und Bestellungen sind nicht dabei.</p>
+
+<h2>Demodaten</h2>
+<p>Für eine Vorführung erzeugt <strong>Administration → Demodaten</strong> Beispielkonten, Anbieter, Anfragen und, wo die aktive App das unterstützt, Angebote. Sie sind als Demo gekennzeichnet und lassen sich dort gemeinsam wieder löschen. Verwende sie nicht auf einer Website mit echten Besuchern.</p>
+
 <h2>Geplante Aufgaben</h2>
-<p>Dinge wie das Schließen von Auktionen oder das Entfernen unbestätigter Konten laufen über einen Anstoß jede Minute. <strong>Administration → Tasks</strong> zeigt zwei Wege: eine geplante Aufgabe im Hosting-Paneel, die <code>php bin/cron.php</code> aufruft, oder - wo das Paneel nur Adressen aufrufen kann - eine geheime Adresse (<code>/cron/&lt;CRON_TOKEN&gt;</code>). Ohne einen solchen Anstoß läuft die Seite weiter, nur zeitgesteuerte Dinge passieren nicht.</p>
+<p>Dinge wie das Schließen von Auktionen oder das Entfernen unbestätigter Konten laufen über einen Anstoß jede Minute. <strong>Administration → Aufgaben</strong> zeigt zwei Wege: eine geplante Aufgabe im Hosting-Paneel, die <code>php bin/cron.php</code> aufruft, oder - wo das Paneel nur Adressen aufrufen kann - eine geheime Adresse (<code>/cron/&lt;CRON_TOKEN&gt;</code>). Ohne einen solchen Anstoß läuft die Seite weiter, nur zeitgesteuerte Dinge passieren nicht.</p>
 
 <h2>Protokolle</h2>
 <p>Fehler werden in <code>var/log/php-error.log</code> geschrieben und nie Besuchern gezeigt. In der Entwicklungsumgebung (<code>APP_ENV="dev"</code> in <code>.env</code>) werden Fehler zusätzlich im Browser angezeigt, und der Twig-Zwischenspeicher ist aus. Für die laufende Seite gehört <code>prod</code> gesetzt.</p>
@@ -29,7 +47,7 @@
     <dt>Geplante Aufgaben laufen nicht</dt>
     <dd>Der Anstoß fehlt oder zeigt auf den falschen Pfad. Die Aufgabenseite zeigt, wann jede Aufgabe zuletzt gelaufen ist.</dd>
     <dt>E-Mails kommen nicht an</dt>
-    <dd>Die Absenderadresse unter Settings prüfen, und das Mail-Protokoll. In der Entwicklungsumgebung landen Mails in <code>var/log/mail.log</code>.</dd>
+    <dd>Unter Einstellungen → Allgemein eine Testmail schicken und die Absenderadresse prüfen; hilft das nicht, auf ein SMTP-Postfach umstellen (siehe „E-Mail-Versand“). In der Entwicklungsumgebung landen Mails in <code>var/log/mail.log</code>.</dd>
     <dt>Ein Theme sieht nach einer Änderung kaputt aus</dt>
     <dd>Site-Theme und Administration sind getrennt. Ein kaputtes Site-Theme kann niemanden aussperren; unter Themes zurück auf das Standard-Theme wechseln.</dd>
     <dt>Als jemand anderes angemeldet und findet den Weg nicht zurück</dt>

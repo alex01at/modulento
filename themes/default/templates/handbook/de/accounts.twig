@@ -1,9 +1,12 @@
 <h2>Konten</h2>
-<p>Unter <strong>Administration → Accounts</strong>: suchen, sperren und entsperren, als bestätigt markieren, ein Passwort zurücksetzen, Rollen ändern, löschen. Die Seite eines Kontos zeigt sein Protokoll.</p>
+<p>Unter <strong>Administration → Konten</strong>: suchen, sperren und entsperren, als bestätigt markieren, ein Passwort zurücksetzen, Rollen ändern, löschen. Die Seite eines Kontos zeigt sein Protokoll.</p>
 <p><strong>Konto anlegen</strong> erstellt ein Konto für jemanden, mit oder ohne Passwort. Ohne eigenes Passwort bekommt die Person eine E-Mail mit einem Link, um selbst eines zu setzen.</p>
 
 <h2>Profileinstellungen</h2>
 <p>Jedes Konto öffnet seine Einstellungen über das Kontomenü (das eigene Bild rechts oben) → <strong>Profileinstellungen</strong>. Unter <strong>Profil</strong> stehen Bild, Anzeigename und Sprache; ein neues Bild ist gleich nach der Auswahl gespeichert. Unter <strong>Sicherheit</strong> lassen sich E-Mail-Adresse und Passwort ändern und alle gemerkten Geräte abmelden. Unter <strong>Konto &amp; Daten</strong> kann die Person ihre Daten herunterladen oder das Konto löschen. Farbschema und, für Administratoren, die Adminansicht stehen direkt im Kontomenü.</p>
+
+<h2>Anmeldung mit Google</h2>
+<p>Unter <strong>Administration → Einstellungen → Anmeldung</strong> trägst du Client-ID und Client-Secret aus der Google Cloud Console ein; als Weiterleitungsadresse gehört dort die Adresse deiner Website mit <code>/login/google/callback</code> hinein. Danach zeigt die Anmeldeseite den Knopf „Mit Google anmelden“. Ein bestehendes Konto mit derselben, von Google bestätigten E-Mail-Adresse wird verknüpft, sonst entsteht ein neues Konto - auch dann, wenn die Registrierung geschlossen ist.</p>
 
 <h2>Identitätsnachweis</h2>
 <p>Standardmäßig ausgeschaltet; einschalten unter <strong>Administration → Module</strong>. Dann kann jedes Konto in den Profileinstellungen unter <strong>Sicherheit</strong> einen Ausweis zur Prüfung hochladen. Die Dokumente stehen auf der Seite des Kontos in der Administration, wo du sie bestätigst oder mit einer Begründung ablehnst. Ein bestätigtes Konto zeigt im Anbieterprofil einen blauen Haken.</p>
@@ -16,7 +19,7 @@
 <p>Mit dem Recht <code>core.accounts.impersonate</code> lässt sich die Seite so anzeigen, wie dieses Konto sie sieht - um herauszufinden, was die Person tatsächlich sieht. Oben auf jeder Seite bleibt dabei ein Balken, bis auf <strong>Beenden und zurück zur Administration</strong> geklickt wird. Während man als jemand anderes angemeldet ist, können Passwort, E-Mail-Adresse und das Konto selbst nicht geändert oder gelöscht werden. Administratoren können nicht auf diese Weise betreten werden, das eigene Konto auch nicht, und ein gesperrtes ebenfalls nicht. Jede Erstellung und jede Anmeldung dieser Art steht im Protokoll des Kontos.</p>
 
 <h2>Rollen</h2>
-<p>Unter <strong>Administration → Roles</strong>: Eine Rolle ist eine Menge von Rechten. Rechte sind wie das Menü gruppiert. Drei Vorlagen stehen bereit: Redakteur, Moderator und Support. Rollen zu vergeben vergibt damit auch Rechte, deshalb braucht das Ändern von Rollen selbst ein eigenes Recht. Die Administratorrolle kann nicht geändert oder gelöscht werden.</p>
+<p>Unter <strong>Administration → Rollen</strong>: Eine Rolle ist eine Menge von Rechten. Rechte sind wie das Menü gruppiert. Drei Vorlagen stehen bereit: Redakteur, Moderator und Support. Rollen zu vergeben vergibt damit auch Rechte, deshalb braucht das Ändern von Rollen selbst ein eigenes Recht. Die Administratorrolle kann nicht geändert oder gelöscht werden.</p>
 
 <h2>Rechte im Überblick</h2>
 <table>

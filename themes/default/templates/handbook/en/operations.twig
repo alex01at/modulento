@@ -1,6 +1,24 @@
 <h2>What to keep safe</h2>
 <p>Back up together: the database, the folder <code>var/uploads</code> (offer pictures, avatars, branding, media library, order files), the file <code>var/secret.key</code> (it decrypts the stored payment credentials; without it, those have to be entered again), and the file <code>.env</code> (database access and the update settings). A backup of the database alone is not enough to restore the site.</p>
 
+<h3>A backup with one click</h3>
+<p><strong>Administration → Backup → Back up now</strong> makes a zip file with the database and all files of the installation, including <code>.env</code> and <code>var/secret.key</code>. The cache, the logs and earlier backups are left out. The ten newest are kept.</p>
+<p>Download each backup and keep it away from the server, or it is lost along with it. The file holds every password and key of the site, so only an account with full permissions can download it.</p>
+<p>There is no button to restore one: upload the contents of the folder <code>files</code> in the zip file over FTP and load <code>database.sql</code> into an empty database in the hosting panel. Try this once before you need it.</p>
+
+<h2>Sending mail</h2>
+<p>Under <strong>Administration → Settings → General</strong> are the sender address and the way mail is sent. "This server" is the default. If mail does not arrive, or only as spam, choose "An SMTP mailbox" under <strong>Send mail via</strong> and enter the server, port, encryption, user name and password your host gives you for a mailbox of your domain.</p>
+<p>Save first, then click <strong>Send a test mail to myself</strong>. It goes to the address of your account. If sending fails, the message names the reason where it can.</p>
+
+<h2>Maintenance mode</h2>
+<p>Under <strong>Administration → Settings → Maintenance mode</strong> you take the website offline for a while. Visitors then see only your message, with a background picture if you like. Anyone who may open the administration still sees the website as usual, and signing in at <code>/login</code> stays possible. Remember to switch it off afterwards.</p>
+
+<h2>Moving settings to another installation</h2>
+<p><strong>Administration → Export/Import</strong> writes the parts you choose to a file: design, home page, main menu, and what extensions add to it, such as the landing page. An import replaces only what the file contains, but does so without asking. Export the current state first. This is no substitute for a backup: accounts, pages, pictures and orders are not included.</p>
+
+<h2>Demo data</h2>
+<p>For a demonstration, <strong>Administration → Demo data</strong> makes sample accounts, providers, requests and, where the active app supports it, offers. They are marked as demo and can be deleted there all at once. Do not use them on a website with real visitors.</p>
+
 <h2>Scheduled tasks</h2>
 <p>Things like closing auctions or removing unverified accounts run through a trigger every minute. <strong>Administration → Tasks</strong> shows two ways: a scheduled task in the hosting panel that runs <code>php bin/cron.php</code>, or - where the panel can only call addresses - a secret URL (<code>/cron/&lt;CRON_TOKEN&gt;</code>). Without such a trigger the site keeps running, only time-based things do not happen.</p>
 
@@ -29,7 +47,7 @@
     <dt>Scheduled tasks do not run</dt>
     <dd>The trigger is missing or points to the wrong path. The Tasks page shows when each task last ran.</dd>
     <dt>E-mail does not arrive</dt>
-    <dd>Check the sender address under Settings, and the mail log. In development, mail is written to <code>var/log/mail.log</code>.</dd>
+    <dd>Send a test mail under Settings → General and check the sender address; if that does not help, switch to an SMTP mailbox (see "Sending mail"). In development, mail is written to <code>var/log/mail.log</code>.</dd>
     <dt>A theme looks broken after a change</dt>
     <dd>The site theme and the administration are separate. A broken site theme can never lock anyone out; switch back to the default theme under Themes.</dd>
     <dt>Signed in as someone else and cannot find the way back</dt>
