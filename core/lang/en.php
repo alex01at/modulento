@@ -1834,7 +1834,7 @@ return [
     'core.badwords.reset_hint' => 'Your own list is discarded and the list that ships with the core applies again.',
     'core.badwords.reset_done' => 'The list that ships with the core applies again.',
     'core.package.upload_title' => 'Upload a package as a zip file',
-    'core.package.upload_hint' => 'For packages that are not on GitHub. Where it comes from is not checked, so only upload files from a source you trust. An uploaded package is not updated automatically; upload the new version again to update it.',
+    'core.package.upload_hint' => 'For packages that are not on GitHub. Where it comes from is not checked, so only upload files from a source you trust. An uploaded package is not updated automatically; upload the new version again to update it. If the license server has the package too, enter "license:" followed by the product ID under "GitHub repository" above: updates then come from there, and the data is kept.',
     'core.package.upload_file' => 'Zip file',
     'core.package.upload_submit' => 'Upload and install',
     'core.license.title' => 'License keys',

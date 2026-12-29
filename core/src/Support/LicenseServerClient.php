@@ -33,7 +33,8 @@ final class LicenseServerClient implements ReleaseSource
     public function latest(string $repo): array
     {
         $product = self::productOf($repo);
-        $key = $this->keys->find($product);
+        // The product's own key, or the master license, which covers every product.
+        $key = $this->keys->find($product) ?: $this->keys->findMaster();
         if ($key === null || $key === '') {
             throw new UpdateException('core.update.error.license_missing', ['product' => $product]);
         }

@@ -3,7 +3,7 @@
 <h2>Installieren</h2>
 <ol>
     <li><strong>Aus einem Repository:</strong> Unter <strong>Administration → Erweiterungen und Themes</strong> <code>besitzer/name</code> eingeben, oder die Adresse des Repositorys auf GitHub. Installiert werden kann nur, was zu <code>PACKAGE_SOURCES</code> in <code>.env</code> passt; ohne diese Einstellung nur das, was vom Besitzer des Kern-Repositorys stammt.</li>
-    <li><strong>Aus einer Zip-Datei:</strong> die Zip-Datei eines Releases hochladen. Sie wird geprüft (sie muss ein Paket mit Manifest sein) und installiert, aber nicht automatisch aktualisiert.</li>
+    <li><strong>Aus einer Zip-Datei:</strong> die Zip-Datei eines Releases hochladen. Sie wird geprüft (sie muss ein Paket mit Manifest sein) und installiert, aber nicht automatisch aktualisiert. Bietet der Lizenzserver dasselbe Paket an, installiere es noch einmal als <code>license:&lt;produkt&gt;</code>: Danach kommen die Updates von dort, und die Daten bleiben erhalten.</li>
 </ol>
 <p>Ein Paket behält das Repository, aus dem es zuerst kam; ein anderes Repository kann seinen Namen nicht übernehmen.</p>
 

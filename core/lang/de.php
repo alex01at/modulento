@@ -1834,7 +1834,7 @@ return [
     'core.badwords.reset_hint' => 'Deine eigene Liste wird verworfen und die mitgelieferte Liste gilt wieder.',
     'core.badwords.reset_done' => 'Die mitgelieferte Liste gilt wieder.',
     'core.package.upload_title' => 'Paket aus einer ZIP-Datei hochladen',
-    'core.package.upload_hint' => 'Für Pakete, die nicht auf GitHub liegen. Ihre Herkunft wird nicht geprüft, lade deshalb nur Dateien hoch, deren Quelle du vertraust. Ein hochgeladenes Paket wird nicht automatisch aktualisiert; dafür lädt man die neue Version wieder hoch.',
+    'core.package.upload_hint' => 'Für Pakete, die nicht auf GitHub liegen. Ihre Herkunft wird nicht geprüft, lade deshalb nur Dateien hoch, deren Quelle du vertraust. Ein hochgeladenes Paket wird nicht automatisch aktualisiert; dafür lädt man die neue Version wieder hoch. Gibt es das Paket auch beim Lizenzserver, trage oben bei „GitHub-Repository“ „license:“ und dahinter die Produkt-ID ein: Danach kommen Updates von dort, die Daten bleiben erhalten.',
     'core.package.upload_file' => 'ZIP-Datei',
     'core.package.upload_submit' => 'Hochladen und installieren',
     'core.license.title' => 'Lizenzschlüssel',

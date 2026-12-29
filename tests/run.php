@@ -6055,6 +6055,20 @@ check('package: an older release never replaces a newer version', $packageError(
 check('package: an update replaces the folder and keeps the old one as a backup', $result['updated'] && file_get_contents($packageRoot . '/themes/ocean/assets/theme.css') === 'b'
     && !is_file($packageRoot . '/themes/ocean/local-change.txt') && count(glob($packageRoot . '/work/backups/packages/theme-ocean-*/local-change.txt')) === 1 && $packages->find('theme', 'ocean')['version'] === '1.1.0');
 [$zip, $sha] = $makePackage($themeFiles('2.0.0', 'evil'));
+[$upload] = $makePackage(['theme.json' => json_encode(['id' => 'harbour', 'name' => 'Harbour', 'version' => '1.0.0'])]);
+$packages->installUpload($upload);
+$harbour = fn (string $version) => $makePackage(['theme.json' => json_encode(['id' => 'harbour', 'name' => 'Harbour', 'version' => $version])]);
+[$foreignZip, $foreignSha] = $harbour('1.1.0');
+check('package: an uploaded package does not move to an unsigned source', $packageError(fn () => $packages->installArchive($foreignZip, $foreignSha, 'acme/harbour', '1.1.0')) === 'core.package.error.other_source');
+[$unsignedZip, $unsignedSha] = $harbour('1.1.0');
+check('package: nor to an official one without its signature', $packageError(fn () => $packages->installArchive($unsignedZip, $unsignedSha, 'license:harbour', '1.1.0')) !== ''
+    && $packages->find('theme', 'harbour')['repo'] === 'upload');
+[$signedZip, $signedSha] = $harbour('1.0.0');
+$packages->installArchive($signedZip, $signedSha, 'license:harbour', '1.0.0', $signRelease('theme:harbour', '1.0.0', $signedSha));
+check('package: an uploaded package moves to its signed official source, also with the same version', $packages->find('theme', 'harbour')['repo'] === 'license:harbour');
+[$backZip] = $harbour('1.2.0');
+check('package: and stays there', $packageError(fn () => $packages->installUpload($backZip)) === 'core.package.error.other_source');
+$packages->remove('theme', 'harbour');
 check('package: a name stays with the repository it came from', $packageError(fn () => $packages->installArchive($zip, $sha, 'acme/other-repo', '2.0.0')) === 'core.package.error.other_source'
     && file_get_contents($packageRoot . '/themes/ocean/assets/theme.css') === 'b');
 [$zip, $sha] = $makePackage($themeFiles('1.2.0'));
@@ -6292,6 +6306,13 @@ check('license server: the request carries the product, the stored key and this 
 
 $noKeyClient = new Modulento\Core\Support\LicenseServerClient($fakeHttp, 'https://license.example.test', 'kunde.de', new Modulento\Core\License\LicenseKeys($pdo, $app->secrets));
 check('license server: no key stored for the product refuses locally, no request made', $packageError(fn () => $noKeyClient->latest('license:never-bought')) === 'core.update.error.license_missing');
+
+$licenseKeys->saveMaster('sk_master_1');
+$noKeyClient->latest('license:never-bought');
+check('license server: without a key of its own, a product is asked for with the master license', json_decode($fakeHttp->lastRequest['body'], true)['license_key'] === 'sk_master_1');
+$licenseClient->latest('license:ext-exklusiv');
+check('license server: a key of its own comes before the master license', json_decode($fakeHttp->lastRequest['body'], true)['license_key'] === 'sk_live_abcdef123456');
+$licenseKeys->removeMaster();
 
 foreach (['expired' => 'core.update.error.license_expired', 'domain_mismatch' => 'core.update.error.license_domain', 'revoked' => 'core.update.error.license_revoked', 'not_found' => 'core.update.error.license_unknown', 'something_else' => 'core.update.error.unreachable'] as $serverError => $expectedKey) {
     $errorClient = new Modulento\Core\Support\LicenseServerClient(new FakeLicenseHttp(403, json_encode(['error' => $serverError])), 'https://license.example.test', 'kunde.de', $licenseKeys);

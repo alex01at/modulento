@@ -267,8 +267,11 @@ final class Packages
             [$kind, $id] = $this->inspect($extractDir, $version);
 
             $existing = $this->find($kind, $id);
-            // A name that is taken stays with the repository it came from.
-            if ($existing !== null && strcasecmp($existing['repo'], $repo) !== 0) {
+            // A name that is taken stays with the repository it came from. Only
+            // an uploaded package may move to an official source, whose
+            // signature was checked above: from then on it gets updates.
+            $adopts = $existing !== null && $existing['repo'] === self::UPLOAD_SOURCE && PackageSignature::isRequiredFor($repo);
+            if ($existing !== null && !$adopts && strcasecmp($existing['repo'], $repo) !== 0) {
                 throw new UpdateException('core.package.error.other_source', ['id' => $id, 'repo' => $existing['repo']]);
             }
 
