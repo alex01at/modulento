@@ -613,6 +613,17 @@ $r = $get('/register', null);
 check('registrationSection(): the extension\'s block is rendered on the registration form', str_contains($r['body'], 'Vom Beispiel-Registrierungsblock'));
 check('cookieBanner(): shown on every page, consent not granted without a provider that says so', str_contains($r['body'], 'Beispiel-Cookie-Banner') && str_contains($r['body'], '– nicht zugestimmt'));
 check('bodyScript(): shown on every page, right before </body>', str_contains($r['body'], 'Beispiel-Body-Script') && strpos($r['body'], 'Beispiel-Body-Script') > strpos($r['body'], '</footer>'));
+// A theme with a layout of its own that knows nothing of body_scripts().
+mkdir($testThemes . '/sample/templates/layout');
+file_put_contents($testThemes . '/sample/templates/layout/base.twig', '<html><body>{% block content %}{% endblock %}<i>Ende</i></body></html>');
+$pdo->exec("INSERT INTO setting VALUES ('core.theme', 'sample')");
+$r = $get('/register', null);
+check('bodyScript(): shown once and before </body> also where the theme does not ask for it', substr_count($r['body'], 'Beispiel-Body-Script') === 1
+    && strpos($r['body'], 'Beispiel-Body-Script') > strpos($r['body'], '<i>Ende</i>') && strpos($r['body'], 'Beispiel-Body-Script') < strpos($r['body'], '</body>'));
+unlink($testThemes . '/sample/templates/layout/base.twig');
+rmdir($testThemes . '/sample/templates/layout');
+$pdo->exec("DELETE FROM setting WHERE name = 'core.theme'");
+check('bodyScript(): not in the administration', !str_contains($get('/admin/pages', 3)['body'], 'Beispiel-Body-Script'));
 
 Modulento\Example\Extension::$blockRegistration = true;
 $r = $post('/register', ['email' => 'antispam-blocked@example.test', 'password' => $pw, 'password_repeat' => $pw], null);

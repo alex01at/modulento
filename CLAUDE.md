@@ -217,7 +217,9 @@ Referenz-Implementierung für die `offerType()`-Zusatz-Interfaces und
 `pageBlockType()`, siehe oben), `modulento-ext-stat` (DSGVO-konforme
 Besucherstatistik ohne Cookies/Einwilligung — Besucher-Hash rotiert
 täglich, siehe `HitRecorder`; Referenz-Implementierung für
-`Registrar::bodyScript()`)
+`Registrar::bodyScript()`), `modulento-ext-gototop` (kostenlos, GPL: Knopf „Nach oben“
+mit frei wählbarer Platzierung, Form, Größe und Farbe; Vorbild für eine
+Einstellungsseite mit Live-Vorschau über CSS-Variablen)
 
 **Themes:** `modulento-theme-indigo`, `modulento-theme-audigo`,
 `modulento-theme-card`, `modulento-theme-merchigo`

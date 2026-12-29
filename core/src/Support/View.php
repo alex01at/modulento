@@ -31,7 +31,10 @@ final class View
 {
     private Environment $twig;
 
-    public function __construct(App $app)
+    /** Whether the layout just rendered has called body_scripts(). */
+    private bool $bodyScriptsShown = false;
+
+    public function __construct(private App $app)
     {
         $root = $app->config['app']['root'];
         $debug = $app->config['app']['env'] === 'dev';
@@ -426,7 +429,11 @@ final class View
         // Banners extensions want shown on every page, e.g. a cookie-consent addon's own.
         $this->twig->addFunction(new TwigFunction('cookie_banners', fn () => $app->cookieBanners()));
         // Snippets extensions want included on every page, right before </body>.
-        $this->twig->addFunction(new TwigFunction('body_scripts', fn () => $app->bodyScripts()));
+        $this->twig->addFunction(new TwigFunction('body_scripts', function () use ($app): array {
+            $this->bodyScriptsShown = true;
+
+            return $app->bodyScripts();
+        }));
         // Whether the visitor has agreed to a category of cookie an extension declared with Registrar::cookieCategory().
         $this->twig->addFunction(new TwigFunction('consent', fn (string $category) => $app->consent->granted($category)));
         $this->twig->addFunction(new TwigFunction('registration_open', fn () => $app->settings->get('core.registration', 'open') === 'open'));
@@ -467,7 +474,27 @@ final class View
 
     public function render(string $template, array $data = []): string
     {
-        return self::withTextColours($this->twig->render($template, $data));
+        $this->bodyScriptsShown = false;
+
+        return self::withTextColours($this->withBodyScripts($this->twig->render($template, $data)));
+    }
+
+    /**
+     * What extensions want before </body> (Registrar::bodyScript()), for a theme whose layout
+     * does not call body_scripts() itself: an addon must not depend on every theme knowing
+     * about it. Never in the administration, which has a layout of its own.
+     */
+    private function withBodyScripts(string $html): string
+    {
+        if ($this->bodyScriptsShown || str_starts_with($this->app->path . '/', '/admin/') || ($end = strripos($html, '</body>')) === false) {
+            return $html;
+        }
+        $scripts = '';
+        foreach ($this->app->bodyScripts() as $script) {
+            $scripts .= $this->twig->render($script['template'], $script['data']);
+        }
+
+        return substr_replace($html, $scripts, $end, 0);
     }
 
     /**
