@@ -126,7 +126,7 @@
         </div>
 
         <div class="button-row">
-            <button type="submit">{{ trans('core.account.save') }}</button>
+            <button type="submit">{{ trans(page and page.id ? 'core.account.save' : 'core.admin.pages.create') }}</button>
         </div>
     </fieldset>
 </form>

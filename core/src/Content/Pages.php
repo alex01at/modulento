@@ -59,14 +59,15 @@ final class Pages
      * the default language also works under another language's prefix,
      * for pages that language has no text for.
      *
+     * @param bool $drafts also a page that is still a draft, for whoever may edit it
      * @return array{page: array, text: array, text_locale: string}|null
      */
-    public function findPublishedBySlug(string $locale, string $slug): ?array
+    public function findBySlug(string $locale, string $slug, bool $drafts = false): ?array
     {
         foreach (array_unique([$locale, $this->locales->default()]) as $candidate) {
             $stmt = $this->db->prepare(
                 "SELECT p.id FROM page p JOIN page_translation t ON t.page_id = p.id
-                 WHERE p.status = 'published' AND t.locale = :locale AND t.slug = :slug"
+                 WHERE t.locale = :locale AND t.slug = :slug" . ($drafts ? '' : " AND p.status = 'published'")
             );
             $stmt->execute(['locale' => $candidate, 'slug' => $slug]);
             $id = $stmt->fetchColumn();
@@ -112,6 +113,13 @@ final class Pages
         $value = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value));
 
         return $value === '' || mb_strlen($value) > 200 || !$this->hasText($id, $locale) ? null : $value;
+    }
+
+    /** Makes a page that is still a draft visible to everybody. */
+    public function publish(int $id): void
+    {
+        $this->db->prepare("UPDATE page SET status = 'published', updated_at = :now WHERE id = :id AND status <> 'published'")
+            ->execute(['now' => Clock::now(), 'id' => $id]);
     }
 
     private function hasText(int $id, string $locale): bool

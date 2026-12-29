@@ -73,8 +73,9 @@ final class LayoutController extends Controller
                     $this->app->drafts->write($scope, $document, $version, '', $this->accountId());
                 }
                 if ($action === 'publish') {
+                    $wasDraft = $this->app->drafts->state($scope)['page_draft'];
                     $this->app->drafts->publish($scope, null, !empty($_POST['force']));
-                    $message = ['success', 'core.draft.published', []];
+                    $message = ['success', $wasDraft ? 'core.draft.page_published' : 'core.draft.published', []];
                 }
             }
         } catch (DraftException $e) {
@@ -98,6 +99,7 @@ final class LayoutController extends Controller
         $data = $this->input();
         $this->attempt($params, function (string $scope) use ($data): void {
             $drafts = $this->app->drafts;
+            $wasDraft = $drafts->state($scope)['page_draft'];
             match ($data['action'] ?? null) {
                 'publish' => $drafts->publish($scope, $this->version($data), !empty($data['force'])),
                 'discard' => $drafts->discard($scope),
@@ -105,7 +107,7 @@ final class LayoutController extends Controller
                 'redo' => $drafts->move($scope, 1, $this->version($data), $this->accountId()),
                 default => throw new DraftException('core.inline.failed'),
             };
-            $done = ['publish' => 'published', 'discard' => 'discarded', 'undo' => 'undone', 'redo' => 'redone'][$data['action']];
+            $done = ['publish' => $wasDraft ? 'page_published' : 'published', 'discard' => 'discarded', 'undo' => 'undone', 'redo' => 'redone'][$data['action']];
             $this->answer($scope, ['message' => $this->trans('core.draft.' . $done)]);
         });
     }

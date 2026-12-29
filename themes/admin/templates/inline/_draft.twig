@@ -2,14 +2,14 @@
    it works without scripts; inline-edit.js sends the same actions without leaving the page.
    Receives page_path, draft (layout_draft()) and return_path. #}
 <form method="post" action="{{ url(page_path) }}" class="inline-dock" id="inline-dock"
-      data-draft="{{ {version: draft.version, dirty: draft.dirty, can_undo: draft.can_undo, can_redo: draft.can_redo, live_changed: draft.live_changed}|json_encode }}"
-      data-dirty="{{ trans('core.draft.dirty') }}" data-clean="{{ trans('core.draft.clean') }}" data-reload="{{ trans('core.draft.reload') }}"
+      data-draft="{{ {version: draft.version, dirty: draft.dirty, can_undo: draft.can_undo, can_redo: draft.can_redo, page_draft: draft.page_draft, live_changed: draft.live_changed}|json_encode }}"
+      data-dirty="{{ trans('core.draft.dirty') }}" data-clean="{{ trans('core.draft.clean') }}" data-page-draft="{{ trans('core.draft.page_hidden') }}" data-reload="{{ trans('core.draft.reload') }}"
       data-confirm-discard="{{ trans('core.draft.discard_confirm') }}" data-confirm-force="{{ trans('core.draft.force_confirm') }}">
     {{ csrf_field() }}
     <input type="hidden" name="return" value="{{ return_path }}">
     <input type="hidden" name="version" value="{{ draft.version }}">
-    <p class="inline-dock-state{{ draft.dirty ? ' is-dirty' }}">
-        <span class="inline-dock-text">{{ trans(draft.dirty ? 'core.draft.dirty' : 'core.draft.clean') }}</span>
+    <p class="inline-dock-state{{ draft.dirty or draft.page_draft ? ' is-dirty' }}">
+        <span class="inline-dock-text">{{ trans(draft.page_draft ? 'core.draft.page_hidden' : (draft.dirty ? 'core.draft.dirty' : 'core.draft.clean')) }}</span>
         {% if draft.dirty and draft.updated_name %}<small>{{ trans('core.draft.by', {name: draft.updated_name}) }}</small>{% endif %}
     </p>
     <div class="inline-dock-buttons">

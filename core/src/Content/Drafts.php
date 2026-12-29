@@ -90,13 +90,16 @@ final class Drafts
     /**
      * For the editing bar.
      *
-     * @return array{version: int, dirty: bool, can_undo: bool, can_redo: bool, live_changed: bool, updated_at: ?string, updated_by: ?int}
+     * @return array{version: int, dirty: bool, can_undo: bool, can_redo: bool, live_changed: bool, page_draft: bool, updated_at: ?string, updated_by: ?int}
      */
     public function state(string $scope): array
     {
+        // Not to be confused with the draft of its blocks: the page as a whole is not public yet.
+        $id = self::pageId($scope);
+        $pageDraft = $id !== null && ($this->pages->find($id)['status'] ?? 'published') !== 'published';
         $row = $this->row($scope);
         if ($row === null) {
-            return ['version' => 0, 'dirty' => false, 'can_undo' => false, 'can_redo' => false, 'live_changed' => false, 'updated_at' => null, 'updated_by' => null];
+            return ['version' => 0, 'dirty' => false, 'can_undo' => false, 'can_redo' => false, 'live_changed' => false, 'page_draft' => $pageDraft, 'updated_at' => null, 'updated_by' => null];
         }
         $range = $this->db->prepare('SELECT MIN(seq) AS first, MAX(seq) AS last FROM layout_step WHERE scope = :scope');
         $range->execute(['scope' => $scope]);
@@ -110,6 +113,7 @@ final class Drafts
             'can_undo' => (int) $row['seq'] > (int) $range['first'],
             'can_redo' => (int) $row['seq'] < (int) $range['last'],
             'live_changed' => $liveChanged,
+            'page_draft' => $pageDraft,
             'updated_at' => (string) $row['updated_at'],
             'updated_by' => $row['updated_by'] === null ? null : (int) $row['updated_by'],
         ];
@@ -193,7 +197,8 @@ final class Drafts
     }
 
     /**
-     * Makes the draft the published page and ends it.
+     * Makes the draft the published page and ends it. A content page that was not
+     * public at all until now becomes so, also when its blocks did not change.
      *
      * @param bool $force also when the published page changed since the draft was started
      * @throws DraftException
@@ -202,13 +207,16 @@ final class Drafts
     {
         $this->change($scope, $version, function (?array $row) use ($scope, $force): void {
             $document = $this->document($scope);
+            $id = self::pageId($scope);
             if ($row === null || $document === null) {
+                if ($id !== null) {
+                    $this->pages->publish($id);
+                }
                 return;
             }
             if (!$force && $row['base_hash'] !== $this->liveHash($scope)) {
                 throw new DraftException(DraftException::LIVE_CHANGED);
             }
-            $id = self::pageId($scope);
             if (str_starts_with($scope, 'ext:')) {
                 $page = $this->blockPage($scope);
                 if ($page === null) {
@@ -222,6 +230,7 @@ final class Drafts
                 foreach ($document['titles'] as $locale => $title) {
                     $this->pages->setText($id, (string) $locale, 'title', $title);
                 }
+                $this->pages->publish($id);
             }
             $this->remove($scope);
         });

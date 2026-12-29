@@ -10,6 +10,7 @@
 <div class="inline-bar" role="region" aria-label="{{ trans('core.inline.title') }}" data-saving="{{ trans('core.inline.saving') }}" data-saved="{{ trans('core.inline.saved') }}" data-failed="{{ trans('core.inline.failed') }}" data-add-before="{{ trans('core.inline.add_before') }}" data-add-after="{{ trans('core.inline.add_after') }}" data-move-up="{{ trans('core.home.up') }}" data-move-down="{{ trans('core.home.down') }}" data-move-left="{{ trans('core.inline.move_left') }}" data-move-right="{{ trans('core.inline.move_right') }}" {% if draft is not null %}data-address="{{ draft.address }}" {% endif %}data-editor-labels="{{ editor() }}" data-page-path="{{ url(page_path) }}" data-csrf="{{ csrf_token() }}">
     {% if edit_mode(permission) %}
         <p><strong>{{ trans('core.inline.editing') }}</strong> <a href="{{ url(current_path()) }}">{{ trans('core.inline.done') }}</a>{% if settings_url is defined and settings_url %} · <a href="{{ settings_url }}">{{ trans('core.inline.page_settings') }}</a>{% endif %}</p>
+        {% if draft and draft.page_draft %}<p class="inline-page-draft"><strong>{{ trans('core.admin.pages.status.draft') }}:</strong> {{ trans('core.draft.page_hint') }}</p>{% endif %}
         {% if draft is null %}<p><small>{{ trans('core.draft.none') }}</small></p>{% endif %}
         {# Which language is edited, and what this account may do here. #}
         {% set languages = locale_urls() %}
@@ -44,7 +45,7 @@
         <script src="{{ admin_asset('block-fields.js') }}" defer></script>
         <script src="{{ admin_asset('inline-edit.js') }}" defer></script>
     {% else %}
-        <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a>{% if draft and draft.dirty %} · {{ trans('core.draft.waiting') }}{% endif %}</p>
+        <p><a href="{{ url(current_path()) }}?edit=1">{{ trans('core.inline.start') }}</a>{% if draft and draft.page_draft %} · <strong>{{ trans('core.admin.pages.status.draft') }}:</strong> {{ trans('core.draft.page_hidden') }}{% elseif draft and draft.dirty %} · {{ trans('core.draft.waiting') }}{% endif %}</p>
     {% endif %}
 </div>
 {% endif %}

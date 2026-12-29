@@ -45,13 +45,21 @@
         Array.prototype.forEach.call(document.querySelectorAll('input[name="version"]'), function (input) {
             input.value = state.version;
         });
-        dock.querySelector('.inline-dock-state').classList.toggle('is-dirty', state.dirty);
-        dock.querySelector('.inline-dock-text').textContent = state.dirty ? dock.dataset.dirty : dock.dataset.clean;
+        dock.querySelector('.inline-dock-state').classList.toggle('is-dirty', state.dirty || state.page_draft);
+        dock.querySelector('.inline-dock-text').textContent = state.page_draft ? dock.dataset.pageDraft : (state.dirty ? dock.dataset.dirty : dock.dataset.clean);
+        var hint = document.querySelector('.inline-page-draft');
+        if (hint && !state.page_draft) {
+            hint.parentNode.removeChild(hint);
+            // "Saved as a draft", from when the page was created, is no longer true either.
+            Array.prototype.forEach.call(document.querySelectorAll('.flash-success'), function (message) {
+                message.parentNode.removeChild(message);
+            });
+        }
         var name = dock.querySelector('.inline-dock-state small');
         if (name && !state.dirty) {
             name.parentNode.removeChild(name);
         }
-        var usable = {undo: state.can_undo, redo: state.can_redo, discard: state.dirty || state.can_undo || state.can_redo, publish: state.dirty};
+        var usable = {undo: state.can_undo, redo: state.can_redo, discard: state.dirty || state.can_undo || state.can_redo, publish: state.dirty || state.page_draft};
         Object.keys(usable).forEach(function (action) {
             // Not "disabled": a click right after typing arrives before the text is stored.
             dock.querySelector('button[value="' + action + '"]').setAttribute('aria-disabled', usable[action] ? 'false' : 'true');
@@ -1448,7 +1456,7 @@
         }
         flushSettings().then(function () {
             // Reached the end meanwhile (or there never was anything): not worth a request.
-            if ((action === 'undo' && !draft.can_undo) || (action === 'redo' && !draft.can_redo) || (action === 'publish' && !draft.dirty)) {
+            if ((action === 'undo' && !draft.can_undo) || (action === 'redo' && !draft.can_redo) || (action === 'publish' && !draft.dirty && !draft.page_draft)) {
                 return;
             }
             post(bar.dataset.pagePath + '/draft', bar.dataset.csrf, {action: action, force: !!force}).then(function (result) {

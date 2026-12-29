@@ -461,7 +461,11 @@ function request(PDO $pdo, array $config, string $method, string $path, int|fals
     // about drafts: what they change is published at once, unless they ask to keep it.
     if ($method === 'POST' && empty($GLOBALS['keepDrafts']) && preg_match('#^(?:/[a-z]{2})?/admin/(home|pages/(\d+))(/blocks)?(/(field|order|add|delete|settings))?(\?|$)#', $path, $layout) === 1) {
         $status = http_response_code();
-        $app->drafts->publish(isset($layout[2]) && $layout[2] !== '' ? 'page:' . $layout[2] : 'home', null, true);
+        $scope = isset($layout[2]) && $layout[2] !== '' ? 'page:' . $layout[2] : 'home';
+        // Publishing would also make a page public that was just saved as a draft.
+        if (!$app->drafts->state($scope)['page_draft']) {
+            $app->drafts->publish($scope, null, true);
+        }
         http_response_code($status);
     }
 
@@ -1173,6 +1177,32 @@ check('pages: system addresses are refused, the form keeps the input', $pdo->que
 $post('/admin/pages/new', ['status' => 'draft', 'in_header' => '1', 'text' => ['de' => $text('Über uns')]], 3);
 check('pages: a draft is neither reachable nor linked', $get('/ueber-uns', null)['status'] === 404 && !str_contains($get('/', null)['body'], 'Über uns'));
 $aboutId = $pdo->query("SELECT page_id FROM page_translation WHERE slug = 'ueber-uns'")->fetchColumn();
+// Whoever may edit pages writes a draft on the page itself; for everybody else it does not exist.
+// (That saving a new page leads there cannot be read back under the CLI: no Location header.)
+$post('/admin/pages/new', ['status' => 'draft', 'text' => ['de' => $text('Neu hier')]], 3);
+$newId = (int) $pdo->query("SELECT page_id FROM page_translation WHERE slug = 'neu-hier'")->fetchColumn();
+$newStatus = fn (): string => (string) $pdo->query('SELECT status FROM page WHERE id = ' . $newId)->fetchColumn();
+$r = $get('/neu-hier?edit=1', 3);
+check('pages: a draft is written on the page itself, which says that visitors do not see it', $r['status'] === 200
+    && str_contains($r['body'], 'inline-page-draft') && str_contains($r['body'], 'Besucher sehen diese Seite noch nicht.')
+    && str_contains($get('/neu-hier', 3)['body'], 'Besucher sehen diese Seite noch nicht.') && $get('/neu-hier?preview=1', 3)['status'] === 200);
+check('pages: a draft stays unknown to visitors and to accounts without the permission, also with "?edit=1"', $get('/neu-hier?edit=1', null)['status'] === 404
+    && $get('/neu-hier?preview=1', null)['status'] === 404 && $get('/neu-hier?edit=1', 1)['status'] === 404);
+$GLOBALS['keepDrafts'] = true;
+$post('/admin/pages/' . $newId . '/blocks', ['action' => 'publish'], 3);
+check('pages: publishing in the editor makes a draft page public, also without a change to its blocks', $newStatus() === 'published'
+    && ($_SESSION['_flash']['success'] ?? '') === 'Die Seite ist jetzt veröffentlicht.' && $get('/neu-hier', null)['status'] === 200
+    && !str_contains($get('/neu-hier?edit=1', 3)['body'], 'inline-page-draft'));
+$post('/admin/pages/' . $newId, ['status' => 'draft', 'text' => ['de' => $text('Neu hier')]], 3);
+$post('/admin/pages/' . $newId . '/blocks', ['action' => 'add', 'add_type' => 'text'], 3);
+check('pages: changing the blocks of a draft page does not publish it', $newStatus() === 'draft' && $get('/neu-hier', null)['status'] === 404);
+$newBlocks = fn (): array => json_decode((string) $pdo->query('SELECT blocks FROM page WHERE id = ' . $newId)->fetchColumn(), true) ?: [];
+$waiting = $newBlocks();
+$post('/admin/pages/' . $newId, ['status' => 'published', 'text' => ['de' => $text('Neuer Titel', 'neu-hier')]], 3);
+check('pages: publishing in the settings takes along what was waiting in the editor', $waiting === [] && count($newBlocks()) === 1 && $newStatus() === 'published'
+    && str_contains($get('/neu-hier', null)['body'], '<h1>Neuer Titel</h1>'));
+$GLOBALS['keepDrafts'] = false;
+$post('/admin/pages/' . $newId . '/delete', [], 3);
 $post('/admin/pages/' . $aboutId, ['status' => 'published', 'in_header' => '1', 'text' => ['de' => $text('Über uns')]], 3);
 check('pages: published page appears in the main menu', str_contains($get('/', null)['body'], '<a href="/ueber-uns">Über uns</a>'));
 check('pages: core routes win over a page address', str_contains($get('/login', null)['body'], 'name="password"'));

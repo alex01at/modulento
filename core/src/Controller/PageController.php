@@ -14,12 +14,18 @@ final class PageController extends Controller
     public function show(array $params): void
     {
         $locale = $this->app->translator->locale();
-        $found = $this->app->pages->findPublishedBySlug($locale, $params['slug']);
+        // Whoever may edit pages also reaches one that is still a draft - to write it.
+        $editor = $this->app->auth->can('core.pages.manage') && $this->app->auth->impersonator() === null;
+        $found = $this->app->pages->findBySlug($locale, $params['slug'], $editor);
 
         if ($found === null) {
             http_response_code(404);
             $this->render('error.twig', ['status' => 404, 'message_key' => 'core.error.not_found']);
             return;
+        }
+
+        if ($found['page']['status'] !== 'published' && !headers_sent()) {
+            header('Cache-Control: no-store');
         }
 
         // Where this page lives in the other languages, for the language
@@ -122,10 +128,22 @@ final class PageController extends Controller
             return;
         }
 
+        // Going public with changes still waiting in the editor would show the page without
+        // them - empty, for a new one. A title typed into the form just now wins.
+        if ($existing !== null && $existing['status'] !== 'published' && $fields['status'] === 'published') {
+            $this->app->drafts->publish('page:' . $id, null, true);
+            $title = $translations[$currentLocale]['title'] ?? '';
+            if (trim($title) !== ($existing['translations'][$currentLocale]['title'] ?? null)) {
+                $this->app->pages->setText((int) $id, $currentLocale, 'title', $title);
+            }
+        }
+
         // A new page defaults to "draft" on the form (no option is marked as
         // chosen), which is easy to save without noticing - say which one it is.
         Session::flash('success', $this->trans($fields['status'] === 'published' ? 'core.admin.pages.saved_published' : 'core.admin.pages.saved_draft'));
-        $this->redirect('/admin/pages/' . $result['id']);
+        // A new page has no content yet: on to where it is written.
+        $slug = $id === null ? ($this->app->pages->find((int) $result['id'])['translations'][$currentLocale]['slug'] ?? null) : null;
+        $this->redirect($slug !== null ? '/' . $slug . '?edit=1' : '/admin/pages/' . $result['id']);
     }
 
     public function delete(array $params): void

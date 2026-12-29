@@ -282,7 +282,7 @@ final class View
             if (preg_match('#^/offers/[^/]+$#', $path) === 1) {
                 return ['url' => $app->url($path, null) . '?edit=1', 'label' => 'core.inline.start'];
             }
-            if (preg_match('#^/[^/]+$#', $path) === 1 && $app->pages->findPublishedBySlug($app->translator->locale(), substr($path, 1)) !== null) {
+            if (preg_match('#^/[^/]+$#', $path) === 1 && $app->pages->findBySlug($app->translator->locale(), substr($path, 1), $auth->can('core.pages.manage')) !== null) {
                 return ['url' => $app->url($path, null) . '?edit=1', 'label' => 'core.inline.start'];
             }
 

@@ -203,6 +203,7 @@ body.inline-dragging .inline-grip { cursor: grabbing; }
 body.inline-has-dock { padding-bottom: 5rem; }
 body.inline-settings-open .inline-dock { inset-inline-start: var(--inline-settings-width); }
 /* Which language is edited, and with which rights. */
+.inline-page-draft { flex-basis: 100%; order: 8; }
 .inline-context { flex-basis: 100%; order: 9; display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; font-size: .9rem; }
 .inline-context a { margin-inline-start: .5rem; }
 .inline-context small { margin-inline-start: .5rem; color: var(--muted, inherit); }
