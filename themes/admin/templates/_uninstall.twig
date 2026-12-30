@@ -1,0 +1,11 @@
+{# The button that uninstalls an extension or theme, for the pages that list them. #}
+{% macro uninstall(kind, item, in_use, back) %}
+    {# Stays visible while the package is in use, so it can be found: then it says what to do first. extensions.js keeps it in step with the switch. #}
+    <form method="post" action="{{ url('/admin/packages/' ~ kind ~ '/' ~ item.id ~ '/remove') }}" class="ext-uninstall"
+          data-confirm="{{ trans('core.package.remove_confirm.' ~ kind, {name: item.name}) }}">
+        {{ csrf_field() }}
+        {% if back %}<input type="hidden" name="return" value="{{ back }}">{% endif %}
+        <button type="submit" class="btn-sm danger" data-uninstall {{ in_use ? 'disabled' }}>{{ trans('core.package.remove') }}</button>
+        <small data-uninstall-hint {{ not in_use ? 'hidden' }}>{{ trans('core.package.remove_first.' ~ kind) }}</small>
+    </form>
+{% endmacro %}

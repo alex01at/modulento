@@ -20,6 +20,10 @@
 <p>Ein Theme folgt dem Prinzip der Apps: nur eines ist jeweils aktiv.</p>
 <p>Die Migrationen einer Erweiterung laufen, sobald sie eingeschaltet wird.</p>
 
+<h2>Deinstallieren</h2>
+<p>Ausgeschaltete Erweiterungen und nicht aktive Themes lassen sich unter <strong>Erweiterungen und Themes</strong> über <strong>Deinstallieren</strong> vom Server entfernen, auch wenn sie per FTP dorthin kamen. Ist das Paket noch aktiv, schalte es zuerst aus oder wähle ein anderes Theme. Bei mehreren Websites geht das nur auf der Hauptseite und erst, wenn keine Website das Paket mehr benutzt.</p>
+<p>Die Daten der Erweiterung bleiben in der Datenbank: Installierst du sie später wieder, ist alles wie zuvor. Eine Kopie der entfernten Dateien liegt in <code>var/updates/backups/packages</code>. Ein Abo beim Kauf einer Lizenz kündigst du damit nicht.</p>
+
 <h2>Updates</h2>
 <p><strong>Administration → Updates</strong> ist die eine Stelle für alle Aktualisierungen: der Kern, jede installierte Erweiterung und jedes installierte Theme, mit installierter und neuester Version. <strong>Nach Updates suchen</strong> fragt jede Quelle einmal ab und merkt sich die Antworten; das Startpanel und diese Seite lesen nur diesen Stand, ein Seitenaufruf fragt also nie von sich aus bei GitHub nach. <strong>Aktualisieren</strong> installiert die neueste Version einer Komponente, <strong>Alle … aktualisieren</strong> alle verfügbaren nacheinander; beim Kern läuft danach automatisch der Migrationsschritt. Aus einer Zip-Datei installierte Pakete haben kein Repository, aus dem heraus aktualisiert werden könnte - hier wird die neue Zip-Datei erneut hochgeladen.</p>
 <p>Eine Erweiterung kann eine Mindest-Kernversion voraussetzen (ihr eigenes Manifest nennt sie). Ist der installierte Kern älter, lehnt die Installation das mit einer klaren Meldung ab, statt eine nicht zusammenpassende Kombination zu installieren - in diesem Fall also zuerst den Kern aktualisieren, dann die Erweiterung.</p>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Controller;
 
+use Modulento\Core\Package\Packages;
 use Modulento\Core\Support\Branding;
 use Modulento\Core\Support\CoreDashboard;
 use Modulento\Core\Support\Modules;
@@ -218,8 +219,12 @@ final class AdminController extends Controller
 
     public function themes(array $params): void
     {
+        $removable = $this->app->site->isMain() && $this->app->auth->can('core.packages.manage');
         $this->render('@admin/themes.twig', [
-            'themes' => array_values($this->app->themes->siteThemes()),
+            'themes' => array_map(
+                fn (array $theme): array => $theme + ['removable' => $removable && !Packages::isShipped('theme', $theme['id'])],
+                array_values($this->app->themes->siteThemes())
+            ),
             'active' => $this->app->themes->active(),
             // Each kind's own file, without site_logo()'s fallback to the
             // light logo: here it matters whether one was uploaded for it.

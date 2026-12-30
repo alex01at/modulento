@@ -50,6 +50,12 @@
             badge.className = 'badge ' + (enabled ? 'badge-enabled' : 'badge-disabled');
             badge.textContent = enabled ? grid.getAttribute('data-label-enabled') : grid.getAttribute('data-label-disabled');
         }
+        // Only what is switched off can be uninstalled.
+        var uninstall = tile.querySelector('[data-uninstall]');
+        if (uninstall) {
+            uninstall.disabled = enabled;
+            tile.querySelector('[data-uninstall-hint]').hidden = !enabled;
+        }
     }
 
     Array.prototype.forEach.call(grid.querySelectorAll('.ext-toggle-form'), function (form) {

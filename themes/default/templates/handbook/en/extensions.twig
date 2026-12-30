@@ -20,6 +20,10 @@
 <p>A theme follows the app's principle: only one is active at a time.</p>
 <p>An extension's migrations run as soon as it is switched on.</p>
 
+<h2>Uninstalling</h2>
+<p>Extensions that are switched off and themes that are not active can be taken off the server with <strong>Uninstall</strong> under <strong>Extensions and themes</strong>, also if they came there by FTP. If the package is still in use, switch it off or choose another theme first. With several websites this works on the main website only, and once no website uses the package any more.</p>
+<p>The extension's data stays in the database: install it again later and everything is as before. A copy of the removed files is kept in <code>var/updates/backups/packages</code>. This does not cancel a subscription for a licence.</p>
+
 <h2>Updates</h2>
 <p><strong>Administration → Updates</strong> is the one place for every update: the core, each installed extension and each installed theme, with the installed and the newest version. <strong>Check</strong> asks every source once and remembers the answers; the dashboard and this page only read that record, so opening a page never asks GitHub on its own. <strong>Update</strong> installs the newest release of one component, <strong>Update all …</strong> every available one in turn; for the core, the migration step then runs by itself. Packages installed from a zip file have no repository to update from - upload the new zip again instead.</p>
 <p>An extension can require a minimum core version (named in its own manifest). If the installed core is older, the install refuses with a clear message instead of putting an incompatible combination in place - in that case, update the core first, then the extension.</p>

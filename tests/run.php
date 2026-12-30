@@ -4807,6 +4807,15 @@ $post('/admin/packages/upload', [], 3);
 $_FILES = [];
 unlink($notZip);
 check('packages: an upload that is no package is refused', str_contains($_SESSION['_flash']['error'] ?? '', 'kein gültiges Paket'));
+// Only looked at, never sent for a package that could go: this application runs on the real extensions/ folder.
+$r = $get('/admin/extensions', 3);
+$usedNow = $app->extensions->enabledIds();
+$blockedWhileUsed = true;
+foreach (array_diff(array_keys($app->extensions->discover()), ['example']) as $id) {
+    $blockedWhileUsed = $blockedWhileUsed && preg_match('#/packages/extension/' . $id . '/remove".*?data-uninstall (disabled)?#s', $r['body'], $found) === 1
+        && isset($found[1]) === in_array($id, $usedNow, true);
+}
+check('packages: every tile but the shipped ones has a button to uninstall it, blocked while in use', $blockedWhileUsed && !str_contains($r['body'], '/packages/extension/example/remove"'));
 check('packages: uploads cannot be made by an account without the permission', $get('/admin/packages', 1)['status'] === 403);
 
 // The home page: its blocks in the order an administrator sets, texts per language, cleaned on the way in.
@@ -6069,6 +6078,22 @@ check('package: an uploaded package moves to its signed official source, also wi
 [$backZip] = $harbour('1.2.0');
 check('package: and stays there', $packageError(fn () => $packages->installUpload($backZip)) === 'core.package.error.other_source');
 $packages->remove('theme', 'harbour');
+check('uninstall: the folder is gone, a copy is kept', !is_dir($packageRoot . '/themes/harbour') && $packages->find('theme', 'harbour') === null
+    && count(glob($packageRoot . '/work/backups/packages/theme-harbour-*')) >= 1);
+mkdir($packageRoot . '/themes/byhand');
+file_put_contents($packageRoot . '/themes/byhand/theme.json', '{"id":"byhand"}');
+$packages->remove('theme', 'byhand');
+check('uninstall: also what was copied there by hand', !is_dir($packageRoot . '/themes/byhand'));
+mkdir($packageRoot . '/checkout');
+file_put_contents($packageRoot . '/checkout/theme.json', '{"id":"linked"}');
+symlink($packageRoot . '/checkout', $packageRoot . '/themes/linked');
+$packages->remove('theme', 'linked');
+check('uninstall: of a linked checkout only the link goes', !is_link($packageRoot . '/themes/linked') && is_file($packageRoot . '/checkout/theme.json'));
+check('uninstall: nothing but the name of a package that is there', $packageError(fn () => $packages->remove('theme', '..')) === 'core.package.error.unknown'
+    && $packageError(fn () => $packages->remove('extension', '../themes/ocean')) === 'core.package.error.unknown'
+    && $packageError(fn () => $packages->remove('x', 'ocean')) === 'core.package.error.unknown'
+    && $packageError(fn () => $packages->remove('theme', 'nothere')) === 'core.package.error.unknown'
+    && $packageError(fn () => $packages->remove('theme', 'default')) === 'core.package.error.shipped_remove' && is_dir($packageRoot . '/themes/ocean'));
 check('package: a name stays with the repository it came from', $packageError(fn () => $packages->installArchive($zip, $sha, 'acme/other-repo', '2.0.0')) === 'core.package.error.other_source'
     && file_get_contents($packageRoot . '/themes/ocean/assets/theme.css') === 'b');
 [$zip, $sha] = $makePackage($themeFiles('1.2.0'));
@@ -8456,6 +8481,8 @@ $twoEnv = $siteRoot . '/var/sites/two/.env';
 file_put_contents($twoEnv, "DB_NAME=\"two_db\"\nDB_USER=\"u\"\nDB_PASS=top secret word\n");
 $twoError = (new Modulento\Core\Site\SiteUpdates($sites))->overview();
 check('sites: a slip in one settings file is reported without quoting it', $twoError[1]['state'] === 'unreachable' && str_starts_with($twoError[1]['error'], 'core.site.error.settings_file') && !str_contains(json_encode($twoError), 'secret'));
+check('sites: a website whose database does not answer counts as using a package, so it cannot be uninstalled', in_array('two.test', (new Modulento\Core\Site\SiteUpdates($sites))->usedBy('extension', 'club'), true)
+    && in_array('two.test', (new Modulento\Core\Site\SiteUpdates($sites))->usedBy('theme', 'ocean'), true));
 check('sites: tables stay while another settings file cannot be read', $provisioner->sharesDatabase($sites->find('club')) && $provisioner->sharesDatabase($sites->find('two')));
 $siteDeleted = $provisioner->delete($sites->find('club'), false, false);
 check('sites: deleting removes the folder and the entry, others stay', $siteDeleted === ['backup' => null, 'left' => null] && !is_dir($siteRoot . '/var/sites/club') && glob($siteRoot . '/var/sites/.deleted-*') === [] && $sites->find('club') === null && $sites->find('two') !== null);

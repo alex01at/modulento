@@ -1,4 +1,5 @@
 {% extends '@admin/layout.twig' %}
+{% import '@admin/_uninstall.twig' as package %}
 
 {% block title %}{{ trans('core.admin.themes.title') }} – {{ site_name }}{% endblock %}
 
@@ -39,6 +40,7 @@
                                 <button type="submit" class="btn-sm">{{ trans('core.admin.extensions.enable') }}</button>
                             </form>
                         {% endif %}
+                        {% if theme.removable %}{{ package.uninstall('theme', theme, theme.id == active, 'themes') }}{% endif %}
                     </td>
                 </tr>
             {% endfor %}

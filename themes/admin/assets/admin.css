@@ -537,6 +537,9 @@ td form { display: flex; justify-content: flex-end; }
 .ext-tile p.ext-description { margin: 0; color: var(--muted); font-size: .9rem; }
 .ext-badges { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ext-toggle-form { margin: 0; flex: none; }
+.ext-uninstall { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; margin: 0; }
+.ext-tile .ext-uninstall { margin-top: auto; }
+.ext-uninstall small { color: var(--muted); }
 
 .toggle {
     position: relative; display: inline-flex; flex: none; width: 2.75rem; height: 1.5rem; padding: 0;

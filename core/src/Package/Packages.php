@@ -302,24 +302,39 @@ final class Packages
     }
 
     /**
-     * Takes a package off the server. Tables an extension created stay.
-     * The caller makes sure the extension is disabled or the theme not
-     * active.
+     * Uninstalls a package: its folder moves to backups/packages in the work folder, whether it
+     * was installed here or copied onto the server by hand. The tables and
+     * settings of an extension stay, so installing it again brings
+     * everything back.
      */
     public function remove(string $kind, string $id): void
     {
         $this->requireMainSite();
-        if ($this->find($kind, $id) === null) {
-            return;
+        // The id becomes a folder name below.
+        if (!in_array($kind, self::KINDS, true) || preg_match('/^[a-z][a-z0-9_]{1,31}$/', $id) !== 1) {
+            throw new UpdateException('core.package.error.unknown');
+        }
+        if (self::isShipped($kind, $id)) {
+            throw new UpdateException('core.package.error.shipped_remove', ['id' => $id]);
         }
 
         $dir = ($kind === 'extension' ? $this->extensionsDir : $this->themesDir) . '/' . $id;
-        if (is_dir($dir)) {
+        $there = is_link($dir) || is_dir($dir);
+        if (!$there && $this->find($kind, $id) === null) {
+            throw new UpdateException('core.package.error.unknown');
+        }
+        if (is_link($dir)) {
+            // A checkout linked in for development: only the link goes, never what it points to.
+            @unlink($dir);
+        } elseif ($there) {
             $this->ensureDir($this->workDir . '/backups/packages');
-            $backup = $this->workDir . '/backups/packages/' . $kind . '-' . $id . '-' . date('Ymd-His');
-            if (!@rename($dir, $backup)) {
+            if (!@rename($dir, $this->workDir . '/backups/packages/' . $kind . '-' . $id . '-' . date('Ymd-His'))) {
                 SafeArchive::removeDir($dir);
             }
+        }
+        clearstatcache();
+        if (is_link($dir) || is_dir($dir)) {
+            throw new UpdateException('core.package.error.remove_failed', ['path' => $dir]);
         }
 
         $stmt = $this->db->prepare('DELETE FROM package WHERE kind = :kind AND id = :id');

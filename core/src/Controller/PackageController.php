@@ -296,11 +296,15 @@ final class PackageController extends Controller
         } elseif (($users = (new SiteUpdates(new Sites($this->app->config['app']['root'])))->usedBy($params['kind'], $params['id'])) !== []) {
             Session::flash('error', $this->trans('core.site.error.in_use', ['sites' => implode(', ', $users)]));
         } else {
-            $this->app->packages->remove($params['kind'], $params['id']);
-            Session::flash('success', $this->trans('core.package.removed', ['id' => $params['id']]));
+            try {
+                $this->app->packages->remove($params['kind'], $params['id']);
+                Session::flash('success', $this->trans('core.package.removed', ['id' => $params['id']]));
+            } catch (UpdateException $e) {
+                Session::flash('error', $this->trans($e->messageKey, $e->params));
+            }
         }
 
-        $this->redirect('/admin/extensions');
+        $this->redirect(($_POST['return'] ?? '') === 'themes' && $params['kind'] === 'theme' ? '/admin/themes' : '/admin/extensions');
     }
 
     /** @param Closure(): array{kind: string, id: string, version: string, updated: bool} $install */

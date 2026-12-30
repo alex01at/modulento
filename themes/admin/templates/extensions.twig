@@ -1,4 +1,5 @@
 {% extends '@admin/layout.twig' %}
+{% import '@admin/_uninstall.twig' as package %}
 
 {% block title %}{{ trans('core.admin.extensions.title') }} – {{ site_name }}{% endblock %}
 
@@ -61,12 +62,6 @@
                 {% if not main_site %}
                 {% elseif item.tracked %}
                     <p class="ext-source"><small>{{ trans('core.package.source') }}: {{ item.repo starts with 'license:' ? trans('core.package.source_official') : item.repo }}</small></p>
-                    {% if not item.in_use %}
-                        <form method="post" action="{{ url('/admin/packages/' ~ item.kind ~ '/' ~ item.id ~ '/remove') }}" class="inline-form">
-                            {{ csrf_field() }}
-                            <button type="submit" class="btn-sm danger">{{ trans('core.package.remove') }}</button>
-                        </form>
-                    {% endif %}
                 {% elseif not item.shipped %}
                     <form method="post" action="{{ url('/admin/packages/install') }}" class="button-row">
                         {{ csrf_field() }}
@@ -75,6 +70,7 @@
                         <button type="submit" class="btn-sm">{{ trans('core.package.adopt') }}</button>
                     </form>
                 {% endif %}
+                {% if main_site and not item.shipped %}{{ package.uninstall(item.kind, item, item.in_use) }}{% endif %}
             </div>
         {% endfor %}
     </div>
