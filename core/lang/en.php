@@ -1864,6 +1864,7 @@ return [
     'core.admin.licenses.error.unreachable' => 'The license server cannot be reached.',
     'core.package.error.upload' => 'The file is not a valid package (a zip with extension.json or theme.json).',
     'core.package.error.upload_size' => 'The package is too large (at most 50 MB).',
+    'core.package.error.upload_admin_only' => 'Only administrators with full rights may upload a zip file: what is in it runs unchecked as a program on the server.',
     'core.update.components_title' => 'Updates',
     'core.update.components_hint' => 'Every component in one place: the core, extensions and themes. A check asks each source once; the result stays until the next check.',
     'core.update.col_component' => 'Component',

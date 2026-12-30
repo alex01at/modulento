@@ -22,10 +22,13 @@ final class Secrets
     {
     }
 
-    /** False on a PHP without libsodium; nothing can be encrypted then. */
+    /**
+     * Without the PHP extension the same functions come, slower, from
+     * paragonie/sodium_compat, and either one reads what the other wrote.
+     */
     public static function available(): bool
     {
-        return extension_loaded('sodium');
+        return function_exists('sodium_crypto_secretbox');
     }
 
     /** @throws RuntimeException if the key file cannot be created or read */

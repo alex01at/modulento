@@ -100,7 +100,10 @@ final class SiteProvisioner
                 'DB_USER' => $database['user'],
                 'DB_PASS' => $database['pass'],
             ]);
-            if (@file_put_contents($site->envFile(), $env) !== strlen($env)) {
+            $before = umask(0077);
+            $written = @file_put_contents($site->envFile(), $env) === strlen($env);
+            umask($before);
+            if (!$written) {
                 throw new SiteException('core.site.error.not_writable', ['path' => 'var/sites']);
             }
             @chmod($site->envFile(), 0600);

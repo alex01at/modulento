@@ -19,6 +19,7 @@ use Modulento\Core\NotConfiguredException;
 use Modulento\Core\Site\DomainCheck;
 use Modulento\Core\Site\SiteUnavailableException;
 use Modulento\Core\Site\Sites;
+use Modulento\Core\Support\ClientIp;
 use Modulento\Core\Support\SecurityHeaders;
 
 $root = dirname(__DIR__);
@@ -46,8 +47,11 @@ header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 SecurityHeaders::send();
-if (!empty($_SERVER['HTTPS'])) {
+// Behind a proxy Kernel::prepareRequest() decides again, it knows TRUSTED_PROXIES.
+if (ClientIp::isHttps($_SERVER, [])) {
     header('Strict-Transport-Security: max-age=31536000');
+} else {
+    unset($_SERVER['HTTPS']);
 }
 
 try {

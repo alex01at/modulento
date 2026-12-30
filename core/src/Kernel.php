@@ -164,6 +164,17 @@ final class Kernel
         $path = parse_url($uri, PHP_URL_PATH) ?: '/';
         $query = parse_url($uri, PHP_URL_QUERY);
 
+        // Before REMOTE_ADDR changes: it says whether a proxy of ours asks.
+        // From here on HTTPS is set exactly when the visitor uses it.
+        if (ClientIp::isHttps($_SERVER, $app->config['app']['trusted_proxies'] ?? [])) {
+            $_SERVER['HTTPS'] = 'on';
+            if (!headers_sent()) {
+                header('Strict-Transport-Security: max-age=31536000');
+            }
+        } else {
+            unset($_SERVER['HTTPS']);
+        }
+
         // From here on REMOTE_ADDR is the visitor, also behind a proxy.
         if (isset($_SERVER['REMOTE_ADDR'])) {
             $_SERVER['REMOTE_ADDR'] = ClientIp::resolve($_SERVER, $app->config['app']['trusted_proxies'] ?? []);
@@ -362,12 +373,12 @@ final class Kernel
         $app->adminDashboard->register('core.chart_accounts', 'core.admin.dashboard.chart.accounts', '@admin/dashboard/chart.twig', fn (App $app) => CoreDashboard::accountsChart($app), 'charts');
         $app->adminDashboard->register('core.chart_orders', 'core.admin.dashboard.chart.orders', '@admin/dashboard/chart.twig', fn (App $app) => CoreDashboard::ordersChart($app), 'charts');
         CoreDashboard::registerOverview($app);
-        if ($modules->enabled('avatars')) {
-            $router->get('/media/avatars/{file}', [MediaController::class, 'avatar'], Router::PUBLIC);
         $router->get('/media/branding/{file}', [MediaController::class, 'branding'], Router::PUBLIC);
         $router->get('/media/library/{file}', [MediaController::class, 'library'], Router::PUBLIC);
         $router->get('/design/text/{file}', [DesignController::class, 'textColours'], Router::PUBLIC);
         $router->get('/design/{file}', [DesignController::class, 'stylesheet'], Router::PUBLIC);
+        if ($modules->enabled('avatars')) {
+            $router->get('/media/avatars/{file}', [MediaController::class, 'avatar'], Router::PUBLIC);
             $router->post('/account/avatar', [AccountController::class, 'setAvatar']);
             $router->post('/account/avatar/delete', [AccountController::class, 'deleteAvatar']);
         }

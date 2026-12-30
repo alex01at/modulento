@@ -43,6 +43,28 @@ final class ClientIp
     }
 
     /**
+     * Whether the visitor's connection is encrypted. Behind a proxy the
+     * request itself often is not; the proxy says so in X-Forwarded-Proto,
+     * which is believed under the same condition as the address.
+     *
+     * @param array<string, mixed> $server $_SERVER, with REMOTE_ADDR as the server set it
+     * @param string[] $trustedProxies
+     */
+    public static function isHttps(array $server, array $trustedProxies): bool
+    {
+        // Some servers say "off" instead of leaving it out.
+        if (!in_array(strtolower((string) ($server['HTTPS'] ?? '')), ['', 'off', '0'], true)) {
+            return true;
+        }
+
+        $forwarded = is_string($server['HTTP_X_FORWARDED_PROTO'] ?? null) ? $server['HTTP_X_FORWARDED_PROTO'] : '';
+
+        // Of several proxies the first one is the one the visitor reached.
+        return strtolower(trim(explode(',', $forwarded)[0])) === 'https'
+            && self::isTrusted((string) ($server['REMOTE_ADDR'] ?? ''), $trustedProxies);
+    }
+
+    /**
      * What limits are counted by. An IPv6 connection usually owns a whole
      * /64 network and could change its address with every request.
      */

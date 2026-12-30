@@ -1768,6 +1768,7 @@ return [
     'core.admin.licenses.error.unreachable' => 'تعذر الوصول إلى خادم الترخيص.',
     'core.package.error.upload' => 'الملف ليس حزمة صالحة (ملف zip يحتوي extension.json أو theme.json).',
     'core.package.error.upload_size' => 'الحزمة كبيرة جدًا (50 ميغابايت كحد أقصى).',
+    'core.package.error.upload_admin_only' => 'يمكن فقط للمسؤولين ذوي الصلاحيات الكاملة رفع ملف ZIP، لأن محتواه يعمل كبرنامج على الخادم دون تحقق.',
     'core.update.components_title' => 'التحديثات',
     'core.update.components_hint' => 'كل مكوّن في مكان واحد: النواة والإضافات والقوالب. يسأل الفحص كل مصدر مرة واحدة؛ تبقى النتيجة حتى الفحص التالي.',
     'core.update.col_component' => 'المكوّن',

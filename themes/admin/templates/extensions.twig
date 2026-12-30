@@ -157,6 +157,7 @@
     </form>
 </section>
 
+{% if can('*') %}
 <section class="card-box">
     <h2>{{ trans('core.package.upload_title') }}</h2>
     <p>{{ trans('core.package.upload_hint') }}</p>
@@ -167,6 +168,7 @@
         <button type="submit">{{ trans('core.package.upload_submit') }}</button>
     </form>
 </section>
+{% endif %}
 {% endif %}
 
 {% if invalid is not empty %}

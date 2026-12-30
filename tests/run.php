@@ -185,6 +185,10 @@ check('client address: nonsense in the header falls back to the connection', $fr
 check('client address: networks are matched bit by bit, also IPv6', Modulento\Core\Support\ClientIp::isTrusted('192.168.5.130', ['192.168.5.128/25']) && !Modulento\Core\Support\ClientIp::isTrusted('192.168.5.127', ['192.168.5.128/25'])
     && Modulento\Core\Support\ClientIp::isTrusted('2001:db8:1::5', ['2001:db8::/32']) && !Modulento\Core\Support\ClientIp::isTrusted('2001:db9::1', ['2001:db8::/32']) && !Modulento\Core\Support\ClientIp::isTrusted('10.0.0.1', ['2001:db8::/32', 'junk']));
 $_SERVER['REMOTE_ADDR'] = '2001:db8:1:2:aaaa:bbbb:cccc:dddd';
+$https = fn (array $server, array $trusted = ['10.0.0.1']) => Modulento\Core\Support\ClientIp::isHttps($server + ['REMOTE_ADDR' => '10.0.0.1'], $trusted);
+check('https: "off" is not on', $https(['HTTPS' => 'on']) && $https(['HTTPS' => '1']) && !$https(['HTTPS' => 'off']) && !$https(['HTTPS' => '']) && !$https([]));
+check('https: a proxy is believed only when it is listed', $https(['HTTP_X_FORWARDED_PROTO' => 'https']) && $https(['HTTP_X_FORWARDED_PROTO' => 'https, http'])
+    && !$https(['HTTP_X_FORWARDED_PROTO' => 'http']) && !$https(['HTTP_X_FORWARDED_PROTO' => 'https'], []) && !$https(['HTTP_X_FORWARDED_PROTO' => 'https', 'REMOTE_ADDR' => '198.51.100.9']));
 check('client address: an IPv6 visitor is counted by network', Modulento\Core\Support\ClientIp::key() === '2001:db8:1:2::/64');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.5';
 check('client address: an IPv4 visitor is counted by address', Modulento\Core\Support\ClientIp::key() === '203.0.113.5');
@@ -4537,6 +4541,14 @@ $post('/admin/modules', ['modules' => array_keys(Modulento\Core\Support\Modules:
 check('modules: switched on again, everything is back', str_contains($get('/', null)['body'], 'href="/withdrawal"') && $get('/report', null)['status'] === 200 && str_contains($get('/login', null)['body'], 'name="remember"')
     && str_contains($get('/account/settings', 2)['body'], 'action="/account/identity"') && $pdo->query("SELECT value FROM setting WHERE name = 'core.modules_enabled'")->fetchColumn() === 'identity');
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
+foreach (['off' => ['contact'], 'on' => ['contact', 'avatars']] as $state => $modules) {
+    $post('/admin/modules', ['modules' => $modules], 3);
+    $probe = new Modulento\Core\App($config, $pdo);
+    Modulento\Core\Kernel::registerCore($probe);
+    $known = var_export((new ReflectionProperty($probe->router, 'routes'))->getValue($probe->router), true);
+    $routes[$state] = array_map(fn (string $path) => str_contains($known, $path), ['/media/avatars/', '/media/branding/', '/media/library/', '/design/']);
+}
+check('modules: without profile pictures the logo, the media library and the design still load', $routes === ['off' => [false, true, true, true], 'on' => [true, true, true, true]]);
 $pdo->exec("DELETE FROM setting WHERE name IN ('core.modules_disabled', 'core.modules_enabled')");
 $pdo->exec('DELETE FROM rate_limit_attempt');
 $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
@@ -4816,6 +4828,18 @@ foreach (array_diff(array_keys($app->extensions->discover()), ['example']) as $i
         && isset($found[1]) === in_array($id, $usedNow, true);
 }
 check('packages: every tile but the shipped ones has a button to uninstall it, blocked while in use', $blockedWhileUsed && !str_contains($r['body'], '/packages/extension/example/remove"'));
+// Account 2 may manage packages here, but does not hold every right.
+$pdo->exec("INSERT INTO role_permission VALUES (1, 'core.packages.manage'), (1, 'core.admin.access')");
+unset($_SESSION['_flash']);
+$_FILES = ['package' => ['tmp_name' => __FILE__, 'error' => UPLOAD_ERR_OK, 'size' => 1, 'name' => 'paket.zip', 'type' => 'application/zip']];
+$post('/admin/packages/upload', [], 2);
+$_FILES = [];
+$uploadAnswer = $_SESSION['_flash']['error'] ?? '';
+$limited = $get('/admin/extensions', 2);
+check('packages: a zip file nobody signed is taken only from an administrator with every right', str_contains($uploadAnswer, 'vollen Rechten')
+    && $limited['status'] === 200 && !str_contains($limited['body'], '/admin/packages/upload"') && str_contains($r['body'], '/admin/packages/upload"'));
+unset($_SESSION['_flash']);
+$pdo->exec("DELETE FROM role_permission WHERE role_id = 1 AND permission IN ('core.packages.manage', 'core.admin.access')");
 check('packages: uploads cannot be made by an account without the permission', $get('/admin/packages', 1)['status'] === 403);
 
 // The home page: its blocks in the order an administrator sets, texts per language, cleaned on the way in.
@@ -7202,11 +7226,13 @@ $updater = new Modulento\Core\Support\Updater($dir, 'owner/repo', new Modulento\
 }, $signatures);
 $zipPath = $dir . '/package.zip';
 $sha = buildPackage($zipPath, $package);
+file_put_contents($dir . '/var/secret.key', 'key');
 $backup = $updater->installPackage($zipPath, '0.2.0', $sha, $signRelease('core:modulento', '0.2.0', $sha));
 
 check('update replaces and adds files', file_get_contents($dir . '/core/src/App.php') === 'new core' && is_file($dir . '/core/src/New.php'));
 check('update writes the new version', $updater->currentVersion() === '0.2.0');
 check('update leaves .env alone', file_get_contents($dir . '/.env') === 'DB_PASS="keep"');
+check('update leaves the key file alone', file_get_contents($dir . '/var/secret.key') === 'key');
 check('update leaves var/ alone', file_get_contents($dir . '/var/log/app.log') === 'keep');
 check('update keeps third-party extensions', is_file($dir . '/extensions/thirdparty/extension.json'));
 check('update runs the migrations once', $migrated === 1);
@@ -7214,7 +7240,8 @@ check('update removes the downloaded package', !is_file($zipPath));
 
 $backupZip = new ZipArchive();
 $backupZip->open($backup);
-check('backup holds the previous files', $backupZip->getFromName('core/src/App.php') === 'old core' && $backupZip->getFromName('.env') !== false);
+check('backup holds the previous files', $backupZip->getFromName('core/src/App.php') === 'old core');
+check('backup leaves out the passwords and the key file', $backupZip->getFromName('.env') === false && $backupZip->getFromName('var/secret.key') === false);
 check('backup leaves out logs', $backupZip->getFromName('var/log/app.log') === false);
 $backupZip->close();
 
@@ -8503,6 +8530,61 @@ $domainCheck = new Modulento\Core\Site\DomainCheck($siteRoot, function (string $
 check('sites: the domain check tells certificate, plain and elsewhere apart', $domainCheck->run(['a.test', 'b.test', 'c.test']) === ['a.test' => 'https', 'b.test' => 'http', 'c.test' => 'none'] && count($asked) === 5);
 check('sites: the domain check answers only while it runs', Modulento\Core\Site\DomainCheck::answer($siteRoot) === null);
 exec('rm -rf ' . escapeshellarg($siteRoot));
+
+// What came out of an outside review.
+$reviewRoot = sys_get_temp_dir() . '/modulento-review-' . bin2hex(random_bytes(4));
+mkdir($reviewRoot);
+$reviewZip = function (int $entries, int $size) use ($reviewRoot): string {
+    $zip = new ZipArchive();
+    $zip->open($reviewRoot . '/big.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    $content = str_repeat("\0", $size);
+    for ($i = 0; $i < $entries; $i++) {
+        $zip->addFromString("f{$i}", $content);
+        $zip->setExternalAttributesIndex($i, ZipArchive::OPSYS_UNIX, 0100644 << 16);
+    }
+    $zip->close();
+
+    return $reviewRoot . '/big.zip';
+};
+$unpack = fn (string $zip) => throws(UpdateException::class, fn () => Modulento\Core\Support\SafeArchive::extract($zip, $reviewRoot . '/out'));
+check('archive: too many entries or too much content are refused before anything is written',
+    $unpack($reviewZip(20001, 0)) && $unpack($reviewZip(31, 10 * 1024 * 1024)) && !is_dir($reviewRoot . '/out') && !$unpack($reviewZip(3, 10)) && is_file($reviewRoot . '/out/f2'));
+
+$reviewSecrets = new Modulento\Core\Support\Secrets($reviewRoot . '/secret.key');
+$reviewStored = $reviewSecrets->encrypt('geheim');
+$reviewRaw = base64_decode(substr($reviewStored, 3));
+$reviewNonce = str_repeat('n', 24);
+check('secrets: with and without the PHP extension each reads what the other wrote', Modulento\Core\Support\Secrets::available()
+    && ParagonIE_Sodium_Compat::crypto_secretbox_open(substr($reviewRaw, 24), substr($reviewRaw, 0, 24), file_get_contents($reviewRoot . '/secret.key')) === 'geheim'
+    && $reviewSecrets->decrypt('v1:' . base64_encode($reviewNonce . ParagonIE_Sodium_Compat::crypto_secretbox('anders', $reviewNonce, file_get_contents($reviewRoot . '/secret.key')))) === 'anders');
+check('password: characters count, not bytes', Modulento\Core\Support\PasswordPolicy::problem('öäüöäü') === 'core.password.too_short' && Modulento\Core\Support\PasswordPolicy::problem('öäüöäüöäüöäü') === null);
+
+// Another request adds the row between the question and the INSERT.
+$reviewDb = new class ('sqlite::memory:') extends PDO {
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        if (str_starts_with($query, 'INSERT')) {
+            $this->exec("INSERT INTO setting VALUES ('core.x', 'theirs')");
+        }
+
+        return parent::prepare($query, $options);
+    }
+};
+$reviewDb->exec('CREATE TABLE setting (name VARCHAR(128) NOT NULL PRIMARY KEY, value TEXT)');
+(new Modulento\Core\Support\Settings($reviewDb))->set('core.x', 'mine');
+check('settings: two requests adding the same one do not fail', $reviewDb->query('SELECT value FROM setting')->fetchAll(PDO::FETCH_COLUMN) === ['mine']);
+$reviewServer = $_SERVER;
+$reviewApp = new Modulento\Core\App(['app' => ['trusted_proxies' => ['10.0.0.1']] + $config['app']] + $config, $pdo);
+$seen = function (array $server) use ($reviewApp, $reviewServer): array {
+    $_SERVER = $server + $reviewServer;
+    Modulento\Core\Kernel::prepareRequest($reviewApp, '/media/x', startSession: false);
+
+    return [$_SERVER['HTTPS'] ?? null, $_SERVER['REMOTE_ADDR']];
+};
+check('https: behind a listed proxy cookies are marked secure, a visitor cannot claim it', $seen(['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => '198.51.100.7', 'HTTP_X_FORWARDED_PROTO' => 'https']) === ['on', '198.51.100.7']
+    && $seen(['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_PROTO' => 'https']) === [null, '198.51.100.7'] && $seen(['REMOTE_ADDR' => '198.51.100.7', 'HTTPS' => 'off']) === [null, '198.51.100.7']);
+$_SERVER = $reviewServer;
+exec('rm -rf ' . escapeshellarg($reviewRoot));
 
 foreach ($GLOBALS['failed'] ?? [] as $label) {
     echo "FAIL  {$label}\n";

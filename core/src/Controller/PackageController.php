@@ -166,6 +166,14 @@ final class PackageController extends Controller
     /** A zip file the administrator chose, for packages that are not on GitHub. */
     public function upload(array $params): void
     {
+        // Nobody signed what is in the zip, and it runs as code: whoever may
+        // upload one can do everything, whatever their role says.
+        if (!$this->app->auth->can('*')) {
+            Session::flash('error', $this->trans('core.package.error.upload_admin_only'));
+            $this->redirect('/admin/extensions');
+            return;
+        }
+
         $file = is_array($_FILES['package'] ?? null) ? $_FILES['package'] : [];
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_file($file['tmp_name'] ?? '')) {
             Session::flash('error', $this->trans('core.package.error.upload'));

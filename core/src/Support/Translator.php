@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modulento\Core\Support;
 
 use LogicException;
+use RuntimeException;
 
 /**
  * Texts of the interface. A language is a file "<locale>.php" in a language
@@ -172,7 +173,16 @@ final class Translator
         }
         $php .= "];\n";
 
-        file_put_contents($dir . '/' . $locale . '.php', $php);
+        // The file is code that every request runs: never let one see half of it.
+        $file = $dir . '/' . $locale . '.php';
+        $tmp = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        if (file_put_contents($tmp, $php) !== strlen($php) || !rename($tmp, $file)) {
+            @unlink($tmp);
+            throw new RuntimeException("Cannot write {$file}");
+        }
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($file, true);
+        }
         $this->catalogs = [];
     }
 

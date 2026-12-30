@@ -16,7 +16,7 @@ final class PasswordPolicy
     /** @return string|null language key of the problem, null if the password is acceptable */
     public static function problem(string $password): ?string
     {
-        if (strlen($password) < self::MIN_LENGTH) {
+        if (mb_strlen($password, 'UTF-8') < self::MIN_LENGTH) {
             return 'core.password.too_short';
         }
         if (strlen($password) > self::MAX_LENGTH) {

@@ -411,6 +411,11 @@ final class Packages
             }
             throw new UpdateException('core.update.error.not_writable', ['path' => basename(dirname($targetDir))]);
         }
+
+        // Otherwise the server may go on running the old files for a while.
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
     }
 
     /** For when rename() cannot move across file systems. */

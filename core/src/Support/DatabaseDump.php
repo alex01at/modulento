@@ -31,8 +31,21 @@ final class DatabaseDump
         self::write($out, "-- Modulento database backup\n-- Created " . Clock::now() . " UTC\n\n");
         self::write($out, "SET FOREIGN_KEY_CHECKS=0;\nSET NAMES utf8mb4;\n\n");
 
-        foreach ($this->tables() as $table) {
-            $this->writeTable($out, $table);
+        // All tables as they were at one moment, or an order that comes in
+        // meanwhile is in one table and missing in the next. Nothing is locked.
+        $mysql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($mysql) {
+            $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $this->db->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+        }
+        try {
+            foreach ($this->tables() as $table) {
+                $this->writeTable($out, $table, $mysql);
+            }
+        } finally {
+            if ($mysql) {
+                $this->db->exec('COMMIT');
+            }
         }
 
         self::write($out, "SET FOREIGN_KEY_CHECKS=1;\n");
@@ -61,7 +74,7 @@ final class DatabaseDump
     }
 
     /** @param resource $out */
-    private function writeTable($out, string $table): void
+    private function writeTable($out, string $table, bool $mysql): void
     {
         $quotedTable = '`' . str_replace('`', '``', $table) . '`';
 
@@ -76,16 +89,30 @@ final class DatabaseDump
             return;
         }
 
-        $stmt = $this->db->query('SELECT * FROM ' . $quotedTable);
-        $batch = [];
-        foreach ($stmt as $row) {
-            $batch[] = '(' . implode(',', array_map(fn (mixed $v) => $v === null ? 'NULL' : $this->db->quote((string) $v), $row)) . ')';
-            if (count($batch) >= self::BATCH_SIZE) {
-                $this->flush($out, $quotedTable, $columns, $batch);
-                $batch = [];
+        // Row by row from the database, so a large table does not have to
+        // fit into PHP's memory.
+        if ($mysql) {
+            $this->db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+        }
+        $stmt = null;
+        try {
+            $stmt = $this->db->query('SELECT * FROM ' . $quotedTable);
+            $batch = [];
+            foreach ($stmt as $row) {
+                $batch[] = '(' . implode(',', array_map(fn (mixed $v) => $v === null ? 'NULL' : $this->db->quote((string) $v), $row)) . ')';
+                if (count($batch) >= self::BATCH_SIZE) {
+                    $this->flush($out, $quotedTable, $columns, $batch);
+                    $batch = [];
+                }
+            }
+            $this->flush($out, $quotedTable, $columns, $batch);
+        } finally {
+            // Also after an error: an unfinished result blocks the connection.
+            $stmt?->closeCursor();
+            if ($mysql) {
+                $this->db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);
             }
         }
-        $this->flush($out, $quotedTable, $columns, $batch);
         self::write($out, "\n");
     }
 

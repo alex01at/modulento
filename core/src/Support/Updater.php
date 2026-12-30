@@ -30,6 +30,8 @@ final class Updater
     private const COPY_EXCLUDE_PREFIXES = ['var/'];
     private const COPY_EXCLUDE_FILES = ['.env', 'VERSION'];
     private const BACKUP_EXCLUDE_PREFIXES = ['var/cache/', 'var/updates/', 'var/backups/', 'var/uploads/', 'var/log/', 'var/sites/', '.git/'];
+    /** An update replaces neither, so its safety copy has no use for them. */
+    private const BACKUP_EXCLUDE_FILES = ['.env', 'var/secret.key'];
     private const BACKUP_RETENTION = 5;
     private const REQUIRED_PACKAGE_ENTRIES = ['public/index.php', 'core/src', 'themes/default/theme.json', 'themes/admin/theme.json', 'vendor/autoload.php', 'composer.json', 'VERSION'];
 
@@ -354,7 +356,7 @@ final class Updater
             throw new UpdateException('core.update.error.not_writable', ['path' => 'var/updates/backups']);
         }
 
-        foreach ($this->walkFiles($this->root, self::BACKUP_EXCLUDE_PREFIXES, []) as $relative => $absolute) {
+        foreach ($this->walkFiles($this->root, self::BACKUP_EXCLUDE_PREFIXES, self::BACKUP_EXCLUDE_FILES) as $relative => $absolute) {
             $zip->addFile($absolute, $relative);
         }
         if (!$zip->close()) {

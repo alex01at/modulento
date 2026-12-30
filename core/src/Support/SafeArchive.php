@@ -19,6 +19,10 @@ use ZipArchive;
  */
 final class SafeArchive
 {
+    /** Many times what the core itself needs (about 1,700 entries, 16 MB); a tiny zip can unpack to far more. */
+    private const MAX_ENTRIES = 20000;
+    private const MAX_BYTES = 300 * 1024 * 1024;
+
     /** @throws UpdateException */
     public static function extract(string $zipPath, string $extractDir): void
     {
@@ -27,7 +31,13 @@ final class SafeArchive
             throw new UpdateException('core.update.error.archive');
         }
 
+        if ($zip->numFiles > self::MAX_ENTRIES) {
+            $zip->close();
+            throw new UpdateException('core.update.error.archive');
+        }
+
         $safeNames = [];
+        $bytes = 0;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = $zip->getNameIndex($i);
             if ($name === false) {
@@ -43,6 +53,12 @@ final class SafeArchive
                 || (((int) $attr >> 16) & 0xF000) === 0xA000) {
                 $zip->close();
                 throw new UpdateException('core.update.error.unsafe_entry', ['name' => $name]);
+            }
+
+            $bytes += (int) ($zip->statIndex($i)['size'] ?? 0);
+            if ($bytes > self::MAX_BYTES) {
+                $zip->close();
+                throw new UpdateException('core.update.error.archive');
             }
 
             $safeNames[] = $name;

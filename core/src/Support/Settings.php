@@ -43,13 +43,22 @@ final class Settings
     {
         $exists = $this->db->prepare('SELECT COUNT(*) FROM setting WHERE name = :name');
         $exists->execute(['name' => $name]);
+        $update = $this->db->prepare('UPDATE setting SET value = :value WHERE name = :name');
+        $values = ['name' => $name, 'value' => $value];
 
-        $stmt = $this->db->prepare(
-            (int) $exists->fetchColumn() > 0
-                ? 'UPDATE setting SET value = :value WHERE name = :name'
-                : 'INSERT INTO setting (name, value) VALUES (:name, :value)'
-        );
-        $stmt->execute(['name' => $name, 'value' => $value]);
+        if ((int) $exists->fetchColumn() > 0) {
+            $update->execute($values);
+        } else {
+            try {
+                $this->db->prepare('INSERT INTO setting (name, value) VALUES (:name, :value)')->execute($values);
+            } catch (PDOException $e) {
+                // 23000: another request added it in the meantime.
+                if ((string) $e->getCode() !== '23000') {
+                    throw $e;
+                }
+                $update->execute($values);
+            }
+        }
         $this->values = null;
     }
 

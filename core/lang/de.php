@@ -1864,6 +1864,7 @@ return [
     'core.admin.licenses.error.unreachable' => 'Der Lizenzserver ist nicht erreichbar.',
     'core.package.error.upload' => 'Die Datei ist kein gültiges Paket (ein ZIP mit extension.json oder theme.json).',
     'core.package.error.upload_size' => 'Das Paket ist zu groß (höchstens 50 MB).',
+    'core.package.error.upload_admin_only' => 'Nur Administratoren mit vollen Rechten dürfen eine Zip-Datei hochladen: Ihr Inhalt läuft ungeprüft als Programm auf dem Server.',
     'core.update.components_title' => 'Updates',
     'core.update.components_hint' => 'Alle Komponenten an einer Stelle: der Kern, Erweiterungen und Themes. Die Prüfung fragt jede Quelle einmal; das Ergebnis bleibt bis zur nächsten Prüfung stehen.',
     'core.update.col_component' => 'Komponente',

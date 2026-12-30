@@ -222,7 +222,11 @@ final class Installer
         ]);
 
         $tmp = $this->root . '/.env.tmp.' . bin2hex(random_bytes(8));
-        if (file_put_contents($tmp, $env) === false || !rename($tmp, $this->root . '/.env')) {
+        // Closed to other users of the server before the passwords go in.
+        $before = umask(0077);
+        $written = file_put_contents($tmp, $env) === strlen($env) && rename($tmp, $this->root . '/.env');
+        umask($before);
+        if (!$written) {
             @unlink($tmp);
 
             return [$t->trans('core.install.error.env')];
