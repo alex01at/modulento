@@ -49,6 +49,15 @@ final class Shortcodes
             }
         };
 
+        // Copied from where it was shown as code, a shortcode brings that formatting along
+        // (typewriter font, every line break of its output shown). Alone in it, it loses it.
+        $space = '(?:\s|&nbsp;|\x{00A0}|<br\s*/?>)*';
+        $html = preg_replace_callback(
+            '#<(pre|code)>' . $space . '(?:<code>' . $space . ')?(\[(' . self::NAME . ')(?:[:\s][^\]<]*)?\])' . $space . '(?:</code>' . $space . ')?</\1>#u',
+            fn (array $m) => isset($registered[$m[3]]) ? ($m[1] === 'pre' ? '<p>' . $m[2] . '</p>' : $m[2]) : $m[0],
+            $html
+        ) ?? $html;
+
         // A shortcode alone in its paragraph is not wrapped in a <p> (its output is usually a block).
         $html = (string) preg_replace_callback(
             '#<p>\s*(\[(' . self::NAME . ')(?::([^\]\s]+))?((?:\s[^\]]*)?)\])\s*</p>#',

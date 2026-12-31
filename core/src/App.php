@@ -895,9 +895,9 @@ final class App
      * A new kind of block an admin can add to the home page or any other
      * page, alongside the built-in ones (hero, text, ...).
      */
-    public function addPageBlockType(string $id, string $labelKey, array $textFields, string $template, ?\Closure $data = null, array $fieldKinds = []): void
+    public function addPageBlockType(string $id, string $labelKey, array $textFields, string $template, ?\Closure $data = null, array $fieldKinds = [], array $fieldOptions = []): void
     {
-        $this->pageBlockTypes[$id] = ['label_key' => $labelKey, 'text_fields' => $textFields, 'template' => $template, 'data' => $data, 'field_kinds' => $fieldKinds];
+        $this->pageBlockTypes[$id] = ['label_key' => $labelKey, 'text_fields' => $textFields, 'template' => $template, 'data' => $data, 'field_kinds' => $fieldKinds, 'field_options' => $fieldOptions];
     }
 
     /**

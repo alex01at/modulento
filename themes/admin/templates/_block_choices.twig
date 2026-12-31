@@ -1,0 +1,8 @@
+{# The <option>s of a field chosen from a list, see Registrar::pageBlockType(). Receives options
+   (value => label) and value. One that is set but no longer offered stays: saving something else
+   must not quietly change it. #}
+<option value="">{{ trans(options ? 'core.home.choice_pick' : 'core.home.choice_empty') }}</option>
+{% if value and options[value] is not defined %}<option value="{{ value }}" selected>{{ trans('core.home.choice_missing', {value: value}) }}</option>{% endif %}
+{% for key, label in options %}
+    <option value="{{ key }}" {{ key ~ '' == value ~ '' ? 'selected' }}>{{ label }}</option>
+{% endfor %}

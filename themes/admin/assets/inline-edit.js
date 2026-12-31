@@ -1019,6 +1019,26 @@
         });
     });
 
+    // A field chosen from a list, on the block itself: stored at once, and the block shown anew.
+    selectAll(root, '.inline-choice').forEach(function (choice) {
+        var select = choice.querySelector('select');
+        choice.hidden = false;
+        select.addEventListener('change', function () {
+            var block = select.closest('.inline-block');
+            flushSettings().then(function () {
+                return post(block.dataset.fieldUrl, block.dataset.csrf, {
+                    block: block.dataset.blockId, field: select.dataset.choiceField, locale: document.documentElement.lang, value: select.value
+                });
+            }).then(function (result) {
+                if (!result.ok) {
+                    failed(result);
+                    return;
+                }
+                refreshStack().then(saySaved);
+            });
+        });
+    });
+
     selectAll(root, '.inline-block[data-block-id]').forEach(wireGrip);
     wirePictures(root);
 

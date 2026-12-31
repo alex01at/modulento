@@ -257,14 +257,15 @@ final class Registrar
      * @param string $template renders the block, both on the real page and live in the admin editor; receives "block" (id, type, enabled, texts: array<locale, array<field, text>>) plus whatever $data returns
      * @param Closure(App, array): array<string, mixed>|null $data anything beyond the block's own texts (e.g. a live list fetched from the database); run fresh every time the block is shown, gets the block itself (same shape as "block" above)
      * @param array<string, string> $fieldKinds what a field is besides one plain line, by its name: "html" (rich text, show it with data-html="1"), "long" (several lines), "url" (a page of this site or a secure address), "picture" (of the media library, or "placeholder" for one still to come)
+     * @param array<string, Closure(App): array<string, string>> $fieldOptions fields whose value is chosen from a list instead of typed, by their name: returns value => label, run whenever the editor is shown
      */
-    public function pageBlockType(string $id, string $labelKey, array $textFields, string $template, ?Closure $data = null, array $fieldKinds = []): void
+    public function pageBlockType(string $id, string $labelKey, array $textFields, string $template, ?Closure $data = null, array $fieldKinds = [], array $fieldOptions = []): void
     {
         $unknown = array_diff($fieldKinds, \Modulento\Core\Content\HomeLayout::FIELD_KINDS);
-        if ($unknown !== [] || array_diff(array_keys($fieldKinds), $textFields) !== []) {
+        if ($unknown !== [] || array_diff(array_keys($fieldKinds + $fieldOptions), $textFields) !== []) {
             throw new LogicException("Page block type \"{$id}\": unknown field or kind of field.");
         }
-        $this->app->addPageBlockType($this->prefixed($id, 'Page block type'), $labelKey, $textFields, $template, $data, $fieldKinds);
+        $this->app->addPageBlockType($this->prefixed($id, 'Page block type'), $labelKey, $textFields, $template, $data, $fieldKinds, $fieldOptions);
     }
 
     /**

@@ -5411,6 +5411,12 @@ check('extension page: the tools only for those who may edit it, the preview wit
 check('extension blocks: a field is what the extension says it is', $quoteField('link', 'javascript:alert(1)')['json']['value'] === '' && $quoteField('link', '/kontakt')['json']['value'] === '/kontakt'
     && $quoteField('portrait', 'https://evil.example/x.png')['json']['value'] === '' && $quoteField('portrait', 'placeholder')['json']['value'] === 'placeholder'
     && mb_strlen($quoteField('quote', str_repeat('a', 2500))['json']['value']) === 2000 && $quoteField('quote', 'Ein Zitat')['status'] === 200);
+$quoteField('tone', 'loud');
+$choices = $examplePage('?edit=1', 3);
+check('extension blocks: a field with options is chosen from a list, in the form and on the block', substr_count($choices, '<option value="loud" selected>Laut</option>') === 2 && str_contains($choices, 'data-choice-field="tone"'));
+$quoteField('tone', 'weg');
+check('extension blocks: a choice that no longer exists stays and says so', substr_count($examplePage('?edit=1', 3), '<option value="weg" selected>weg (gibt es nicht mehr)</option>') === 2);
+$quoteField('tone', '');
 $styledPage = $postJson('/admin/example/page/settings', ['block' => $quote['id'], 'settings' => ['text_color_enabled' => '1', 'text_color' => '#123456', 'font' => 'serif']]);
 $draftCss = request($pdo, $config, 'GET', (string) $styledPage['json']['design_url'], 3);
 check('extension page: colours and font are in the draft\'s stylesheet', $draftCss['status'] === 200 && str_contains($draftCss['body'], 'color: #123456') && str_contains($draftCss['body'], ':is(h1, h2, h3, h4)') && str_contains($draftCss['body'], 'Georgia'));
@@ -5498,6 +5504,8 @@ check('shortcodes: named and quoted arguments, HTML entities from the editor are
 check('shortcodes: an unregistered name and ordinary brackets are left as typed', $expand('[unbekannt] [1] [a b]') === '[unbekannt] [1] [a b]');
 check('shortcodes: a placeholder alone in its paragraph loses the <p>', $expand('<p>[demo]</p><p>Text [demo]</p>') === '<b>demo|[]</b><p>Text <b>demo|[]</b></p>');
 $oldLog = ini_set('error_log', '/dev/null');
+check('shortcodes: a placeholder copied with its code formatting loses it, other code stays', $expand("<pre>[demo abc]\n </pre>") === $expand('<p>[demo abc]</p>') && $expand('<pre><code>[demo]</code><br></pre>') === $expand('<p>[demo]</p>')
+    && $expand('<p>A <code>[demo]</code></p>') === '<p>A <b>demo|[]</b></p>' && $expand('<pre>[unbekannt]</pre>') === '<pre>[unbekannt]</pre>' && $expand('<pre>x = 1</pre> [demo]') === '<pre>x = 1</pre> <b>demo|[]</b>');
 check('shortcodes: a failing one disappears, the rest of the text stays', $expand('A [boom] B') === 'A  B');
 ini_set('error_log', (string) $oldLog);
 check('shortcodes: at most ' . Modulento\Core\Content\Shortcodes::MAX_PER_TEXT . ' per text', substr_count($expand(str_repeat('[demo]', 40)), '<b>') === Modulento\Core\Content\Shortcodes::MAX_PER_TEXT);

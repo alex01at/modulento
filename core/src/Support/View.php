@@ -353,6 +353,9 @@ final class View
             ? [] : self::withShortcodes($app, $app->draftView($scope, $all), $all)));
         // The kind of a field an extension gave its block ("html", "long", "url", "picture"), or "".
         $this->twig->addFunction(new TwigFunction('block_field_kind', fn (string $type, string $field): string => $app->pageBlockTypes()[$type]['field_kinds'][$field] ?? ''));
+        // What an extension offers to choose from for a field of its block (value => label), or null where it is typed.
+        $this->twig->addFunction(new TwigFunction('block_field_options', fn (string $type, string $field): ?array => isset($app->pageBlockTypes()[$type]['field_options'][$field])
+            ? ($app->pageBlockTypes()[$type]['field_options'][$field])($app) : null));
         // The draft behind an editing address: its version for the forms, and what the bar shows.
         // Null where changes are public at once (the offer page).
         $this->twig->addFunction(new TwigFunction('layout_draft', function (string $pagePath) use ($app): ?array {

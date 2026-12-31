@@ -37,4 +37,7 @@ return [
     'example.block.quote.field.quote' => 'Quote',
     'example.block.quote.field.link' => 'Address',
     'example.block.quote.field.portrait' => 'Portrait',
+    'example.block.quote.field.tone' => 'Tone',
+    'example.block.quote.tone.calm' => 'Calm',
+    'example.block.quote.tone.loud' => 'Loud',
 ];

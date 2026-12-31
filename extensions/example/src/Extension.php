@@ -119,8 +119,9 @@ final class Extension implements ExtensionContract
         $registrar->blockPage('example', '/example/page', '/admin/example/page', 'example.page.edit',
             fn (): array => json_decode($registrar->app->settings->get('example.page') ?: '[]', true) ?: [],
             fn (array $blocks) => $registrar->app->settings->set('example.page', json_encode($blocks, JSON_THROW_ON_ERROR)));
-        $registrar->pageBlockType('example.quote', 'example.block.quote', ['quote', 'link', 'portrait'], '@example/block_quote.twig',
-            fieldKinds: ['quote' => 'long', 'link' => 'url', 'portrait' => 'picture']);
+        $registrar->pageBlockType('example.quote', 'example.block.quote', ['quote', 'link', 'portrait', 'tone'], '@example/block_quote.twig',
+            fieldKinds: ['quote' => 'long', 'link' => 'url', 'portrait' => 'picture'],
+            fieldOptions: ['tone' => fn (App $app): array => ['calm' => $app->translator->trans('example.block.quote.tone.calm'), 'loud' => $app->translator->trans('example.block.quote.tone.loud')]]);
 
         $registrar->shortcode('example', 'example.shortcode.usage', fn (App $app, array $args): string
             => '<span class="example-shortcode">' . htmlspecialchars('hello ' . ($args[0] ?? '') . ($args['to'] ?? ''), ENT_QUOTES) . '</span>');

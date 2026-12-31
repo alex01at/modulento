@@ -100,6 +100,22 @@
     {% if picture and block.enabled %}
         <p class="inline-picture-choice{{ picture_url ? '' : ' is-empty' }}" hidden><button type="button" class="btn-outline btn-sm">{{ trans(picture_url ? 'core.picture.swap' : 'core.picture.choose') }}</button></p>
     {% endif %}
+    {# A field chosen from a list is offered on the block itself, or nobody finds it. Needs
+       inline-edit.js too; without scripts it is in the form above. #}
+    {% if block.enabled %}
+        {% for field in fields %}
+            {% set options = block_field_options(block.type, field) %}
+            {% if options is not null %}
+                {% set chosen = block.texts[field] ?? '' %}
+                <p class="inline-choice{{ chosen ? '' : ' is-empty' }}" hidden>
+                    <label for="choice-{{ field }}-{{ id }}">{{ trans(block.label_key ~ '.field.' ~ field) }}</label>
+                    <select id="choice-{{ field }}-{{ id }}" data-choice-field="{{ field }}">
+                        {% include '@admin/_block_choices.twig' with {options: options, value: chosen} only %}
+                    </select>
+                </p>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
     {% if block.enabled %}
         {% include partial with block_context(block) %}
     {% else %}

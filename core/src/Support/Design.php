@@ -235,7 +235,10 @@ body.inline-settings-open .inline-dock { inset-inline-start: var(--inline-settin
 .inline-picture-grid img { width: 100%; height: 100%; margin: 0; border-radius: 0; object-fit: cover; }
 .inline-picture-choice { margin: .5rem 0; text-align: center; }
 .inline-picture-choice.is-empty { padding: 2.5rem 1rem; border: 2px dashed var(--accent); border-radius: .5rem; }
-.inline-picture-choice[hidden] { display: none; }
+.inline-picture-choice[hidden], .inline-choice[hidden] { display: none; }
+.inline-choice { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; margin: .5rem 0; }
+.inline-choice select { width: auto; max-width: 100%; }
+.inline-choice.is-empty { padding: 2rem 1rem; border: 2px dashed var(--accent); border-radius: .5rem; }
 img.inline-picture { cursor: pointer; }
 img.inline-picture:hover { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .inline-picture-pick { justify-self: start; margin-top: .3rem; padding: .3rem .8rem; font-size: .85rem; }

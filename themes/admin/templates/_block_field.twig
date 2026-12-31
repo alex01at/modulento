@@ -3,7 +3,12 @@
    is empty), pictures. An extension says what its fields are, see Registrar::pageBlockType();
    the built-in ones, and those of older extensions, go by the field's name. #}
 {% set kind = block_field_kind(type, field) ?: ({body: 'html', items: 'long', text: 'long', checklist: 'long', button_url: 'url', button2_url: 'url', image: 'picture'}[field] ?? '') %}
-{% if kind == 'html' %}
+{% set options = block_field_options(type, field) %}
+{% if options is not null %}
+    <select id="{{ field }}-{{ id }}" name="{{ name }}">
+        {% include '@admin/_block_choices.twig' with {options: options, value: value ?: hint} only %}
+    </select>
+{% elseif kind == 'html' %}
     <textarea id="{{ field }}-{{ id }}" name="{{ name }}" rows="8" lang="{{ locale() }}" placeholder="{{ hint|striptags }}" data-editor="{{ editor() }}">{{ value }}</textarea>
     {% if (type == 'text' or block_field_kind(type, field)) and shortcode_hints() %}<small>{{ trans('core.home.shortcodes_hint') }} {{ shortcode_hints()|join(' · ') }}</small>{% endif %}
 {% elseif kind == 'url' %}
