@@ -5,7 +5,7 @@
 {% block content %}
 <h1>{{ request.title }}</h1>
 <p class="muted">
-    {% if category %}{{ category.name }} · {% endif %}{{ trans('core.request.posted_on', {date: request.created_at|local_date}) }}
+    {% if category %}{{ category.name }} · {% endif %}{{ trans('core.request.posted_on', {date: request.created_at|site_time|local_date}) }}
     {% if request.needed_by %} · {{ trans('core.request.needed_by', {date: request.needed_by}) }}{% endif %}
 </p>
 {% if request.budget_min is not null or request.budget_max is not null %}

@@ -9,7 +9,7 @@
             <li class="{{ notification.unread ? 'is-unread' }}">
                 <a href="{{ url(notification.link) }}">
                     <p class="inbox-body">{{ trans(notification.message_key, notification.params) }}</p>
-                    <small>{{ notification.created_at|local_datetime }} UTC</small>
+                    <small>{{ notification.created_at|site_time|local_datetime }}</small>
                 </a>
             </li>
         {% endfor %}

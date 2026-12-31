@@ -7,6 +7,7 @@ namespace Modulento\Core\Controller;
 use Modulento\Core\App;
 use Modulento\Core\Content\HomeLayout;
 use Modulento\Core\Support\DateFormat;
+use Modulento\Core\Support\LocalTime;
 use Modulento\Core\Support\Session;
 
 /** Site-wide settings an administrator changes in the browser instead of in .env. */
@@ -43,6 +44,7 @@ final class SettingsController extends Controller
                 'currency' => $app->offers->currency(),
                 'meta_description' => $app->settings->get('core.meta_description'),
                 'date_format' => $app->settings->get(DateFormat::SETTING, 'auto'),
+                'timezone' => $app->localTime->zone()->getName(),
                 'poll_seconds' => (int) $app->settings->get('core.poll_seconds', '60'),
                 'badge_top_rated_min_average' => $app->badges->topRatedMinAverage(),
                 'badge_top_rated_min_count' => $app->badges->topRatedMinCount(),
@@ -56,6 +58,8 @@ final class SettingsController extends Controller
                 'maintenance_background' => $app->settings->get('core.maintenance_background'),
             ],
             'date_formats' => array_diff(DateFormat::FORMATS, ['auto']),
+            'timezones' => LocalTime::choices(),
+            'local_now' => $app->localTime->now(),
             'available_locales' => $app->locales->available(),
             'enabled_locales' => $app->locales->enabled(),
             'default_locale' => $app->locales->default(),
@@ -94,6 +98,10 @@ final class SettingsController extends Controller
         $dateFormat = (string) ($_POST['date_format'] ?? '');
         if (in_array($dateFormat, DateFormat::FORMATS, true)) {
             $app->settings->set(DateFormat::SETTING, $dateFormat);
+        }
+        $timezone = (string) ($_POST['timezone'] ?? '');
+        if (LocalTime::isValid($timezone)) {
+            $app->settings->set(LocalTime::SETTING, $timezone);
         }
         // Seconds between two asks for new messages; 0 switches the asking off.
         $app->settings->set('core.poll_seconds', (string) max(0, min(3600, (int) ($_POST['poll_seconds'] ?? 0))));

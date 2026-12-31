@@ -28,7 +28,7 @@
             <strong class="rating">{{ rating.rating }} / 5</strong>
             <span class="badge badge-{{ rating.status }}">{{ trans('core.admin.reviews.status.' ~ rating.status) }}</span>
             {{ trans('core.admin.account_ratings.rated') }}: {{ rating.rated_name ?: rating.rated_email }} ·
-            <small>{{ rating.rater_name ?: trans('core.account_rating.anonymous') }}, {{ rating.created_at|local_datetime }} UTC</small>
+            <small>{{ rating.rater_name ?: trans('core.account_rating.anonymous') }}, {{ rating.created_at|site_time|local_datetime }}</small>
         </div>
         {% if rating.body %}<p>{{ rating.body|nl2br }}</p>{% endif %}
         {% if rating.reply %}<p class="quote"><small>{{ trans('core.account_rating.reply_by_rated') }}</small><br>{{ rating.reply|nl2br }}</p>{% endif %}

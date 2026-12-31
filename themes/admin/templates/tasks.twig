@@ -29,7 +29,7 @@
             {% for task in tasks %}
                 <tr>
                     <th scope="row">{{ task.name }}</th>
-                    <td>{{ task.last_started_at ? task.last_started_at|local_datetime : trans('core.admin.tasks.never') }}</td>
+                    <td>{{ task.last_started_at ? task.last_started_at|site_time|local_datetime : trans('core.admin.tasks.never') }}</td>
                     <td>
                         {% if task.last_status %}
                             <span class="badge badge-{{ task.last_status }}">{{ trans('core.admin.tasks.status_' ~ task.last_status) }}</span>

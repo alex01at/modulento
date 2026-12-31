@@ -69,6 +69,7 @@ use Modulento\Core\Support\ReleaseClient;
 use Modulento\Core\Support\ReleaseSource;
 use Modulento\Core\Support\ReleaseSourceResolver;
 use Modulento\Core\Support\LicenseServerClient;
+use Modulento\Core\Support\LocalTime;
 use Modulento\Core\Support\Router;
 use Modulento\Core\Support\Scheduler;
 use Modulento\Core\Support\Secrets;
@@ -102,6 +103,8 @@ final class App
     public readonly Translator $translator;
     public readonly ExtensionManager $extensions;
     public readonly Settings $settings;
+    /** This site's time zone: turns recorded times (UTC) into local ones, and knows "now" and "today" here. */
+    public readonly LocalTime $localTime;
     public readonly ThemeManager $themes;
     public readonly Accounts $accounts;
     public readonly Tokens $tokens;
@@ -260,6 +263,7 @@ final class App
         $themesDir = $config['app']['themes'] ?? $root . '/themes';
         $this->extensions = new ExtensionManager($db, $extensionsDir, $this->site->allowedExtensions());
         $this->settings = new Settings($db);
+        $this->localTime = new LocalTime($this->settings);
         $this->locales = new Locales($this->settings, $config['app']['root'] . '/core/lang');
         $this->pages = new Pages($db, $this->locales);
         $this->providers = new Providers($db, $this->settings, $this->locales);

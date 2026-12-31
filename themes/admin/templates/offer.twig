@@ -14,7 +14,7 @@
                     <tr><th scope="row">{{ trans('core.provider.field.name') }}</th><td><a href="{{ url('/admin/providers/' ~ offer.provider_id) }}">{{ offer.provider_name }}</a> ({{ trans('core.provider.status_short.' ~ offer.provider_status) }})</td></tr>
                     <tr><th scope="row">{{ trans('core.offer.field.type') }}</th><td>{{ type_label_key ? trans(type_label_key) : offer.type ~ ' – ' ~ trans('core.admin.offers.type_missing') }}</td></tr>
                     <tr><th scope="row">{{ trans('core.offer.field.category') }}</th><td>{{ offer.category ? offer.category.name : '–' }}</td></tr>
-                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ offer.created_at|local_datetime }} UTC</td></tr>
+                    <tr><th scope="row">{{ trans('core.admin.providers.created') }}</th><td>{{ offer.created_at|site_time|local_datetime }}</td></tr>
                 </table>
             </div>
         </section>
@@ -47,7 +47,7 @@
             <h2>{{ trans('core.offer.field.status') }}</h2>
             <div class="status-line">
                 <span class="badge badge-{{ offer.status }}">{{ trans('core.offer.status.' ~ offer.status) }}</span>
-                {% if offer.decided_at %}<small>({{ offer.decided_at|local_datetime }} UTC)</small>{% endif %}
+                {% if offer.decided_at %}<small>({{ offer.decided_at|site_time|local_datetime }})</small>{% endif %}
                 {% if offer.status_note %}<p>{{ trans('core.provider.status_note') }} {{ offer.status_note }}</p>{% endif %}
                 {% if offer.changed_since_decision %}<p><span class="badge badge-changed">{{ trans('core.admin.offers.changed') }}</span></p>{% endif %}
             </div>

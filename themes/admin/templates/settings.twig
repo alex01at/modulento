@@ -92,6 +92,19 @@
                 <small>{{ trans('core.admin.settings.date_format_hint') }}</small>
             </div>
             <div class="field">
+                <label for="timezone">{{ trans('core.admin.settings.timezone') }}</label>
+                <select id="timezone" name="timezone">
+                    {% for region, names in timezones %}
+                        <optgroup label="{{ region }}">
+                            {% for name in names %}
+                                <option value="{{ name }}" {{ settings.timezone == name ? 'selected' }}>{{ name|replace({'_': ' '}) }}</option>
+                            {% endfor %}
+                        </optgroup>
+                    {% endfor %}
+                </select>
+                <small>{{ trans('core.admin.settings.timezone_hint', {now: local_now|local_datetime}) }}</small>
+            </div>
+            <div class="field">
                 <label for="poll_seconds">{{ trans('core.admin.settings.poll_seconds') }}</label>
                 <input id="poll_seconds" name="poll_seconds" type="number" min="0" max="3600" step="1" value="{{ settings.poll_seconds }}">
                 <small>{{ trans('core.admin.settings.poll_seconds_hint') }}</small>

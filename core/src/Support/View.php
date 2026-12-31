@@ -374,6 +374,9 @@ final class View
         // A stored date or time the way people read it here (Administration -> Settings), see DateFormat.
         $this->twig->addFilter(new TwigFilter('local_date', fn (?string $value): string => DateFormat::date($value, $app->settings->get(DateFormat::SETTING, 'auto'), $translator->locale())));
         $this->twig->addFilter(new TwigFilter('local_datetime', fn (?string $value): string => DateFormat::dateTime($value, $app->settings->get(DateFormat::SETTING, 'auto'), $translator->locale())));
+        // A time the software recorded (UTC) in this site's time zone, still as a stored value:
+        // {{ message.created_at|site_time|local_datetime }}. Not for what people typed in themselves.
+        $this->twig->addFilter(new TwigFilter('site_time', fn (?string $value): string => $app->localTime->fromUtc($value)));
         // One usage line per registered placeholder, for the hint under a text editor.
         $this->twig->addFunction(new TwigFunction('shortcode_hints', fn (): array => array_values(array_map(
             fn (array $code) => $translator->trans($code['usage_key']),

@@ -57,7 +57,7 @@
                 <tr>
                     <td><a href="{{ url('/admin/support/' ~ ticket.reference) }}">{{ ticket.subject }}</a></td>
                     <td>{{ trans('core.admin.support.status.' ~ ticket.status) }}</td>
-                    <td>{{ ticket.updated_at|local_datetime }}</td>
+                    <td>{{ ticket.updated_at|site_time|local_datetime }}</td>
                 </tr>
             {% endfor %}
         </tbody>

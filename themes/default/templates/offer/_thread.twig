@@ -4,7 +4,7 @@
     {% for message in messages %}
         <li class="{{ message.mine ? 'is-mine' }}">
             <strong>{{ message.label }}</strong>
-            <small>{{ message.created_at|local_datetime }} UTC</small>
+            <small>{{ message.created_at|site_time|local_datetime }}</small>
             {% if message.hidden %}
                 <p><small>{{ trans('core.message.hidden_notice') }}</small></p>
             {% else %}

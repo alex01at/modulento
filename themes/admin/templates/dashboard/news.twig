@@ -3,7 +3,7 @@
     {% for message in messages %}
         <article class="news-item">
             <div class="news-item-head">
-                <p class="dashboard-row-meta">{{ message.date|local_datetime }}{% if message.type == 'feature' %} <span class="badge badge-ok">{{ trans('core.admin.news.feature') }}</span>{% endif %}</p>
+                <p class="dashboard-row-meta">{{ message.date|site_time|local_datetime }}{% if message.type == 'feature' %} <span class="badge badge-ok">{{ trans('core.admin.news.feature') }}</span>{% endif %}</p>
                 <form method="post" action="{{ url('/admin/news/close') }}" class="inline-form">
                     {{ csrf_field() }}
                     <input type="hidden" name="id" value="{{ message.id }}">

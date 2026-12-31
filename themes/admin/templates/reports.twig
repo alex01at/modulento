@@ -24,7 +24,7 @@
         </h2>
         <dl>
             <dt>{{ trans('core.admin.withdrawals.received') }}</dt>
-            <dd>{{ report.created_at|local_datetime }} UTC</dd>
+            <dd>{{ report.created_at|site_time|local_datetime }}</dd>
             <dt>{{ trans('core.report.field.url') }}</dt>
             {# Shown as text: an address someone typed is not a link to follow blindly. #}
             <dd>
@@ -40,7 +40,7 @@
             <dd>{{ report.name }}, <a href="mailto:{{ report.email }}">{{ report.email }}</a></dd>
             {% if report.status != 'open' %}
                 <dt>{{ trans('core.admin.reports.decision') }}</dt>
-                <dd>{{ report.decided_at|local_datetime }} UTC<br>{{ report.decision_note|nl2br }}</dd>
+                <dd>{{ report.decided_at|site_time|local_datetime }}<br>{{ report.decision_note|nl2br }}</dd>
             {% endif %}
         </dl>
 

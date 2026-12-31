@@ -4,6 +4,6 @@
 
 {% block content %}
 <h1>{{ trans('core.withdrawal.done.title') }}</h1>
-<p class="flash flash-success" role="status">{{ trans('core.withdrawal.done.text', {received_at: received_at|local_datetime, email: email}) }}</p>
+<p class="flash flash-success" role="status">{{ trans('core.withdrawal.done.text', {received_at: received_at|site_time|local_datetime, email: email}) }}</p>
 <p><small>{{ trans('core.withdrawal.done.hint') }}</small></p>
 {% endblock %}

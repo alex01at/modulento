@@ -2124,7 +2124,8 @@ check('reply: the provider\'s answer is kept and the visitor gets an e-mail', $c
 
 // Dates: one setting decides how they are shown; stored values and other texts stay as they are.
 $date = static fn (?string $value, string $format = 'auto', string $locale = 'de'): string => \Modulento\Core\Support\DateFormat::dateTime($value, $format, $locale);
-$shown = static fn (string $value): string => $date($value);
+// A recorded time as a page shows it, in the site's zone.
+$shown = static fn (string $value): string => $date((new \Modulento\Core\Support\LocalTime(new \Modulento\Core\Support\Settings($pdo)))->fromUtc($value));
 check('dates: shown the way the language writes them', $date('2027-01-06 09:00:00') === '06.01.2027, 09:00' && $date('2027-01-06 09:00:00', 'auto', 'en') === '6 Jan 2027, 09:00' && $date('2027-01-06 09:00', 'auto', 'xx') === '2027-01-06, 09:00');
 check('dates: a fixed format counts for every language, an unknown one for none', $date('2027-01-06', 'd/m/Y', 'en') === '06/01/2027' && $date('2027-01-06', 'nonsense') === '06.01.2027');
 check('dates: no time where none was stored, and none from the day-only form', $date('2027-01-06') === '06.01.2027' && \Modulento\Core\Support\DateFormat::date('2027-01-06 09:00:00', 'auto', 'de') === '06.01.2027');
@@ -2133,6 +2134,29 @@ $dateSettings = ['site_name' => 'Testseite', 'mail_from' => 'noreply@example.tes
 $post('/admin/settings', $dateSettings + ['date_format' => 'Y-m-d'], 3);
 check('dates: the setting is saved and used', str_contains($get('/admin/settings', 3)['body'], '<option value="Y-m-d" selected>2027-01-06</option>') && preg_match('/<td>\d{4}-\d{2}-\d{2}, \d{2}:\d{2}<\/td>/', $get('/admin/accounts', 3)['body']) === 1);
 $post('/admin/settings', $dateSettings + ['date_format' => 'H:i <b>'], 3);
+
+// The time zone: recorded times are UTC and shown as local ones, typed ones stay.
+$zoneSettings = new \Modulento\Core\Support\Settings($pdo);
+$zoneSettings->forget('core.timezone');
+$zone = new \Modulento\Core\Support\LocalTime($zoneSettings);
+check('time zone: Vienna unless another one is chosen', $zone->zone()->getName() === 'Europe/Vienna');
+check('time zone: winter and summer, also across midnight and the year', $zone->fromUtc('2026-12-31 23:30:00') === '2027-01-01 00:30:00' && $zone->fromUtc('2026-07-01 22:30') === '2026-07-02 00:30:00');
+check('time zone: a written offset counts', $zone->fromUtc('2026-07-01T10:00:00+02:00') === '2026-07-01 10:00:00' && $zone->fromUtc('2026-07-01T10:00:00Z') === '2026-07-01 12:00:00');
+check('time zone: a day without a time, nothing and anything else stay as they are', $zone->fromUtc('2026-12-31') === '2026-12-31' && $zone->fromUtc(null) === '' && $zone->fromUtc('') === '' && $zone->fromUtc('bald') === 'bald' && $zone->fromUtc('2026-13-45 99:99') === '2026-13-45 99:99');
+$post('/admin/settings', $dateSettings + ['timezone' => 'Pacific/Kiritimati'], 3);
+$kiritimati = new \Modulento\Core\Support\LocalTime(new \Modulento\Core\Support\Settings($pdo));
+check('time zone: the setting is saved and offered as chosen', $kiritimati->zone()->getName() === 'Pacific/Kiritimati' && str_contains($get('/admin/settings', 3)['body'], '<option value="Pacific/Kiritimati" selected>'));
+$pdo->exec("UPDATE account SET last_login_at = '2026-12-31 11:15:00' WHERE id = 1");
+check('time zone: pages show recorded times in it, without "UTC"', str_contains($body = $get('/admin/accounts/1', 3)['body'], '2027-01-01, 01:15') && !str_contains($body, ' UTC'));
+check('time zone: today is the local day, neighbours are calendar days', abs(strtotime($kiritimati->now() . ' UTC') - time() - 14 * 3600) < 5 && $kiritimati->today() === substr($kiritimati->now(), 0, 10) && strtotime($kiritimati->today(1) . ' UTC') - strtotime($kiritimati->today(-1) . ' UTC') === 2 * 86400);
+$post('/admin/settings', $dateSettings + ['timezone' => 'Mars/Olympus'], 3);
+$post('/admin/settings', $dateSettings, 3);
+check('time zone: an unknown or missing choice changes nothing', (new \Modulento\Core\Support\Settings($pdo))->get('core.timezone') === 'Pacific/Kiritimati');
+$otherSite = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$otherSite->exec("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT); INSERT INTO setting VALUES ('core.timezone', 'America/New_York')");
+$otherZone = new \Modulento\Core\Support\LocalTime(new \Modulento\Core\Support\Settings($otherSite));
+check('time zone: two sites in one process keep their own', $otherZone->fromUtc('2026-01-01 12:00:00') === '2026-01-01 07:00:00' && $kiritimati->fromUtc('2026-01-01 12:00:00') === '2026-01-02 02:00:00');
+(new \Modulento\Core\Support\Settings($pdo))->forget('core.timezone');
 check('dates: an unknown format is not saved', $pdo->query("SELECT value FROM setting WHERE name = 'core.date_format'")->fetchColumn() === 'Y-m-d');
 $post('/admin/settings', $dateSettings + ['date_format' => 'auto'], 3);
 
@@ -3682,7 +3706,7 @@ check('withdrawal: the second step stores what the first one checked, nothing it
 check('withdrawal: number and buyer\'s address together assign it to the order', (int) $first['matched'] === 1 && (int) $first['order_id'] === 9001 && (int) $first['account_id'] === 2);
 $receipt = $mailText('editor@example.test');
 check('withdrawal: acknowledgement with the declaration, date and time of receipt', str_contains($receipt, 'Subject: Eingangsbestätigung: dein Widerruf zur Bestellung 009001')
-    && str_contains($receipt, 'Eingang: ' . $shown($first['created_at']) . ' UTC') && str_contains($receipt, 'Name: Erika Muster') && str_contains($receipt, "Nur das Extra.\n<b>fett</b>")
+    && str_contains($receipt, 'Eingang: ' . $shown($first['created_at'])) && str_contains($receipt, 'Name: Erika Muster') && str_contains($receipt, "Nur das Extra.\n<b>fett</b>")
     && str_contains($receipt, 'nicht die Anerkennung des Widerrufs') && abs(strtotime($first['created_at'] . ' UTC') - time()) < 5);
 $forwarded = $mailText('plain@example.test');
 check('withdrawal: passed on to the provider in their language, with the order', str_contains($forwarded, 'Subject: Withdrawal for order 009001') && str_contains($forwarded, 'Reply-To: editor@example.test')
@@ -3701,7 +3725,7 @@ $answer = function (array $fields, int|null $as = null) use ($declare, $get, $wi
 };
 $pdo->exec('DELETE FROM withdrawal');
 $matchedAnswer = $answer($declaration);
-check('withdrawal: the answer names the time of receipt and the address', str_contains($matchedAnswer, 'Widerruf eingegangen') && str_contains($matchedAnswer, 'am TIME UTC') && str_contains($matchedAnswer, 'an ADDRESS'));
+check('withdrawal: the answer names the time of receipt and the address', str_contains($matchedAnswer, 'Widerruf eingegangen') && str_contains($matchedAnswer, 'am TIME eingegangen') && str_contains($matchedAnswer, 'an ADDRESS'));
 $post('/withdrawal/confirm', []);
 check('withdrawal: a second click on the button declares nothing twice', count($withdrawals()) === 1);
 
@@ -3755,7 +3779,7 @@ $pdo->exec("UPDATE extension SET enabled = 0 WHERE id = 'freelancer'");
 check('withdrawal: the administration lists every declaration with its order', $r['status'] === 200 && str_contains($r['body'], 'Erika Muster') && str_contains($r['body'], 'href="/admin/orders/9001"'));
 check('withdrawal: the list shows what could not be assigned', str_contains($r['body'], 'nicht zugeordnet') && str_contains($r['body'], 'stranger@example.test'));
 // The time of a row that is in the list now - not of one deleted further up.
-check('withdrawal: the list shows when a declaration arrived', str_contains($r['body'], $shown($withdrawals()[0]['created_at']) . ' UTC'));
+check('withdrawal: the list shows when a declaration arrived', str_contains($r['body'], $shown($withdrawals()[0]['created_at'])));
 check('withdrawal: the list escapes what was typed', str_contains($r['body'], '&lt;b&gt;fett&lt;/b&gt;') && !str_contains($r['body'], '<b>fett'));
 check('withdrawal: the list is marked in the menu', str_contains($r['body'], 'href="/admin/withdrawals" aria-current="page"'));
 $export = json_decode($get('/account/export', 2)['body'], true);
@@ -3810,7 +3834,7 @@ $post('/report', $notice, null);
 $stored = $reports()[0] ?? [];
 check('report: stored as open with the address normalised', count($reports()) === 1 && $stored['status'] === 'open' && $stored['email'] === 'erika@example.test' && $stored['category'] === 'intellectual_property' && $stored['account_id'] === null);
 $r = $get('/report/done');
-check('report: the answer names time and address', str_contains($r['body'], $shown($stored['created_at']) . ' UTC') && str_contains($r['body'], 'erika@example.test'));
+check('report: the answer names time and address', str_contains($r['body'], $shown($stored['created_at'])) && str_contains($r['body'], 'erika@example.test'));
 $mail = lastMail($mailLog, 'erika@example.test');
 check('report: the sender gets a confirmation of receipt with reference', $mail['subject'] === 'Deine Meldung ' . $stored['id'] . ' ist eingegangen' && str_contains((string) file_get_contents($mailLog), 'Thema: Urheber- oder Markenrecht'));
 check('report: the administrators are told, with the way to the list', lastMail($mailLog, 'admin@example.test')['subject'] === 'Neue Meldung ' . $stored['id'] . ' zu einem Inhalt' && lastMail($mailLog, 'admin@example.test')['link'] === '/admin/reports');

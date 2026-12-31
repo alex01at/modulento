@@ -7,6 +7,7 @@ namespace Modulento\Core\Controller;
 use Modulento\Core\Account\Accounts;
 use Modulento\Core\Support\Clock;
 use Modulento\Core\Support\ClientIp;
+use Modulento\Core\Support\DateFormat;
 use Modulento\Core\Support\RateLimiter;
 use Modulento\Core\Support\Session;
 
@@ -206,7 +207,9 @@ final class WithdrawalController extends Controller
             // On the order page both sides see what was declared and when.
             // A message in the buyer's name does that without a new kind of
             // entry in the order; it says itself where it comes from.
-            $app->orders->addMessage($order['id'], $order['buyer_id'], 'buyer', $this->trans('core.withdrawal.order_message', $data));
+            $app->orders->addMessage($order['id'], $order['buyer_id'], 'buyer', $this->trans('core.withdrawal.order_message', [
+                'received_at' => DateFormat::dateTime($app->localTime->fromUtc($receivedAt), $app->settings->get(DateFormat::SETTING, 'auto'), $app->translator->locale()),
+            ] + $data));
         }
 
         $provider = $order !== null && $order['provider_id'] !== null ? $app->providers->find($order['provider_id']) : null;
