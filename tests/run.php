@@ -8412,6 +8412,64 @@ $_SESSION = [];
 $pdo->exec("DELETE FROM account WHERE id = {$permId}");
 exec('rm -rf ' . escapeshellarg(dirname($extDir)));
 
+// --- Mail of further sites: through the main site's mailbox ----------------
+$mailDir = sys_get_temp_dir() . '/modulento-test-' . bin2hex(random_bytes(4));
+mkdir($mailDir);
+$mailDb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$mailDb->exec($pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'setting'")->fetchColumn());
+$mainSettings = new Modulento\Core\Support\Settings($mailDb);
+$mainSecrets = new Modulento\Core\Support\Secrets($mailDir . '/secret.key');
+$readMain = fn () => Modulento\Core\Site\OperatorMail::read(new Modulento\Core\Support\Settings($mailDb), $mainSecrets, 'noreply@main.test');
+check('shared mail: nothing to share while the main site has no mailbox', $readMain() === null);
+foreach (['mail_transport' => 'smtp', 'smtp_host' => 'smtp.main.test', 'smtp_port' => '465', 'smtp_encryption' => 'ssl', 'smtp_username' => 'box@main.test', 'smtp_password' => $mainSecrets->encrypt('main-secret'), 'mail_from' => 'box@main.test'] as $name => $value) {
+    $mainSettings->set('core.' . $name, $value);
+}
+$mainBox = ['host' => 'smtp.main.test', 'port' => 465, 'encryption' => 'ssl', 'username' => 'box@main.test', 'password' => 'main-secret'];
+check('shared mail: the main site\'s mailbox is read as a whole', $readMain() === ['from' => 'box@main.test', 'smtp' => $mainBox]);
+
+$clubSite = new Modulento\Core\Site\Site('club', $mailDir, ['club.test']);
+$clubMailer = function (array $settings, ?Closure $operator = null, ?Modulento\Core\Site\Site $site = null) use ($config, $pdo, $clubSite, $readMain): Modulento\Core\Support\Mailer {
+    $clubConfig = ['site' => $site ?? $clubSite, 'mail' => ['from' => 'noreply@club.test', 'transport' => 'mail'] + $config['mail']] + $config;
+    $club = new Modulento\Core\App($clubConfig, $pdo);
+    foreach ($settings + ['mail_from' => '', 'mail_transport' => 'mail', 'smtp_host' => '', 'smtp_username' => '', 'smtp_password' => ''] as $name => $value) {
+        $value === '' ? $pdo->exec("DELETE FROM setting WHERE name = 'core.{$name}'") : $club->settings->set('core.' . $name, $value);
+    }
+
+    return new Modulento\Core\Support\Mailer(new Modulento\Core\App($clubConfig, $pdo), $operator ?? $readMain);
+};
+$mailBefore = $pdo->query("SELECT name, value FROM setting WHERE name LIKE 'core.mail%' OR name LIKE 'core.smtp%'")->fetchAll(PDO::FETCH_KEY_PAIR);
+$route = $clubMailer(['mail_from' => 'hallo@club.test'])->route();
+check('shared mail: a site without a mailbox sends through the main site\'s, under its address, answers go to the site', $route === ['transport' => 'smtp', 'shared' => true, 'from' => 'box@main.test', 'replyTo' => 'hallo@club.test', 'smtp' => $mainBox]);
+check('shared mail: whoever wrote is answered first', $clubMailer(['mail_from' => 'hallo@club.test'])->route('eva@example.test')['replyTo'] === 'eva@example.test');
+check('shared mail: no answers to an address nobody chose, nor twice the sender', $clubMailer([])->route()['replyTo'] === null && $clubMailer(['mail_from' => 'noreply@club.test'])->route()['replyTo'] === null && $clubMailer(['mail_from' => 'box@main.test'])->route()['replyTo'] === null);
+check('shared mail: a host entered but not chosen never gets the main site\'s password', $clubMailer(['smtp_host' => 'smtp.evil.test', 'smtp_username' => 'x'])->route()['smtp'] === $mainBox);
+$route = $clubMailer(['mail_transport' => 'smtp', 'smtp_host' => 'smtp.club.test', 'smtp_username' => 'own', 'mail_from' => 'hallo@club.test'])->route();
+check('shared mail: a site with its own mailbox uses only that one', !$route['shared'] && $route['from'] === 'hallo@club.test' && $route['replyTo'] === null && $route['smtp']['host'] === 'smtp.club.test' && $route['smtp']['username'] === 'own' && $route['smtp']['password'] === '');
+check('shared mail: without a mailbox on the main site everything stays as it was', $clubMailer(['mail_from' => 'hallo@club.test'], fn () => null)->route() === ['transport' => 'mail', 'shared' => false, 'from' => 'hallo@club.test', 'replyTo' => null, 'smtp' => null]);
+check('shared mail: the main site itself never asks', $clubMailer([], fn () => throw new RuntimeException('asked'), Modulento\Core\Site\Site::main($mailDir))->route()['transport'] === 'mail');
+$mailLog = ini_set('error_log', '/dev/null');
+$broken = $clubMailer([], fn () => throw new RuntimeException('box@main.test at smtp.main.test'));
+check('shared mail: if it cannot be read nothing is sent and nothing is told', $broken->test('someone@example.test') === ['ok' => false, 'detail' => ''] && !$broken->sharesOperator());
+$closed = $clubMailer([], fn () => ['from' => 'box@main.test', 'smtp' => ['host' => '127.0.0.1', 'port' => 1, 'encryption' => 'none'] + $mainBox]);
+check('shared mail: an error of the mailbox does not name it', $closed->test('someone@example.test') === ['ok' => false, 'detail' => '']);
+ini_set('error_log', (string) $mailLog);
+unlink($mailDir . '/secret.key');
+file_put_contents($mailDir . '/secret.key', random_bytes(32));
+check('shared mail: with a lost key it fails instead of signing in without a password', (function () use ($mailDb, $mailDir): bool {
+    try {
+        Modulento\Core\Site\OperatorMail::read(new Modulento\Core\Support\Settings($mailDb), new Modulento\Core\Support\Secrets($mailDir . '/secret.key'), 'x@main.test');
+    } catch (RuntimeException) {
+        return true;
+    }
+
+    return false;
+})());
+$pdo->exec("DELETE FROM setting WHERE name LIKE 'core.mail%' OR name LIKE 'core.smtp%'");
+foreach ($mailBefore as $name => $value) {
+    $pdo->prepare('INSERT INTO setting (name, value) VALUES (?, ?)')->execute([$name, $value]);
+}
+exec('rm -rf ' . escapeshellarg($mailDir));
+
 // --- Several sites in one installation -------------------------------------
 $siteRoot = sys_get_temp_dir() . '/modulento-test-' . bin2hex(random_bytes(4));
 mkdir($siteRoot . '/var/sites', 0777, true);

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modulento\Core\Support;
 
+use Closure;
 use Modulento\Core\App;
+use Modulento\Core\Site\OperatorMail;
 use RuntimeException;
 use Throwable;
 
@@ -20,10 +22,17 @@ use Throwable;
  * (core.mail_transport) - many hosts, in particular small vServers without
  * a configured local mail transfer agent, silently drop everything mail()
  * hands them, while an authenticated SMTP account elsewhere still works.
+ *
+ * A further site of this installation without a mailbox of its own sends
+ * through the one of the main site, if that has one (see OperatorMail).
  */
 final class Mailer
 {
-    public function __construct(private App $app)
+    /** @var array{from: string, smtp: array<string, mixed>}|null|false false: not looked up yet */
+    private array|null|false $operator = false;
+
+    /** @param (Closure(): ?array)|null $loadOperator for tests, see OperatorMail::load() */
+    public function __construct(private App $app, private ?Closure $loadOperator = null)
     {
     }
 
@@ -76,6 +85,59 @@ final class Mailer
         return $this->dispatch($to, $subject, $body);
     }
 
+    /** Whether this site sends through the main site's mailbox as long as it enters none of its own. */
+    public function sharesOperator(): bool
+    {
+        try {
+            return $this->operator() !== null;
+        } catch (RuntimeException $e) {
+            error_log($e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * How a mail leaves. The access to a mailbox is always taken as a whole
+     * from one side: a host entered here must never meet the password of
+     * the main site.
+     *
+     * @return array{transport: string, shared: bool, from: string, replyTo: ?string, smtp: array{host: string, port: int, encryption: string, username: string, password: string}|null}
+     * @throws RuntimeException if the main site's mailbox cannot be read - not sent is better than sent in a way that gets lost
+     */
+    public function route(?string $replyTo = null): array
+    {
+        $settings = $this->app->settings;
+        $default = $this->app->config['mail']['from'];
+        $from = $settings->get('core.mail_from', $default);
+        $own = $settings->get('core.mail_transport') === 'smtp';
+        $operator = $own ? null : $this->operator();
+        if ($operator === null) {
+            return ['transport' => $own ? 'smtp' : 'mail', 'shared' => false, 'from' => $from, 'replyTo' => $replyTo, 'smtp' => $own ? $this->smtpSettings() : null];
+        }
+
+        // A mailbox only sends under its own address, so this site's address
+        // is where answers go - unless nobody ever chose one.
+        if ($replyTo === null && !in_array($from, [$operator['from'], $default], true)) {
+            $replyTo = $from;
+        }
+
+        return ['transport' => 'smtp', 'shared' => true, 'from' => $operator['from'], 'replyTo' => $replyTo, 'smtp' => $operator['smtp']];
+    }
+
+    /** @return array{from: string, smtp: array<string, mixed>}|null */
+    private function operator(): ?array
+    {
+        if ($this->operator === false) {
+            $site = $this->app->config['site'] ?? null;
+            $this->operator = $site === null || $site->isMain()
+                ? null
+                : ($this->loadOperator !== null ? ($this->loadOperator)() : OperatorMail::load($site->root));
+        }
+
+        return $this->operator;
+    }
+
     private function dispatch(string $to, string $subject, string $body, ?string $replyTo = null): array
     {
         // A line break in a header would let its content add headers.
@@ -88,12 +150,19 @@ final class Mailer
             return ['ok' => file_put_contents($config['log_path'], $entry, FILE_APPEND | LOCK_EX) !== false, 'detail' => ''];
         }
 
-        $headers = $this->headers($replyTo);
+        try {
+            $route = $this->route($replyTo);
+        } catch (RuntimeException $e) {
+            error_log($e->getMessage());
+
+            return ['ok' => false, 'detail' => ''];
+        }
+        $headers = $this->headers($route['from'], $route['replyTo']);
         $encodedSubject = self::encodeHeader($subject);
         $crlfBody = str_replace("\n", "\r\n", $body);
 
-        if ($this->transport() === 'smtp') {
-            $smtp = $this->smtpSettings();
+        if ($route['transport'] === 'smtp') {
+            $smtp = $route['smtp'];
             if ($smtp === null) {
                 $detail = 'core.smtp_host ist nicht gesetzt';
                 error_log('Mail transport is "smtp" but ' . $detail);
@@ -101,13 +170,14 @@ final class Mailer
                 return ['ok' => false, 'detail' => $detail];
             }
             try {
-                $this->sendSmtp($smtp, $to, $encodedSubject, $crlfBody, $headers);
+                $this->sendSmtp($smtp, $route['from'], $to, $encodedSubject, $crlfBody, $headers);
 
                 return ['ok' => true, 'detail' => ''];
             } catch (RuntimeException $e) {
                 error_log('SMTP: ' . $e->getMessage());
 
-                return ['ok' => false, 'detail' => $e->getMessage()];
+                // Whose mailbox it is, and where, is none of this site's business.
+                return ['ok' => false, 'detail' => $route['shared'] ? '' : $e->getMessage()];
             }
         }
 
@@ -120,11 +190,10 @@ final class Mailer
     }
 
     /** @return array<string, string> */
-    private function headers(?string $replyTo): array
+    private function headers(string $from, ?string $replyTo): array
     {
-        $config = $this->app->config['mail'];
         $headers = [
-            'From' => self::encodeHeader($this->app->siteName()) . ' <' . $this->app->settings->get('core.mail_from', $config['from']) . '>',
+            'From' => self::encodeHeader($this->app->siteName()) . ' <' . $from . '>',
             'MIME-Version' => '1.0',
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Transfer-Encoding' => '8bit',
@@ -136,16 +205,6 @@ final class Mailer
         }
 
         return $headers;
-    }
-
-    /** "mail" unless an administrator switched to "smtp" - "dev" always logs instead, whatever is set. */
-    private function transport(): string
-    {
-        if ($this->app->config['mail']['transport'] === 'log') {
-            return 'log';
-        }
-
-        return $this->app->settings->get('core.mail_transport') === 'smtp' ? 'smtp' : 'mail';
     }
 
     /** @return array{host: string, port: int, encryption: string, username: string, password: string}|null null if not (fully) configured */
@@ -177,7 +236,7 @@ final class Mailer
      * @param array<string, string> $headers
      * @throws RuntimeException with the server's own reply on anything unexpected
      */
-    private function sendSmtp(array $smtp, string $to, string $encodedSubject, string $crlfBody, array $headers): void
+    private function sendSmtp(array $smtp, string $from, string $to, string $encodedSubject, string $crlfBody, array $headers): void
     {
         $scheme = $smtp['encryption'] === 'ssl' ? 'ssl' : 'tcp';
         $socket = @stream_socket_client(
@@ -211,7 +270,6 @@ final class Mailer
                 $this->smtpCommand($socket, base64_encode($smtp['password']), 235);
             }
 
-            $from = $this->app->settings->get('core.mail_from', $this->app->config['mail']['from']);
             $this->smtpCommand($socket, "MAIL FROM:<{$from}>", 250);
             $this->smtpCommand($socket, "RCPT TO:<{$to}>", 250);
             $this->smtpCommand($socket, 'DATA', 354);

@@ -25,7 +25,11 @@
 </ol>
 <p>Das Formular steht dann unter <code>/start</code>, zum Beispiel <code>https://start.example.org/start</code>. Sobald ein Verein seine E-Mail-Adresse bestätigt hat, ist die Wunschadresse für ihn vorgemerkt und du bekommst eine Nachricht.</p>
 <p><strong>Freischalten:</strong> Leg die Subdomain samt Zertifikat beim Hoster an, auf denselben Ordner wie die Hauptseite. Klick danach bei der Anmeldung auf „Prüfen und freischalten“. Kommt die Adresse noch nicht an, wird nichts angelegt. Lässt dein Hoster diese Prüfung grundsätzlich nicht zu, kannst du sie nach dem ersten Versuch überspringen. Der Verein bekommt einen Link, um sein Passwort selbst zu wählen. Er gilt sieben Tage, und du kannst ihn jederzeit neu schicken.</p>
-<p>Abgelehnte Anmeldungen werden nach 30 Tagen gelöscht, unbestätigte nach zwei Tagen. Neue Websites verschicken E-Mails über den Server selbst. Ein SMTP-Zugang der Hauptseite wird nicht weitergegeben. Prüfe den Versand deshalb auf jeder neuen Website mit einer Testmail.</p>
+<p>Abgelehnte Anmeldungen werden nach 30 Tagen gelöscht, unbestätigte nach zwei Tagen.</p>
+
+<h2>E-Mails aller Websites</h2>
+<p>Trägst du in den Einstellungen der Hauptseite ein SMTP-Postfach ein, verschicken auch alle anderen Websites ihre E-Mails darüber. Als Absender steht dort der Name der jeweiligen Website mit der Adresse deines Postfachs. Antworten gehen an die Adresse, die die Website in ihren Einstellungen angibt.</p>
+<p>Die Administratoren der anderen Websites sehen deine Zugangsdaten nicht. Wer ein eigenes SMTP-Postfach einträgt, verschickt darüber. Alle übrigen teilen sich die Versandgrenze deines Postfachs. Frag deinen Anbieter, wie viele E-Mails pro Tag erlaubt sind, bevor Websites Rundmails verschicken.</p>
 
 <h2>Erweiterungen und Themes schalten</h2>
 <p>Klick unter <strong>Administration → Websites</strong> auf die Website. Dort aktivierst und deaktivierst du jede Erweiterung und jedes Theme mit einem Klick, ohne dich auf der anderen Website anzumelden. Beim Deaktivieren bleiben die Daten erhalten. Wechselst du das Theme, geht eine selbst gestaltete Startseite verloren.</p>

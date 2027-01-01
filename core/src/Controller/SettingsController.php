@@ -57,6 +57,8 @@ final class SettingsController extends Controller
                 'maintenance_message' => $app->settings->get('core.maintenance_message'),
                 'maintenance_background' => $app->settings->get('core.maintenance_background'),
             ],
+            // This site sends through the main site's mailbox unless it enters one.
+            'mail_shared' => $app->mailer->sharesOperator(),
             'date_formats' => array_diff(DateFormat::FORMATS, ['auto']),
             'timezones' => LocalTime::choices(),
             'local_now' => $app->localTime->now(),

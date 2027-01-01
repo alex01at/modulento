@@ -25,7 +25,11 @@
 </ol>
 <p>The form is then found at <code>/start</code>, for example <code>https://start.example.org/start</code>. As soon as a club has confirmed its e-mail address, the address it would like is reserved for it and you get a message.</p>
 <p><strong>Approving:</strong> Create the subdomain with a certificate at your hosting provider, pointing to the same folder as the main site. Then click "Check and approve" on the request. If the address does not arrive yet, nothing is created. If your provider does not allow this check at all, you can skip it after the first attempt. The club gets a link to choose its own password. It is valid for seven days, and you can send it again at any time.</p>
-<p>Rejected requests are deleted after 30 days, unconfirmed ones after two days. New websites send e-mails through the server itself. SMTP access of the main site is not passed on. So check every new website with a test mail.</p>
+<p>Rejected requests are deleted after 30 days, unconfirmed ones after two days.</p>
+
+<h2>E-mails of all websites</h2>
+<p>Once you enter an SMTP mailbox in the settings of the main site, all other websites send their e-mails through it too. The sender shows the name of the website with the address of your mailbox. Answers go to the address the website gives in its settings.</p>
+<p>The administrators of the other websites do not see your access data. A website that enters an SMTP mailbox of its own sends through that one. All others share the sending limit of your mailbox. Ask your provider how many e-mails a day are allowed before websites send newsletters.</p>
 
 <h2>Switching extensions and themes</h2>
 <p>Under <strong>Administration → Websites</strong>, click the website. There you activate and deactivate every extension and theme with one click, without signing in to the other website. Deactivating keeps the data. If you change the theme, a home page you designed yourself is lost.</p>

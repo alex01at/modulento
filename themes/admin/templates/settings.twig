@@ -25,17 +25,17 @@
                 <input id="site_name" name="site_name" value="{{ settings.site_name }}" maxlength="100" required>
             </div>
             <div class="field">
-                <label for="mail_from">{{ trans('core.admin.settings.mail_from') }}</label>
+                <label for="mail_from">{{ trans(mail_shared ? 'core.admin.settings.mail_reply' : 'core.admin.settings.mail_from') }}</label>
                 <input id="mail_from" name="mail_from" type="email" value="{{ settings.mail_from }}" required>
-                <small>{{ trans('core.admin.settings.mail_from_hint') }}</small>
+                <small>{{ trans(mail_shared ? 'core.admin.settings.mail_reply_hint' : 'core.admin.settings.mail_from_hint') }}</small>
             </div>
             <div class="field">
                 <label for="mail_transport">{{ trans('core.admin.settings.mail_transport') }}</label>
                 <select id="mail_transport" name="mail_transport">
-                    <option value="mail" {{ settings.mail_transport != 'smtp' ? 'selected' }}>{{ trans('core.admin.settings.mail_transport_mail') }}</option>
+                    <option value="mail" {{ settings.mail_transport != 'smtp' ? 'selected' }}>{{ trans(mail_shared ? 'core.admin.settings.mail_transport_shared' : 'core.admin.settings.mail_transport_mail') }}</option>
                     <option value="smtp" {{ settings.mail_transport == 'smtp' ? 'selected' }}>{{ trans('core.admin.settings.mail_transport_smtp') }}</option>
                 </select>
-                <small>{{ trans('core.admin.settings.mail_transport_hint') }}</small>
+                <small>{{ trans(mail_shared ? 'core.admin.settings.mail_transport_shared_hint' : 'core.admin.settings.mail_transport_hint') }}</small>
             </div>
             <div class="field">
                 <label for="smtp_host">{{ trans('core.admin.settings.smtp_host') }}</label>

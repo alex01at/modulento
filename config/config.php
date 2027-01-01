@@ -26,7 +26,8 @@ $env = $_ENV;
 // of the installation may use - update token, license server - stays out.
 if (!$site->isMain()) {
     $parse = static fn (string $file): array => is_file($file) ? Dotenv::parse((string) file_get_contents($file)) : [];
-    $env = array_intersect_key($parse($root . '/.env'), ['TRUSTED_PROXIES' => true]) + $parse($site->envFile());
+    $main = $parse($root . '/.env');
+    $env = array_intersect_key($main, ['TRUSTED_PROXIES' => true]) + $parse($site->envFile());
     $env['UPDATE_REPO'] = $env['UPDATE_TOKEN'] = $env['LICENSE_SERVER_URL'] = $env['PACKAGE_SOURCES'] = '';
 }
 $data = $site->dataDir();
@@ -56,8 +57,9 @@ return [
         'from' => ($env['MAIL_FROM'] ?? '') !== ''
             ? $env['MAIL_FROM']
             : 'noreply@' . (parse_url($env['APP_URL'] ?? '', PHP_URL_HOST) ?: 'localhost'),
-        // "dev" never sends: mails are appended to the log file instead.
-        'transport' => ($env['APP_ENV'] ?? 'prod') === 'dev' ? 'log' : 'mail',
+        // "dev" never sends: mails are appended to the log file instead. On
+        // the main site it counts for every other one too.
+        'transport' => in_array('dev', [$env['APP_ENV'] ?? 'prod', $main['APP_ENV'] ?? 'prod'], true) ? 'log' : 'mail',
         'log_path' => $data . '/log/mail.log',
     ],
     'update' => [
