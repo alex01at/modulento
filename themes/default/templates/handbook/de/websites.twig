@@ -16,6 +16,17 @@
 </ol>
 <p>Beim ersten Mal trägst du auch die Domains der Hauptseite ein. Ab dann werden Domains abgewiesen, die zu keiner Website gehören. Eine bestehende Modulento-Installation lässt sich nicht übernehmen, es entsteht immer eine neue, leere Website.</p>
 
+<h2>Vereine melden sich selbst an</h2>
+<p>Unter <strong>Administration → Websites → Anmeldungen</strong> kannst du ein Formular öffnen, mit dem andere eine eigene Website anfragen. Es ist geschlossen, bis du die Einstellungen ausgefüllt hast.</p>
+<ol>
+    <li>Trag unter <strong>Datenbank-Vorrat</strong> mehrere leere Datenbanken ein, die du beim Hoster angelegt hast. Jede Website verbraucht eine. Bei zwei oder weniger meldet sich die Glocke.</li>
+    <li>Leg eine Domain für das Formular auf die Hauptseite, zum Beispiel <code>start.example.org</code>, und ergänze sie unter <strong>Websites</strong> bei den Domains der Hauptseite.</li>
+    <li>Gib in den <strong>Einstellungen</strong> die Domain für die neuen Websites, die Adresse des Formulars, App, Theme und die Adressen deiner Verträge an. Ohne AGB, Vertrag zur Auftragsverarbeitung und Datenschutzerklärung lässt sich das Formular nicht öffnen.</li>
+</ol>
+<p>Das Formular steht dann unter <code>/start</code>, zum Beispiel <code>https://start.example.org/start</code>. Sobald ein Verein seine E-Mail-Adresse bestätigt hat, ist die Wunschadresse für ihn vorgemerkt und du bekommst eine Nachricht.</p>
+<p><strong>Freischalten:</strong> Leg die Subdomain samt Zertifikat beim Hoster an, auf denselben Ordner wie die Hauptseite. Klick danach bei der Anmeldung auf „Prüfen und freischalten“. Kommt die Adresse noch nicht an, wird nichts angelegt. Lässt dein Hoster diese Prüfung grundsätzlich nicht zu, kannst du sie nach dem ersten Versuch überspringen. Der Verein bekommt einen Link, um sein Passwort selbst zu wählen. Er gilt sieben Tage, und du kannst ihn jederzeit neu schicken.</p>
+<p>Abgelehnte Anmeldungen werden nach 30 Tagen gelöscht, unbestätigte nach zwei Tagen. Neue Websites verschicken E-Mails über den Server selbst. Ein SMTP-Zugang der Hauptseite wird nicht weitergegeben. Prüfe den Versand deshalb auf jeder neuen Website mit einer Testmail.</p>
+
 <h2>Erweiterungen und Themes schalten</h2>
 <p>Klick unter <strong>Administration → Websites</strong> auf die Website. Dort aktivierst und deaktivierst du jede Erweiterung und jedes Theme mit einem Klick, ohne dich auf der anderen Website anzumelden. Beim Deaktivieren bleiben die Daten erhalten. Wechselst du das Theme, geht eine selbst gestaltete Startseite verloren.</p>
 <p>Unter <strong>Weitere installieren</strong> steht, was es im Shop gibt und hier noch fehlt. „Installieren und aktivieren“ holt das Paket für die ganze Installation und schaltet es nur auf dieser Website ein. Das geht bei kostenlosen Paketen, bei solchen mit eingetragenem Schlüssel und mit einer <strong>Masterlizenz</strong> bei allen. Die Masterlizenz trägst du auf der Hauptseite unter <strong>Administration → Shop</strong> ein.</p>
@@ -25,7 +36,7 @@
 
 <h2>Was die anderen Administratoren dürfen</h2>
 <p>Der Administrator einer weiteren Website verwaltet dort alles selbst. Updates, das Installieren von Erweiterungen, der Shop und die Lizenzen bleiben auf der Hauptseite, weil sie alle Websites betreffen. Ein- und ausschalten kann er nur, was auf der Seite der Website freigegeben ist. Was du dort aktivierst, ist automatisch freigegeben. Die Konten sind getrennt: Dein Konto der Hauptseite gilt auf den anderen Websites nicht.</p>
-<p>Fremden, denen du nicht vertraust, solltest du keine Website in deiner eigenen Installation geben. Alle laufen auf demselben Server mit demselben Programm. Für sie ist eine eigene Installation sicherer.</p>
+<p>Schau dir deshalb jede Anmeldung an, bevor du sie freischaltest: Wem du nicht vertraust, dem solltest du keine Website in deiner eigenen Installation geben. Alle laufen auf demselben Server mit demselben Programm. Für sie ist eine eigene Installation sicherer.</p>
 
 <h2>Lizenzen für weitere Websites</h2>
 <p>Erweiterungen und Themes, die du mit einem Lizenzschlüssel gekauft hast, brauchen pro Website eine eigene Lizenz. Du kaufst sie auf der Seite der Website oder trägst dort einen vorhandenen Schlüssel ein, danach ist das Paket freigegeben. Benutzt die Hauptseite ein Paket selbst nicht, kann eine andere Website deren Lizenz verwenden.</p>

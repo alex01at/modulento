@@ -16,6 +16,17 @@
 </ol>
 <p>The first time, you also enter the domains of the main site. From then on, domains that belong to no website are turned away. An existing Modulento installation cannot be taken over; the result is always a new, empty website.</p>
 
+<h2>Letting clubs sign up</h2>
+<p>Under <strong>Administration → Websites → Sign-ups</strong> you can open a form with which others ask for a website of their own. It is closed until you have filled in the settings.</p>
+<ol>
+    <li>Under <strong>Database stock</strong>, enter several empty databases you have created at your hosting provider. Every website uses one. With two or fewer left, the bell tells you.</li>
+    <li>Point a domain for the form to the main site, for example <code>start.example.org</code>, and add it under <strong>Websites</strong> to the domains of the main site.</li>
+    <li>In the <strong>settings</strong>, enter the domain for the new websites, the address of the form, app, theme and the addresses of your contracts. The form cannot be opened without terms and conditions, a data processing agreement and a privacy policy.</li>
+</ol>
+<p>The form is then found at <code>/start</code>, for example <code>https://start.example.org/start</code>. As soon as a club has confirmed its e-mail address, the address it would like is reserved for it and you get a message.</p>
+<p><strong>Approving:</strong> Create the subdomain with a certificate at your hosting provider, pointing to the same folder as the main site. Then click "Check and approve" on the request. If the address does not arrive yet, nothing is created. If your provider does not allow this check at all, you can skip it after the first attempt. The club gets a link to choose its own password. It is valid for seven days, and you can send it again at any time.</p>
+<p>Rejected requests are deleted after 30 days, unconfirmed ones after two days. New websites send e-mails through the server itself. SMTP access of the main site is not passed on. So check every new website with a test mail.</p>
+
 <h2>Switching extensions and themes</h2>
 <p>Under <strong>Administration → Websites</strong>, click the website. There you activate and deactivate every extension and theme with one click, without signing in to the other website. Deactivating keeps the data. If you change the theme, a home page you designed yourself is lost.</p>
 <p><strong>Install more</strong> lists what the shop has and what is still missing here. "Install and activate" fetches the package for the whole installation and switches it on for this website only. This works for free packages, for those with a stored key, and for all of them with a <strong>master licence</strong>. You enter the master licence on the main site under <strong>Administration → Shop</strong>.</p>
@@ -25,7 +36,7 @@
 
 <h2>What the other administrators may do</h2>
 <p>The administrator of a further website manages everything there. Updates, installing extensions, the shop and the licences stay on the main site, because they affect every website. They can switch only what is made available on the website's page. Whatever you activate there is made available automatically. Accounts are separate: your account on the main site is not valid on the others.</p>
-<p>Do not give a website in your own installation to people you do not trust. All of them run on the same server with the same program. A separate installation is safer for them.</p>
+<p>So look at every request before you approve it: do not give a website in your own installation to people you do not trust. All of them run on the same server with the same program. A separate installation is safer for them.</p>
 
 <h2>Licences for further websites</h2>
 <p>Extensions and themes you bought with a licence key need a licence of their own for each website. Buy it on the website's page or enter a key you have there; after that the package is available. If the main site does not use a package itself, another website can use its licence.</p>
