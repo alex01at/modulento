@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modulento\Core\Site;
 
 use Dotenv\Exception\ExceptionInterface as DotenvException;
+use Modulento\Core\Content\Pages;
 use Modulento\Core\Extension\ExtensionManager;
 use Modulento\Core\Install\Installer;
+use Modulento\Core\Install\LegalPages;
 use Modulento\Core\Install\Setup;
 use Modulento\Core\Kernel;
 use Modulento\Core\Support\BackupException;
 use Modulento\Core\Support\Backups;
 use Modulento\Core\Support\Database;
+use Modulento\Core\Support\Locales;
 use Modulento\Core\Support\PasswordPolicy;
 use Modulento\Core\Support\SafeArchive;
 use Modulento\Core\Support\Settings;
@@ -38,7 +41,8 @@ final class SiteProvisioner
      * @param Site $site id, domains and what it may use; the first domain is its address
      * @param string[] $mainDomains the main site's own domains, recorded with the first further site
      * @param array{host: string, port: string, name: string, user: string, pass: string} $database an empty one
-     * @param array{name: string, email: string, password: string, locale: string} $setup
+     * @param array{name: string, email: string, password: string, locale: string, registration?: string} $setup
+     *        registration: "closed" where strangers cannot create accounts themselves
      * @param string|null $app an extension to switch on right away
      * @throws SiteException
      */
@@ -82,11 +86,17 @@ final class SiteProvisioner
             }
 
             Setup::run($db, $root, trim($setup['name']), $setup['email'], $setup['password'], $setup['locale']);
+            $settings = new Settings($db);
+            $settings->set('core.registration', ($setup['registration'] ?? 'open') === 'closed' ? 'closed' : 'open');
+            // Only the language asked for; others can be added in the settings.
+            $locales = new Locales($settings, $root . '/core/lang');
+            $locales->save($setup['locale'], [$setup['locale']]);
+            LegalPages::create(new Pages($db, $locales), $root, $locales->default(), trim($setup['name']), $setup['email']);
             if ($app !== null) {
                 (new ExtensionManager($db, $root . '/extensions', $site->allowedExtensions()))->enable($app);
             }
             if ($theme !== null) {
-                (new ThemeManager($root . '/themes', new Settings($db), $site->allowedThemes()))->activate($theme);
+                (new ThemeManager($root . '/themes', $settings, $site->allowedThemes()))->activate($theme);
             }
 
             $env = Installer::envFile([

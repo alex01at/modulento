@@ -1419,6 +1419,7 @@ return [
     'core.admin.notice.reports' => 'بلاغات المحتوى: {count} مفتوح',
     'core.admin.notice.offers_pending' => 'عروض في انتظار الموافقة: {count}',
     'core.admin.notice.requests_pending' => 'طلبات في انتظار الموافقة: {count}',
+    'core.admin.notice.legal_pages' => 'البيانات القانونية وسياسة الخصوصية بحاجة إلى إكمال ونشر: {count}',
     'core.admin.notice.messages_flagged' => 'رسائل تم الإبلاغ عنها: {count}',
     'core.admin.settings.section.general' => 'عام',
     'core.admin.settings.section.catalogue' => 'مزوّدو الخدمة والعروض',

@@ -65,12 +65,13 @@ final class Widgets
      * Every widget that can be inserted: the shipped ones, then the own ones.
      *
      * @param Closure(string): string $trans
+     * @param bool $marketplace also the one leading to the providers, see App::hasMarketplace()
      * @return list<array{key: string, label: string, own: bool}>
      */
-    public function all(Closure $trans): array
+    public function all(Closure $trans, bool $marketplace = true): array
     {
         $list = [];
-        foreach (self::SHIPPED as $key => $widget) {
+        foreach ($marketplace ? self::SHIPPED : array_diff_key(self::SHIPPED, ['more' => true]) as $key => $widget) {
             $list[] = ['key' => 'builtin:' . $key, 'label' => $trans($widget['label']), 'own' => false];
         }
         foreach ($this->own() as $widget) {

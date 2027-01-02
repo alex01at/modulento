@@ -742,6 +742,11 @@ final class Kernel
 
             return $count > 0 ? ['count' => $count, 'label_key' => 'core.admin.notice.messages_flagged', 'link' => '/admin/messages'] : null;
         });
+        $app->addAdminNotice('core.pages.manage', static function (App $app): ?array {
+            $count = $app->pages->unfinishedLegal();
+
+            return $count > 0 ? ['count' => $count, 'label_key' => 'core.admin.notice.legal_pages', 'link' => '/admin/pages'] : null;
+        });
         $app->addAdminNotice('core.packages.manage', static function (App $app): ?array {
             $count = SupportNotices::unreadCount($app);
 

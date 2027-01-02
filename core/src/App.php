@@ -576,8 +576,9 @@ final class App
      * settings and the start page leave out what only one would need. An app
      * without an offer type of its own (business cards, say) still counts,
      * unless it hides the provider side altogether, like a club does.
-     * Only about what is shown - routes and data stay as they are. Not to be
-     * asked from an extension's register(): others may not be loaded yet.
+     * The public lists of offers, providers and requests do not exist then
+     * either (Router); single pages, orders and all data stay as they are. Not to be asked from an extension's
+     * register(): others may not be loaded yet.
      */
     public function hasMarketplace(): bool
     {

@@ -22,6 +22,9 @@ final class Router
     /** The prefix of an access that names a feature of a subscription plan. */
     public const FEATURE = 'feature:';
 
+    /** Lists that do not exist where nobody offers anything, see App::hasMarketplace(). A single page stays: there is one only if somebody made it. */
+    private const MARKETPLACE = ['/offers', '/providers', '/requests'];
+
     /** What a refusal below /api/ is called when the place refusing names nothing more exact. */
     private const API_ERROR_CODES = [403 => 'forbidden', 404 => 'not_found', 413 => 'too_large'];
 
@@ -101,6 +104,12 @@ final class Router
             }
 
             if (!$this->allowed($route['access'], $method)) {
+                return;
+            }
+
+            // Only now, not when the routes are registered: extensions decide it.
+            if (in_array($path, self::MARKETPLACE, true) && !$this->app->hasMarketplace()) {
+                $this->fail(404, 'core.error.not_found');
                 return;
             }
 

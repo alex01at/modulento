@@ -24,6 +24,9 @@ final class Pages
 {
     public const ROLES = ['imprint', 'privacy', 'terms'];
 
+    /** Marks what still has to be filled in, in the texts a new website begins with (core/install/legal). */
+    public const TO_FILL_IN = '✎';
+
     // First path segments a page must not use: its address would never be
     // reached, because these routes are matched first.
     private const RESERVED_SLUGS = ['admin', 'account', 'assets', 'cron', 'login', 'logout', 'register', 'forgot-password', 'reset-password', 'verify-email', 'providers', 'offers', 'categories', 'media', 'orders', 'withdrawal', 'report'];
@@ -120,6 +123,19 @@ final class Pages
     {
         $this->db->prepare("UPDATE page SET status = 'published', updated_at = :now WHERE id = :id AND status <> 'published'")
             ->execute(['now' => Clock::now(), 'id' => $id]);
+    }
+
+    /**
+     * How many legal pages exist but are not ready: still a draft, or with
+     * something left to fill in. One that does not exist is not counted - a
+     * site may keep its legal notice elsewhere.
+     */
+    public function unfinishedLegal(): int
+    {
+        $rows = $this->db->query("SELECT status, blocks FROM page WHERE role IN ('imprint', 'privacy')")->fetchAll();
+
+        return count(array_filter($rows, static fn (array $page): bool => $page['status'] !== 'published'
+            || str_contains((string) json_encode(json_decode((string) $page['blocks'], true), JSON_UNESCAPED_UNICODE), self::TO_FILL_IN)));
     }
 
     private function hasText(int $id, string $locale): bool

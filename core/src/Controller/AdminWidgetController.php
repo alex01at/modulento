@@ -20,7 +20,7 @@ final class AdminWidgetController extends Controller
     {
         $app = $this->app;
         $this->render('@admin/widgets.twig', [
-            'widgets' => $app->widgets->all(fn (string $key) => $this->trans($key)),
+            'widgets' => $app->widgets->all(fn (string $key) => $this->trans($key), $app->hasMarketplace()),
         ]);
     }
 

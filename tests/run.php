@@ -1339,7 +1339,19 @@ $r = $get('/providers/mueller-design', null);
 check('provider: public page shows the legal details of a business', $r['status'] === 200 && str_contains($r['body'], 'Müller Design GmbH') && str_contains($r['body'], 'ATU12345678') && str_contains($r['body'], 'Österreich'));
 check('provider: the tax number is never public', !str_contains($r['body'], '12 345/6789'));
 check('provider: description is escaped, line breaks kept', str_contains($r['body'], "Zeile eins<br />\n&lt;b&gt;Zeile zwei&lt;/b&gt;"));
-check('provider: listed in the directory, in every language', str_contains($get('/providers', null)['body'], 'href="/providers/mueller-design"') && str_contains($get('/en/providers', null)['body'], 'href="/en/providers/mueller-design"'));
+// The lists are there only where somebody offers something, see App::hasMarketplace().
+$list = function (string $uri) use ($get, $pdo): array {
+    $was = $pdo->query("SELECT enabled FROM extension WHERE id = 'freelancer'")->fetchColumn();
+    if ($was === false) {
+        $pdo->exec("INSERT INTO extension (id, enabled) VALUES ('freelancer', 1)");
+    }
+    $pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
+    $response = $get($uri, null);
+    $pdo->exec($was === false ? "DELETE FROM extension WHERE id = 'freelancer'" : "UPDATE extension SET enabled = {$was} WHERE id = 'freelancer'");
+
+    return $response;
+};
+check('provider: listed in the directory, in every language', str_contains($list('/providers')['body'], 'href="/providers/mueller-design"') && str_contains($list('/en/providers')['body'], 'href="/en/providers/mueller-design"'));
 check('provider: another language shows the default text and translated labels', str_contains($get('/en/providers/mueller-design', null)['body'], 'Logos &amp; mehr') && str_contains($get('/en/providers/mueller-design', null)['body'], 'Business provider'));
 
 // The street as it was approved comes first: "+" keeps the left value.
@@ -3327,7 +3339,7 @@ check('request: saving a corrected, rejected request resubmits it for review', $
 $post('/admin/requests/' . $requestId . '/decide', ['decision' => 'approve'], 3);
 check('request: approved, owner told, now public with the budget range and an apply form', $requestRow()['status'] === 'published'
     && lastMail($mailLog, 'requester@example.test')['subject'] === 'Deine Anfrage „Website für Fotostudio“ ist freigegeben'
-    && str_contains($get('/requests/website-fuer-fotostudio', null)['body'], 'Website für Fotostudio') && str_contains($get('/requests', null)['body'], 'Website für Fotostudio'));
+    && str_contains($get('/requests/website-fuer-fotostudio', null)['body'], 'Website für Fotostudio') && str_contains($list('/requests')['body'], 'Website für Fotostudio'));
 check('requests: the admin dashboard tile has no pending badge once nothing waits', !str_contains($get('/admin', 3)['body'], 'href="/admin/requests?status=pending"'));
 $r = $get('/requests/website-fuer-fotostudio', 1);
 check('request: a provider sees the apply form, the owner does not, a visitor is sent to log in', str_contains($r['body'], 'name="price"')
@@ -4598,8 +4610,12 @@ check('no app: the modules list leaves the selling ones out', !str_contains($mod
 $post('/admin/modules', ['modules' => ['avatars']], 3);
 $modulesAfter = new Modulento\Core\Support\Modules(new Modulento\Core\Support\Settings($pdo));
 check('no app: and saving that list does not switch them off unseen', $modulesAfter->enabled('withdrawal') && $modulesAfter->enabled('requests') && $modulesAfter->enabled('avatars') && !$modulesAfter->enabled('inbox'));
+$catalogueStatus = fn (): array => array_map(fn (string $path): int => $get($path, null)['status'], ['/offers', '/en/providers', '/requests']);
+check('no app: the public catalogue pages do not exist, nor does the widget leading there', $catalogueStatus() === [404, 404, 404]
+    && !str_contains($get('/?edit=1', 3)['body'], 'widget:builtin:more') && str_contains($get('/?edit=1', 3)['body'], 'widget:builtin:cta'));
 $pdo->exec("DELETE FROM setting WHERE name IN ('core.modules_disabled', 'core.modules_enabled')");
 $pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'freelancer'");
+check('with a selling app the public catalogue pages are there', $catalogueStatus() === [200, 200, 200]);
 $adminBody = $get('/admin', 3)['body'];
 check('with a selling app everything is there', str_contains($get('/', null)['body'], 'href="/requests"') && str_contains($adminBody, 'href="/admin/requests"') && str_contains($adminBody, 'href="/admin/offers"')
     && str_contains($get('/admin/settings', 3)['body'], '?tab=catalogue"') && str_contains($get('/admin/modules', 3)['body'], 'value="withdrawal"')
@@ -4612,6 +4628,36 @@ if ($layoutBefore !== false) {
     $pdo->prepare("INSERT INTO setting (name, value) VALUES ('core.home_layout', ?)")->execute([$layoutBefore]);
 }
 $pdo->exec('DELETE FROM rate_limit_attempt');
+
+// --- The legal pages a new website begins with (Install\LegalPages) ---
+$pagesBefore = $pdo->query('SELECT COUNT(*) FROM page')->fetchColumn();
+$rolesBefore = $pdo->query("SELECT id, role FROM page WHERE role IN ('imprint', 'privacy')")->fetchAll();
+$pdo->exec("UPDATE page SET role = NULL WHERE role IN ('imprint', 'privacy')");
+$legalPages = (new Modulento\Core\App($config, $pdo))->pages;
+check('legal pages: a site without any is not reminded', $legalPages->unfinishedLegal() === 0);
+$lastPage = (int) $pdo->query('SELECT COALESCE(MAX(id), 0) FROM page')->fetchColumn();
+$pdo->exec("UPDATE page_translation SET slug = 'x-' || slug WHERE slug IN ('impressum', 'datenschutz')");
+Modulento\Core\Install\LegalPages::create($legalPages, $root, 'de', 'SV <b>Probe</b>', 'eva@probe.test');
+$legalId = (int) $pdo->query("SELECT id FROM page WHERE role = 'imprint'")->fetchColumn();
+check('legal pages: two drafts nobody sees yet, and the bell says so', $pdo->query("SELECT COUNT(*) FROM page WHERE id > {$lastPage} AND status = 'draft'")->fetchColumn() == 2
+    && $get('/impressum', null)['status'] === 404 && $legalPages->unfinishedLegal() === 2 && str_contains($get('/admin/notices', 3)['body'], 'Impressum und Datenschutz ausfüllen'));
+$legalPages->publish($legalId);
+$legalBody = $get('/impressum', null)['body'];
+check('legal pages: published it is at its address, with the name as text', str_contains($legalBody, 'SV &lt;b&gt;Probe&lt;/b&gt;') && str_contains($legalBody, 'eva@probe.test') && !str_contains($legalBody, '{name}'));
+check('legal pages: still unfinished while something is left to fill in', $legalPages->unfinishedLegal() === 2);
+$legalPages->setBlockField($legalId, 'legal-imprint', 'de', 'body', '<p>Fertig</p>');
+check('legal pages: done once it is filled in', $legalPages->unfinishedLegal() === 1);
+$pdo->exec("DELETE FROM page_translation WHERE page_id > {$lastPage}");
+$pdo->exec("DELETE FROM page WHERE id > {$lastPage}");
+Modulento\Core\Install\LegalPages::create($legalPages, $root, 'ar', 'X', 'x@x.test');
+check('legal pages: a language without a text of its own gets the English one', $pdo->query("SELECT COUNT(*) FROM page_translation WHERE page_id > {$lastPage} AND locale = 'ar' AND slug IN ('legal-notice', 'privacy-policy')")->fetchColumn() == 2);
+$pdo->exec("DELETE FROM page_translation WHERE page_id > {$lastPage}");
+$pdo->exec("DELETE FROM page WHERE id > {$lastPage}");
+foreach ($rolesBefore as $row) {
+    $pdo->prepare('UPDATE page SET role = ? WHERE id = ?')->execute([$row['role'], $row['id']]);
+}
+$pdo->exec("UPDATE page_translation SET slug = substr(slug, 3) WHERE slug IN ('x-impressum', 'x-datenschutz')");
+check('legal pages: the test left nothing behind', $pdo->query('SELECT COUNT(*) FROM page')->fetchColumn() === $pagesBefore);
 
 // --- Admin dashboard: show/hide + reorder (AdminDashboard, /admin/dashboard-layout) ---
 $pdo->exec("UPDATE extension SET enabled = 1 WHERE id = 'example'");
@@ -6070,7 +6116,7 @@ $textId = (int) $pdo->query("SELECT category_id FROM category_translation WHERE 
 $r = $get('/', null);
 check('templates get the category tree with offer counts and the provider showcase', str_contains($r['body'], '<a href="/categories/texte">Texte</a> 0')
     && str_contains($r['body'], '<option value="' . $textId . '">Texte</option>') && str_contains($r['body'], 'providers</p>'));
-check('search with a category chosen leads to the category\'s own address', ($get('/offers?category=' . $textId . '&q=logo', null)['body'] ?? '') === '' && $get('/categories/texte?q=logo', null)['status'] === 200);
+check('search with a category chosen leads to the category\'s own address', ($list('/offers?category=' . $textId . '&q=logo')['body'] ?? '') === '' && $get('/categories/texte?q=logo', null)['status'] === 200);
 $pdo->exec('DELETE FROM category');
 $pdo->exec("DELETE FROM setting WHERE name = 'core.theme'");
 

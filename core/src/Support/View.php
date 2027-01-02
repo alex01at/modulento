@@ -300,7 +300,8 @@ final class View
         $this->twig->addFunction(new TwigFunction('default_locale', fn (): string => $app->locales->default()));
         // Every widget that can be inserted, shipped and own, with its label.
         $this->twig->addFunction(new TwigFunction('widget_options', fn (): array => $app->widgets->all(
-            fn (string $key) => $translator->trans($key)
+            fn (string $key) => $translator->trans($key),
+            $app->hasMarketplace()
         )));
         // The fields a block of a page has, for the in-place editor.
         $this->twig->addFunction(new TwigFunction('block_fields', fn (string $page): array => match ($page) {
